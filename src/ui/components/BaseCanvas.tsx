@@ -1,22 +1,32 @@
+import type { GameState } from "@/core/types";
 import { useEffect, useRef } from 'react';
 import { getWeapon } from '@/data/weapons';
 import { BaseScene } from '@/game/baseScene';
-import { useGame } from '@/store/gameStore';
+import { useActions, useGame } from '@/store/gameStore';
 import { plotStatus } from '@/systems/farming';
+import { machineViews } from '@/systems/machines';
 
 /** Bản đồ căn cứ vẽ bằng Canvas. Bấm (Pointer Events) vào quái để tấn công. */
-export function BaseCanvas() {
+export function BaseCanvas({ onSlot }: { onSlot?: (slot: number) => void }) {
   const wrap = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
   const scene = useRef<BaseScene | null>(null);
   const plots = useGame((g) => g.plots);
   const day = useGame((g) => g.day);
   const equipped = useGame((g) => g.equipped);
+  const look = useGame((g) => g.cosmetics.equipped);
+  const machines = useGame((g) => g.machines);
+  const act = useActions();
 
   if (!scene.current) scene.current = new BaseScene();
   // Dữ liệu game đưa vào cảnh mỗi lần render; không cần khởi động lại vòng lặp.
   scene.current.plots = plots.map((p) => plotStatus(p, day).status);
   scene.current.weapon = getWeapon(equipped);
+  scene.current.day = day;
+  scene.current.slots = machines.slots;
+  scene.current.machines = machineViews({ machines } as GameState);
+  scene.current.onSlot = onSlot ?? null;
+  scene.current.setLook(look.character, look.base);
 
   useEffect(() => {
     const canvas = cv.current!, box = wrap.current!, s = scene.current!;
@@ -29,6 +39,8 @@ export function BaseCanvas() {
       s.resize(r.width, r.height, dpr);
     };
     fit();
+    // Mỗi giây: ghi tiêu hao đạn/nhiên liệu vào save và hoàn tất nâng cấp đã đủ giờ.
+    const sync = setInterval(() => act.tickMachines(s.takeUsage()), 1000);
     const ro = new ResizeObserver(fit);
     ro.observe(box);
 
@@ -45,6 +57,7 @@ export function BaseCanvas() {
     document.addEventListener('gesturestart', noGesture);
     return () => {
       cancelAnimationFrame(raf);
+      clearInterval(sync);
       ro.disconnect();
       document.removeEventListener('gesturestart', noGesture);
     };
@@ -59,7 +72,7 @@ export function BaseCanvas() {
   return (
     <div className="base-canvas" ref={wrap}>
       <canvas ref={cv} onPointerDown={onPointerDown} />
-      <div className="canvas-hint">Chạm vào zombie để tấn công</div>
+      <div className="canvas-hint">Chạm zombie để tấn công · chạm ô + để đặt máy</div>
     </div>
   );
 }

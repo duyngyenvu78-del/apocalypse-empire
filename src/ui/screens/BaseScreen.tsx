@@ -1,11 +1,13 @@
-import { useState } from 'react';
-import { foodNeedOf, maxHpOf } from '@/core/balance';
+import { useEffect, useState } from 'react';
+import { BALANCE, foodNeedOf, maxHpOf, nightWave } from '@/core/balance';
+import { MACHINES, MACHINE_LIST, machineUpgradeCost, machineUpgradeGold } from '@/data/machines';
+import { STATUS_LABEL, defensePower, machineViews, nextSlotCost } from '@/systems/machines';
 import { AD_DEFS } from '@/data/shop';
 import { adsLeft, isCritical } from '@/systems/ads';
 import { CROP_LIST, CROPS } from '@/data/crops';
 import { RECIPES } from '@/data/recipes';
 import { RESOURCES } from '@/data/resources';
-import { getWeapon } from '@/data/weapons';
+import { TIER_INFO, getWeapon } from '@/data/weapons';
 import { useActions, useGame } from '@/store/gameStore';
 import { nextPlotCost, plotStatus } from '@/systems/farming';
 import { hasResources } from '@/core/stateUtils';
@@ -13,6 +15,7 @@ import { BaseCanvas } from '../components/BaseCanvas';
 import { CostList } from '../components/CostList';
 import { Modal } from '../components/Modal';
 import { fmt } from '../format';
+import { upgradeSec } from '@/core/balance';
 
 function Farm() {
   const plots = useGame((g) => g.plots);
@@ -90,12 +93,101 @@ function Farm() {
   );
 }
 
+function BuildModal({ slot, onClose }: { slot: number; onClose: () => void }) {
+  const gold = useGame((g) => g.gold);
+  const res = useGame((g) => g.resources);
+  const act = useActions();
+  return (
+    <Modal title={`Đặt máy vào ô ${slot + 1}`} onClose={onClose}>
+      {MACHINE_LIST.map((d) => (
+        <div className="item" key={d.id}>
+          <div className="icon-lg">{d.icon}</div>
+          <div className="grow">
+            <b>{d.name}</b>
+            <div className="muted">{d.desc}</div>
+            <CostList cost={d.buildCost} have={res} />
+          </div>
+          <button className="btn gold sm" disabled={gold < d.buildGold || !hasResources(res, d.buildCost)} onClick={() => { act.buildMachine(d.id, slot); onClose(); }}>🪙 {d.buildGold}</button>
+        </div>
+      ))}
+    </Modal>
+  );
+}
+
+const mmss = (ms: number) => { const s = Math.max(0, Math.ceil(ms / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}g ${Math.floor((s % 3600) / 60)}p` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+/** Bảng Máy móc: liệt kê máy, cấp, trạng thái; xây/nâng cấp/tiếp tế/rút ngắn bằng quảng cáo. */
+function Machines({ onBuild }: { onBuild: (slot: number) => void }) {
+  const g = useGame((s) => s);
+  const act = useActions();
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  const views = machineViews(g);
+  const free = Array.from({ length: g.machines.slots }, (_, i) => i).find((i) => !g.machines.list.some((m) => m.slot === i));
+  const slotCost = nextSlotCost(g);
+  const wave = nightWave(g.day), def = defensePower(g);
+  const speedLeft = (AD_DEFS.speedUp.dailyLimit ?? 0) - (g.adsToday.speedUp ?? 0);
+
+  return (
+    <>
+      <div className="card">
+        <b>Phòng thủ đêm: {Math.round(def)} / {Math.round(wave)}</b>
+        <div className="muted">{wave <= 0 ? `Ngày 1-${BALANCE.machines.graceDays} chưa bị tấn công.` : def >= wave ? '🛡️ Đủ sức chặn đợt tấn công đêm nay.' : '⚠️ Chưa đủ! Nâng cấp, tiếp tế hoặc xây thêm máy.'}</div>
+        <div className="row" style={{ marginTop: 8 }}>
+          <button className="btn primary grow" disabled={free === undefined} onClick={() => free !== undefined && onBuild(free)}>➕ Đặt máy ({g.machines.list.length}/{g.machines.slots})</button>
+          {slotCost !== null && <button className="btn grow" disabled={g.gold < slotCost} onClick={act.buySlot}>🔓 Mở ô 🪙 {fmt(slotCost)}</button>}
+        </div>
+      </div>
+      <div className="card" style={{ padding: '4px 12px', marginTop: 10 }}>
+        {views.length === 0 && <div className="empty">Chưa có máy nào. Đặt máy vào ô quanh rào!</div>}
+        {views.map(({ m, status }) => {
+          const d = MACHINES[m.kind];
+          const up = machineUpgradeCost(d, m.level), gold = machineUpgradeGold(d, m.level);
+          const max = m.level >= BALANCE.machines.maxLevel;
+          const sup = d.supply;
+          return (
+            <div className="item" key={m.id} style={{ alignItems: 'flex-start' }}>
+              <div className="icon-lg">{d.icon}</div>
+              <div className="grow">
+                <b>{d.name}</b> <span className="badge" style={{ color: 'var(--gold)' }}>Cấp {m.level}/{BALANCE.machines.maxLevel}</span>
+                <div className="small" style={{ color: status === 'ok' ? 'var(--ok)' : 'var(--warn)' }}>
+                  {STATUS_LABEL[status]}{m.upgrade ? ` · còn ${mmss(m.upgrade.endsAt - now)}` : ''} · ô {m.slot + 1}
+                </div>
+                {sup && (
+                  <div className="row" style={{ marginTop: 4, gap: 6 }}>
+                    <span className="small muted grow">{RESOURCES[sup.resource].icon} {m.supply}/{sup.cap} · kho {g.resources[sup.resource]}</span>
+                    <button className="btn sm" disabled={m.supply >= sup.cap || g.resources[sup.resource] < 1} onClick={() => act.refillMachine(m.id)}>Nạp</button>
+                  </div>
+                )}
+                {!max && !m.upgrade && (
+                  <>
+                    <CostList cost={up} have={g.resources} />
+                    <button className="btn gold sm" style={{ marginTop: 4 }} disabled={g.gold < gold || !hasResources(g.resources, up)} onClick={() => act.upgradeMachine(m.id)}>
+                      ⬆️ Nâng cấp 🪙 {fmt(gold)} · ⏱ {mmss(upgradeSec(m.level) * 1000)}
+                    </button>
+                  </>
+                )}
+                {m.upgrade && (
+                  <button className="btn ad sm" style={{ marginTop: 4 }} disabled={speedLeft <= 0} onClick={() => void act.speedUpMachine(m.id)}>
+                    📺 Xem quảng cáo rút ngắn ({Math.max(0, speedLeft)}/{AD_DEFS.speedUp.dailyLimit})
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <p className="muted" style={{ marginTop: 8 }}>Máy dừng khi hết đạn/nhiên liệu/điện. Nhặt ⛽ và 🟡 ở Bản đồ. Bẫy gai cần Máy phát điện.</p>
+    </>
+  );
+}
+
 function Workshop() {
   const resources = useGame((g) => g.resources);
   const weapons = useGame((g) => g.weapons);
   const act = useActions();
 
-  const section = (group: 'supply' | 'weapon', title: string) => (
+  const section = (group: 'supply' | 'weapon' | 'fragment', title: string) => (
     <>
       <h2 className="section">{title}</h2>
       <div className="card" style={{ padding: '4px 12px' }}>
@@ -110,11 +202,11 @@ function Workshop() {
                 {owned > 0 && <span className="muted"> · đang có {owned}</span>}
                 {r.output.kind === 'weapon' && (() => {
                   const w = getWeapon(r.output.weaponId);
-                  return <div className="muted">ATK {w.atk} · {w.tier === 'basic' ? 'Sơ cấp' : w.tier === 'intermediate' ? 'Trung cấp' : 'Cao cấp'}</div>;
+                  return <div className="muted">ATK {w.atk} · {TIER_INFO[w.tier].label}</div>;
                 })()}
                 <CostList cost={r.cost} have={resources} />
               </div>
-              <button className="btn primary sm" disabled={!can} onClick={() => act.craft(r.id)}>Chế tạo</button>
+              <button className="btn primary sm" disabled={!can} onClick={() => act.craft(r.id)}>{group === 'fragment' ? 'Ghép' : 'Chế tạo'}</button>
             </div>
           );
         })}
@@ -126,6 +218,7 @@ function Workshop() {
     <>
       {section('supply', 'Vật tư')}
       {section('weapon', 'Vũ khí')}
+      {section('fragment', 'Ghép mảnh (Sử thi · Huyền thoại)')}
     </>
   );
 }
@@ -133,14 +226,16 @@ function Workshop() {
 export function BaseScreen() {
   const g = useGame((s) => s);
   const act = useActions();
-  const [sub, setSub] = useState<'farm' | 'work'>('farm');
+  const [sub, setSub] = useState<'farm' | 'work' | 'mach'>('farm');
+  const [buildSlot, setBuildSlot] = useState<number | null>(null);
   const need = foodNeedOf(g.day);
   const short = g.resources.food < need;
   const weapon = getWeapon(g.equipped);
 
   return (
     <div className="base-layout">
-      <BaseCanvas />
+      <BaseCanvas onSlot={(i) => { setBuildSlot(i); }} />
+      {buildSlot !== null && <BuildModal slot={buildSlot} onClose={() => setBuildSlot(null)} />}
       <div className="base-panel">
       <div className="card">
         <div className="row between">
@@ -167,9 +262,10 @@ export function BaseScreen() {
 
       <div className="seg">
         <button className={sub === 'farm' ? 'on' : ''} onClick={() => setSub('farm')}>🌱 Nông trại</button>
-        <button className={sub === 'work' ? 'on' : ''} onClick={() => setSub('work')}>🔨 Xưởng chế tạo</button>
+        <button className={sub === 'mach' ? 'on' : ''} onClick={() => setSub('mach')}>⚙️ Máy móc</button>
+        <button className={sub === 'work' ? 'on' : ''} onClick={() => setSub('work')}>🔨 Xưởng</button>
       </div>
-      {sub === 'farm' ? <Farm /> : <Workshop />}
+      {sub === 'farm' ? <Farm /> : sub === 'mach' ? <Machines onBuild={setBuildSlot} /> : <Workshop />}
       </div>
     </div>
   );

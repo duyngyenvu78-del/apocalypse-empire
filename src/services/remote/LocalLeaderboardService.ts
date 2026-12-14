@@ -1,8 +1,23 @@
+import { MOCK } from '@/core/balance';
+import { mockHoursElapsed } from './mockClock';
 import type { LeaderboardEntry, LeaderboardService } from './types';
 
 const KEY = 'apocalypse-empire.leaderboard';
 
-/** Bảng xếp hạng cục bộ (chỉ chứa chính người chơi) – placeholder cho Supabase. */
+/** Người chơi bot: điểm tăng dần theo thời gian thực kể từ lần chơi đầu. */
+const botEntries = (): LeaderboardEntry[] => {
+  const h = mockHoursElapsed();
+  const now = Date.now();
+  return MOCK.bots.map((b) => {
+    const bestDay = Math.floor(b.baseDay + b.dayPerHour * h);
+    return { playerId: b.id, name: b.name, bestDay, kills: bestDay * b.killsPerDay, updatedAt: now, frameId: b.frame, characterId: b.character, baseId: b.base };
+  });
+};
+
+/**
+ * Bảng xếp hạng offline: người chơi thật (lưu cục bộ) + bot mock.
+ * Khi gắn Supabase chỉ cần viết lớp khác implements LeaderboardService.
+ */
 export class LocalLeaderboardService implements LeaderboardService {
   async submitScore(entry: LeaderboardEntry): Promise<void> {
     const all = this.read().filter((e) => e.playerId !== entry.playerId);
@@ -15,7 +30,7 @@ export class LocalLeaderboardService implements LeaderboardService {
   }
 
   async getTop(limit: number): Promise<LeaderboardEntry[]> {
-    return this.read().sort((a, b) => b.bestDay - a.bestDay).slice(0, limit);
+    return [...this.read(), ...botEntries()].sort((a, b) => b.bestDay - a.bestDay || b.kills - a.kills).slice(0, limit);
   }
 
   private read(): LeaderboardEntry[] {

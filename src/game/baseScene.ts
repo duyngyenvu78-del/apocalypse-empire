@@ -1,6 +1,10 @@
+import { BALANCE, hpScale } from '@/core/balance';
 import type { Enemy, WeaponDef } from '@/core/types';
+import { MACHINES, machineDamage, machineRange } from '@/data/machines';
+import type { MachineView } from '@/systems/machines';
 import { seededRng, weightedPick } from '@/core/rng';
 import { BASE_MONSTERS, BASE_MONSTER_LIMIT, BASE_RESPAWN_SEC, type BaseMonsterKind } from '@/data/baseMonsters';
+import { baseOf, characterOf, DEFAULT_COSMETICS, type BasePalette, type CharacterPalette } from '@/data/cosmetics';
 import { computePlayerHit } from '@/systems/combat';
 import type { PlotStatus } from '@/systems/farming';
 
@@ -9,14 +13,18 @@ type Mode = 'wander' | 'approach' | 'idle';
 interface Zombie {
   kind: BaseMonsterKind;
   x: number; y: number; tx: number; ty: number;
-  hp: number; shownHp: number;
+  hp: number; maxHp: number; shownHp: number;
   mode: Mode; wait: number; claw: boolean; clawT: number;
   phase: number; dir: 1 | -1; flash: number; kx: number;
   dying: number; // >0: đang mờ dần
 }
 interface Slash { x: number; y: number; ang: number; ttl: number; crit: boolean }
 interface Tracer { x0: number; y0: number; x1: number; y1: number; ttl: number }
+interface Beam { kind: 'bolt' | 'flame' | 'spikes'; x0: number; y0: number; x1: number; y1: number; r: number; ttl: number; max: number }
 interface Floater { x: number; y: number; text: string; color: string; size: number; ttl: number }
+
+/** Vị trí 10 ô máy quanh rào (tỉ lệ trên cạnh rào). */
+const SLOT_POS: [number, number][] = [[0.2, 0], [0.5, 0], [0.8, 0], [0.2, 1], [0.5, 1], [0.8, 1], [0, 0.35], [0, 0.7], [1, 0.35], [1, 0.7]];
 
 const MIN_W = 360;
 const MIN_H = 320;
@@ -27,6 +35,17 @@ export class BaseScene {
   W = MIN_W; H = MIN_H; scale = 1; dpr = 1;
   plots: PlotStatus[] = [];
   weapon!: WeaponDef;
+  /** Máy móc + ngày được React đẩy vào mỗi lần render. */
+  machines: MachineView[] = [];
+  slots = 0;
+  day = 1;
+  onSlot: ((slot: number) => void) | null = null;
+  private mcd = new Map<string, number>();
+  private pending: Record<string, number> = {};
+  private beams: Beam[] = [];
+  private look: { charId: string; baseId: string; char: CharacterPalette; base: BasePalette } = {
+    charId: DEFAULT_COSMETICS.character, baseId: DEFAULT_COSMETICS.base, char: characterOf(DEFAULT_COSMETICS.character), base: baseOf(DEFAULT_COSMETICS.base),
+  };
   private zs: Zombie[] = [];
   private slashes: Slash[] = [];
   private tracers: Tracer[] = [];
@@ -41,6 +60,27 @@ export class BaseScene {
   private bg: HTMLCanvasElement | null = null;
   private fx0 = 0; private fx1 = 0; private fy0 = 0; private fy1 = 0; private hy = 0;
 
+  private cssW = 0; private cssH = 0;
+
+  /** Áp skin nhân vật/căn cứ đang mặc; chỉ vẽ lại nền khi skin căn cứ đổi. */
+  setLook(charId: string, baseId: string) {
+    if (charId !== this.look.charId) this.look.char = characterOf(charId);
+    this.look.charId = charId;
+    if (baseId !== this.look.baseId) {
+      this.look.baseId = baseId; this.look.base = baseOf(baseId);
+      if (this.bg) this.buildBackground();
+    }
+  }
+
+  private buildBackground() {
+    this.bg = document.createElement('canvas');
+    this.bg.width = Math.max(1, Math.round(this.cssW * this.dpr));
+    this.bg.height = Math.max(1, Math.round(this.cssH * this.dpr));
+    const c = this.bg.getContext('2d')!;
+    c.setTransform(this.dpr * this.scale, 0, 0, this.dpr * this.scale, 0, 0);
+    this.drawBackground(c);
+  }
+
   resize(cssW: number, cssH: number, dpr: number) {
     this.dpr = dpr;
     this.scale = Math.min(cssW / MIN_W, cssH / MIN_H);
@@ -49,12 +89,8 @@ export class BaseScene {
     this.hy = this.H * 0.2;
     this.fx0 = this.W * 0.2; this.fx1 = this.W * 0.8;
     this.fy0 = this.H * 0.38; this.fy1 = this.H * 0.86;
-    this.bg = document.createElement('canvas');
-    this.bg.width = Math.max(1, Math.round(cssW * dpr));
-    this.bg.height = Math.max(1, Math.round(cssH * dpr));
-    const c = this.bg.getContext('2d')!;
-    c.setTransform(dpr * this.scale, 0, 0, dpr * this.scale, 0, 0);
-    this.drawBackground(c);
+    this.cssW = cssW; this.cssH = cssH;
+    this.buildBackground();
     if (this.zs.length === 0) for (let i = 0; i < 4; i++) this.spawn();
     for (const z of this.zs) { z.x = Math.min(this.W - 10, z.x); z.y = Math.min(this.H - 6, Math.max(this.hy + 10, z.y)); }
   }
@@ -68,7 +104,7 @@ export class BaseScene {
     const y = side === 2 ? this.hy + 8 : side === 3 ? this.H + 4 : rnd(this.hy + 20, this.H - 10);
     const z: Zombie = {
       kind, x: Math.min(this.W + 10, Math.max(-10, x)), y: Math.min(this.H + 4, y), tx: 0, ty: 0,
-      hp: kind.hp, shownHp: kind.hp, mode: 'wander', wait: 0, claw: false, clawT: 0,
+      hp: Math.round(kind.hp * hpScale(this.day)), maxHp: Math.round(kind.hp * hpScale(this.day)), shownHp: Math.round(kind.hp * hpScale(this.day)), mode: 'wander', wait: 0, claw: false, clawT: 0,
       phase: Math.random() * 6, dir: 1, flash: 0, kx: 0, dying: 0,
     };
     this.pickTarget(z);
@@ -137,17 +173,78 @@ export class BaseScene {
     this.zs = this.zs.filter((z) => z.hp > 0 || z.dying > 0);
 
     const alive = this.zs.filter((z) => z.hp > 0).length;
-    if (alive < BASE_MONSTER_LIMIT) {
+    const limit = BASE_MONSTER_LIMIT + Math.min(BALANCE.machines.maxExtraMonsters, Math.floor((this.day - 1) / BALANCE.machines.extraMonsterEveryDays));
+    if (alive < limit) {
       this.respawn += dt;
       if (this.respawn > BASE_RESPAWN_SEC) { this.respawn = 0; this.spawn(); }
     }
 
     for (const s of this.slashes) s.ttl -= dt;
+    this.updateMachines(dt);
+    for (const b of this.beams) b.ttl -= dt;
+    this.beams = this.beams.filter((b) => b.ttl > 0);
     for (const s of this.tracers) s.ttl -= dt;
     for (const f of this.floaters) { f.ttl -= dt; f.y -= 34 * dt; }
     this.slashes = this.slashes.filter((s) => s.ttl > 0);
     this.tracers = this.tracers.filter((s) => s.ttl > 0);
     this.floaters = this.floaters.filter((f) => f.ttl > 0);
+  }
+
+  slotPos(i: number): [number, number] {
+    const [a, b] = SLOT_POS[i];
+    return [this.fx0 + (this.fx1 - this.fx0) * a, this.fy0 + (this.fy1 - this.fy0) * b - 2];
+  }
+
+  /** Lượng tiêu hao từ lần gọi trước (để ghi vào save). */
+  takeUsage(): Record<string, number> {
+    const u = this.pending; this.pending = {};
+    return u;
+  }
+
+  private hurt(z: Zombie, dmg: number, color: string) {
+    z.hp = Math.max(0, z.hp - dmg);
+    z.flash = 1;
+    const cy = z.y - 14 * z.kind.size;
+    this.floaters.push({ x: z.x + rnd(-6, 6), y: cy - 12, text: String(dmg), color, size: 12, ttl: 0.7 });
+    if (z.hp <= 0) { z.dying = 0.6; this.floaters.push({ x: z.x, y: cy - 26, text: '☠', color: '#e8ece6', size: 16, ttl: 0.9 }); }
+  }
+
+  /** Máy tự nhắm & tấn công; một logic chung cho mọi loại (khác nhau ở cấu hình MACHINES). */
+  private updateMachines(dt: number) {
+    const live = this.zs.filter((z) => z.hp > 0 && z.dying <= 0);
+    const anyPowered = this.machines.some((v) => v.powered);
+    for (const v of this.machines) {
+      const { m, status } = v;
+      const d = MACHINES[m.kind];
+      const left = (this.mcd.get(m.id) ?? 0) - dt;
+      this.mcd.set(m.id, left);
+      if (status !== 'ok' || left > 0) continue;
+      const sup = d.supply;
+      const [mx, my] = this.slotPos(m.slot);
+      if (d.fx === 'power') {
+        if (anyPowered) { this.pending[m.id] = (this.pending[m.id] ?? 0) + 1; }
+        this.mcd.set(m.id, d.interval);
+        continue;
+      }
+      if (sup && m.supply - (this.pending[m.id] ?? 0) < 1) continue;
+      const range = machineRange(d, m.level);
+      const inRange = live.filter((z) => Math.hypot(z.x - mx, z.y - 8 - my) <= range && z.hp > 0);
+      if (!inRange.length) continue;
+      const dmg = machineDamage(d, m.level);
+      this.mcd.set(m.id, d.interval);
+      if (sup) this.pending[m.id] = (this.pending[m.id] ?? 0) + 1;
+      if (d.fx === 'spikes') {
+        for (const z of inRange) this.hurt(z, dmg, '#c9ced6');
+        this.beams.push({ kind: 'spikes', x0: mx, y0: my, x1: mx, y1: my, r: range, ttl: 0.25, max: 0.25 });
+        continue;
+      }
+      const t = inRange.reduce((a, b) => (Math.hypot(a.x - mx, a.y - my) <= Math.hypot(b.x - mx, b.y - my) ? a : b));
+      const ty = t.y - 14 * t.kind.size;
+      if (d.fx === 'flame') {
+        for (const z of inRange) if (z === t || Math.hypot(z.x - t.x, z.y - t.y) < 24) this.hurt(z, dmg, '#ff9a3c');
+      } else this.hurt(t, dmg, '#ffe9a0');
+      this.beams.push({ kind: d.fx === 'flame' ? 'flame' : 'bolt', x0: mx, y0: my - 6, x1: t.x, y1: ty, r: 0, ttl: d.fx === 'flame' ? 0.35 : 0.1, max: d.fx === 'flame' ? 0.35 : 0.1 });
+    }
   }
 
   private pushOut(z: Zombie) {
@@ -169,7 +266,13 @@ export class BaseScene {
       const s = z.kind.size, pad = 8;
       if (Math.abs(x - z.x) <= 12 * s + pad && y >= z.y - 34 * s - pad && y <= z.y + 4 + pad && (!best || z.y > best.y)) best = z;
     }
-    if (!best) return false;
+    if (!best) {
+      for (let i = 0; i < this.slots; i++) {
+        const [sx, sy] = this.slotPos(i);
+        if (Math.hypot(x - sx, y - sy) <= 16 && !this.machines.some((v) => v.m.slot === i)) { this.onSlot?.(i); return true; }
+      }
+      return false;
+    }
     if (this.cooldown > 0) return true;
     this.cooldown = 0.15;
     this.hit(best);
@@ -177,7 +280,7 @@ export class BaseScene {
   }
 
   private hit(z: Zombie) {
-    const fake = { defense: 0, dodge: 0.05, hp: z.hp, maxHp: z.kind.hp } as Enemy;
+    const fake = { defense: 0, dodge: 0.05, hp: z.hp, maxHp: z.maxHp } as Enemy;
     const h = computePlayerHit(this.weapon, fake, 999, Math.random);
     const [px, py] = this.playerPos();
     this.faceX = z.x < px ? -1 : 1;
@@ -225,6 +328,8 @@ export class BaseScene {
     const [px, py] = this.playerPos();
     items.push({ y: py, fn: () => this.drawPlayer(ctx, px, py) });
     items.sort((a, b) => a.y - b.y).forEach((i) => i.fn());
+    this.drawSlots(ctx);
+    this.drawBeams(ctx);
 
     for (const s of this.slashes) {
       const p = s.ttl / 0.18;
@@ -251,10 +356,66 @@ export class BaseScene {
     ctx.globalAlpha = 1;
   }
 
+  /** Vẽ chung cho mọi loại máy: ô + đế màu + icon + cấp + cảnh báo trạng thái. */
+  private drawSlots(ctx: CanvasRenderingContext2D) {
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < this.slots; i++) {
+      const [x, y] = this.slotPos(i);
+      const v = this.machines.find((q) => q.m.slot === i);
+      if (!v) {
+        ctx.strokeStyle = '#e8ece688'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
+        ctx.strokeRect(x - 11, y - 11, 22, 22); ctx.setLineDash([]);
+        ctx.fillStyle = '#e8ece6aa'; ctx.font = '700 14px system-ui'; ctx.fillText('+', x, y + 1);
+        continue;
+      }
+      const d = MACHINES[v.m.kind];
+      const off = v.status !== 'ok';
+      ctx.fillStyle = off ? '#444' : d.color; ctx.strokeStyle = '#000a'; ctx.lineWidth = 1.5;
+      ctx.fillRect(x - 12, y - 12, 24, 24); ctx.strokeRect(x - 12, y - 12, 24, 24);
+      if (d.fx === 'power' && !off) {
+        ctx.strokeStyle = `rgba(255,230,80,${0.4 + 0.3 * Math.sin(this.t * 6)})`; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(x, y, 17, 0, 6.3); ctx.stroke();
+      }
+      ctx.globalAlpha = off ? 0.6 : 1;
+      ctx.font = '15px system-ui'; ctx.fillText(d.icon, x, y + 1);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#000b'; ctx.fillRect(x - 12, y + 7, 14, 8);
+      ctx.fillStyle = '#fff'; ctx.font = '800 8px system-ui'; ctx.fillText(`L${v.m.level}`, x - 5, y + 11.5);
+      if (off) { ctx.font = '12px system-ui'; ctx.fillText(v.status === 'upgrading' ? '⏳' : v.status === 'nopower' ? '🔌' : '⚠️', x + 10, y - 13); }
+      else if (d.supply) {
+        const p = Math.max(0, Math.min(1, (v.m.supply - (this.pending[v.m.id] ?? 0)) / d.supply.cap));
+        ctx.fillStyle = '#000a'; ctx.fillRect(x - 12, y - 16, 24, 3);
+        ctx.fillStyle = p < 0.2 ? '#d4483b' : '#e0b23c'; ctx.fillRect(x - 12, y - 16, 24 * p, 3);
+      }
+    }
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  private drawBeams(ctx: CanvasRenderingContext2D) {
+    for (const b of this.beams) {
+      const p = b.ttl / b.max;
+      if (b.kind === 'bolt') {
+        ctx.strokeStyle = '#ffe9a0'; ctx.lineWidth = 2; ctx.globalAlpha = p;
+        ctx.beginPath(); ctx.moveTo(b.x0, b.y0); ctx.lineTo(b.x1, b.y1); ctx.stroke();
+      } else if (b.kind === 'flame') {
+        for (let k = 0; k < 7; k++) {
+          const f = (k + 1) / 7;
+          ctx.globalAlpha = p * (1 - f * 0.4);
+          ctx.fillStyle = k % 2 ? '#ffd23c' : '#ff6a1c';
+          ctx.beginPath(); ctx.arc(b.x0 + (b.x1 - b.x0) * f + rnd(-2, 2), b.y0 + (b.y1 - b.y0) * f + rnd(-2, 2), 2 + f * 6, 0, 6.3); ctx.fill();
+        }
+      } else {
+        ctx.globalAlpha = p; ctx.strokeStyle = '#dfe3ea'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(b.x0, b.y0, b.r * (1.2 - p * 0.4), 0, 6.3); ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
   private drawBackground(c: CanvasRenderingContext2D) {
     const { W, H, hy } = this;
     let g = c.createLinearGradient(0, 0, 0, hy);
-    g.addColorStop(0, '#0e1620'); g.addColorStop(1, '#2d3638');
+    g.addColorStop(0, this.look.base.sky0); g.addColorStop(1, this.look.base.sky1);
     c.fillStyle = g; c.fillRect(0, 0, W, hy);
     const r = seededRng(7);
     c.fillStyle = '#fff';
@@ -269,7 +430,7 @@ export class BaseScene {
     c.fillStyle = '#141a18';
     for (let x = 0; x < W; x += 22 + r() * 26) { const h = 8 + r() * 22; c.fillRect(x, hy - h, 10 + r() * 12, h); }
     g = c.createLinearGradient(0, hy, 0, H);
-    g.addColorStop(0, '#3a3a2a'); g.addColorStop(1, '#1c2014');
+    g.addColorStop(0, this.look.base.ground0); g.addColorStop(1, this.look.base.ground1);
     c.fillStyle = g; c.fillRect(0, hy, W, H - hy);
     for (let i = 0; i < 90; i++) {
       const x = r() * W, y = hy + 6 + r() * (H - hy - 6);
@@ -282,13 +443,14 @@ export class BaseScene {
     const { fx0, fx1, fy0, fy1 } = this;
     const sk = this.fenceShake ? rnd(-this.fenceShake, this.fenceShake) * 0.4 : 0;
     ctx.save(); ctx.translate(sk, 0);
-    ctx.fillStyle = 'rgba(70,60,40,.35)'; ctx.fillRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
-    ctx.strokeStyle = '#6b5130'; ctx.lineWidth = 3;
+    const B = this.look.base;
+    ctx.fillStyle = B.yard; ctx.fillRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
+    ctx.strokeStyle = B.fence; ctx.lineWidth = 3;
     ctx.strokeRect(fx0, fy0 - 4, fx1 - fx0, fy1 - fy0);
-    ctx.strokeStyle = '#8a6a40'; ctx.lineWidth = 1.5;
+    ctx.strokeStyle = B.fenceTop; ctx.lineWidth = 1.5;
     ctx.strokeRect(fx0, fy0 - 11, fx1 - fx0, fy1 - fy0 + 4);
-    ctx.fillStyle = '#4e3a22';
-    const post = (x: number, y: number) => { ctx.fillRect(x - 2, y - 16, 4, 18); ctx.fillStyle = '#8a6a40'; ctx.fillRect(x - 2, y - 16, 4, 2); ctx.fillStyle = '#4e3a22'; };
+    ctx.fillStyle = B.post;
+    const post = (x: number, y: number) => { ctx.fillRect(x - 2, y - 16, 4, 18); ctx.fillStyle = B.fenceTop; ctx.fillRect(x - 2, y - 16, 4, 2); ctx.fillStyle = B.post; };
     for (let x = fx0; x <= fx1 + 1; x += 16) { post(x, fy0); post(x, fy1); }
     for (let y = fy0 + 16; y < fy1; y += 16) { post(fx0, y); post(fx1, y); }
     ctx.restore();
@@ -299,12 +461,13 @@ export class BaseScene {
     const w = fx1 - fx0, h = fy1 - fy0, cx = fx0 + w / 2;
     // lều
     const tx = cx - w * 0.2, ty = fy0 + h * 0.3;
-    ctx.fillStyle = '#5b6b4a'; ctx.beginPath(); ctx.moveTo(tx - 22, ty); ctx.lineTo(tx, ty - 28); ctx.lineTo(tx + 22, ty); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#2a3322'; ctx.beginPath(); ctx.moveTo(tx - 6, ty); ctx.lineTo(tx, ty - 14); ctx.lineTo(tx + 6, ty); ctx.closePath(); ctx.fill();
+    const B = this.look.base;
+    ctx.fillStyle = B.tent; ctx.beginPath(); ctx.moveTo(tx - 22, ty); ctx.lineTo(tx, ty - 28); ctx.lineTo(tx + 22, ty); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = B.tentDoor; ctx.beginPath(); ctx.moveTo(tx - 6, ty); ctx.lineTo(tx, ty - 14); ctx.lineTo(tx + 6, ty); ctx.closePath(); ctx.fill();
     // lửa trại
     const fx = cx, fy = fy0 + h * 0.52;
     const g = ctx.createRadialGradient(fx, fy - 6, 2, fx, fy - 6, 46 + Math.sin(t * 9) * 3);
-    g.addColorStop(0, 'rgba(255,170,60,.45)'); g.addColorStop(1, 'rgba(255,120,30,0)');
+    g.addColorStop(0, `rgba(${B.glow},.45)`); g.addColorStop(1, `rgba(${B.glow},0)`);
     ctx.fillStyle = g; ctx.fillRect(fx - 50, fy - 56, 100, 100);
     ctx.strokeStyle = '#4a3320'; ctx.lineWidth = 3; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(fx - 9, fy + 1); ctx.lineTo(fx + 9, fy - 3); ctx.moveTo(fx - 9, fy - 3); ctx.lineTo(fx + 9, fy + 1); ctx.stroke();
@@ -314,7 +477,7 @@ export class BaseScene {
       ctx.quadraticCurveTo(fx - r + j, fy - hj * 0.6, fx + j, fy - hj);
       ctx.quadraticCurveTo(fx + r + j, fy - hj * 0.6, fx + r, fy - 1); ctx.closePath(); ctx.fill();
     };
-    fl(8, 20, '#e8571c', 0); fl(5.5, 15, '#f7a52a', 1.7); fl(3, 9, '#ffe27a', 3.1);
+    fl(8, 20, B.fire[0], 0); fl(5.5, 15, B.fire[1], 1.7); fl(3, 9, B.fire[2], 3.1);
     // nông trại
     const n = this.plots.length;
     if (n > 0) {
@@ -344,17 +507,19 @@ export class BaseScene {
 
   private drawPlayer(ctx: CanvasRenderingContext2D, x: number, y: number) {
     const br = Math.sin(this.t * 2.2);
+    const C = this.look.char;
     ctx.save(); ctx.translate(x, y); ctx.scale(this.faceX, 1);
     ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0, 1, 9, 3, 0, 0, 6.3); ctx.fill();
-    ctx.fillStyle = '#2a2f3a'; ctx.fillRect(-4, -9, 3.5, 9); ctx.fillRect(0.5, -9, 3.5, 9);
+    ctx.fillStyle = C.legs; ctx.fillRect(-4, -9, 3.5, 9); ctx.fillRect(0.5, -9, 3.5, 9);
     const bh = 13 * (1 + br * 0.03);
-    ctx.fillStyle = '#5b7f3a'; ctx.fillRect(-5.5, -9 - bh, 11, bh);
-    ctx.fillStyle = '#e6c29a'; ctx.beginPath(); ctx.arc(0, -9 - bh - 5 + br * 0.5, 5.2, 0, 6.3); ctx.fill();
-    ctx.fillStyle = '#3a2a1c'; ctx.fillRect(-5.5, -9 - bh - 10.5 + br * 0.5, 11, 3.5);
+    ctx.fillStyle = C.body; ctx.fillRect(-5.5, -9 - bh, 11, bh);
+    ctx.fillStyle = C.accent; ctx.fillRect(-5.5, -9 - bh * 0.55, 11, 2);
+    ctx.fillStyle = C.skin; ctx.beginPath(); ctx.arc(0, -9 - bh - 5 + br * 0.5, 5.2, 0, 6.3); ctx.fill();
+    ctx.fillStyle = C.hair; ctx.fillRect(-5.5, -9 - bh - 10.5 + br * 0.5, 11, 3.5);
     // tay + vũ khí
     const a = this.swing > 0 ? -1.4 + (1 - this.swing) * 2.4 : -0.3 + br * 0.04;
     ctx.save(); ctx.translate(4, -9 - bh + 3); ctx.rotate(a);
-    ctx.fillStyle = '#e6c29a'; ctx.fillRect(0, -1.5, 8, 3);
+    ctx.fillStyle = C.skin; ctx.fillRect(0, -1.5, 8, 3);
     const gun = this.weapon?.type === 'gun';
     ctx.fillStyle = gun ? '#333' : '#c9ced6';
     ctx.fillRect(8, gun ? -2 : -1, gun ? 11 : 13, gun ? 3.5 : 2);
@@ -381,10 +546,10 @@ export class BaseScene {
     ctx.beginPath(); ctx.arc(1.5, -27, 5.6, 0, 6.3); ctx.fill();
     if (!f) { ctx.fillStyle = p.eye; ctx.fillRect(2.5, -29, 2.2, 2.2); ctx.fillStyle = p.dark; ctx.fillRect(1, -24.5, 4, 1.2); }
     ctx.restore();
-    if (z.hp > 0 && z.shownHp < z.kind.hp - 0.5) {
+    if (z.hp > 0 && z.shownHp < z.maxHp - 0.5) {
       const bw = 22 * Math.max(0.8, s), bx = z.x - bw / 2, by = z.y - 38 * s;
       ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(bx - 1, by - 1, bw + 2, 5);
-      ctx.fillStyle = '#d4483b'; ctx.fillRect(bx, by, bw * Math.max(0, z.shownHp / z.kind.hp), 3);
+      ctx.fillStyle = '#d4483b'; ctx.fillRect(bx, by, bw * Math.max(0, z.shownHp / z.maxHp), 3);
     }
   }
 }

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { NightReport } from '@/systems/survival';
 
-export type TabId = 'base' | 'map' | 'inventory' | 'shop';
+export type TabId = 'base' | 'map' | 'quests' | 'inventory' | 'shop' | 'social' | 'profile';
 export interface Toast {
   id: number;
   text: string;

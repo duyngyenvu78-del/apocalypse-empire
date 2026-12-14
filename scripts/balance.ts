@@ -1,8 +1,11 @@
 import { atkScale, hpScale, rewardScale, maxHpOf, foodNeedOf } from '../src/core/balance';
-import { WEAPONS } from '../src/data/weapons';
+import { WEAPONS, validateFreeAccess } from '../src/data/weapons';
 import { RECIPES } from '../src/data/recipes';
 import { RESOURCES } from '../src/data/resources';
 import { MONSTERS } from '../src/data/monsters';
+
+const freeErrors = validateFreeAccess();
+if (freeErrors.length) { console.error('LỖI cân bằng:\n' + freeErrors.join('\n')); process.exitCode = 1; } else console.log('✔ Mọi trang bị Hiếm+ đều có nguồn miễn phí, giá tăng dần theo cấp.');
 
 console.log('== VŨ KHÍ ==');
 console.table(

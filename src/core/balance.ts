@@ -1,3 +1,5 @@
+import type { ResourceId, WeaponTier } from './types';
+
 /**
  * Mọi con số cân bằng game nằm ở đây. Muốn chỉnh độ khó/kinh tế chỉ cần sửa file này.
  * Chạy `npm run balance` để in bảng đối chiếu vũ khí ↔ quái theo ngày.
@@ -29,7 +31,41 @@ export const BALANCE = {
   deathGoldLossPct: 0.1,
   deathHpPct: 0.25,
   bossEveryDays: 10,
+
+  /** Máy móc tự động */
+  machines: {
+    slotsInitial: 3,
+    slotsMax: 10,
+    slotCost: [200, 400, 700, 1100, 1700, 2500, 3500], // xu mở ô thứ 4, 5, ...
+    maxLevel: 10,
+    powerGrowth: 1.28, // sức mạnh/sát thương nhân theo mỗi cấp
+    rangeGrowth: 1.04,
+    upgradeGoldGrowth: 1.55,
+    upgradeSecBase: 30, // giây nâng cấp 1→2
+    upgradeSecGrowth: 1.55,
+    adCutPct: 0.5, // mỗi lần xem quảng cáo giảm 50% thời gian còn lại
+    adCutMinSec: 60,
+    nightSupplyUsePct: 0.4, // mỗi đêm máy hoạt động tiêu hao 40% sức chứa
+    graceDays: 2, // ngày đầu không bị tấn công đêm
+    waveBase: 8,
+    waveLinear: 0.25,
+    waveQuad: 0.004,
+    deficitHpPct: 0.6, // mất tối đa % máu tối đa khi phòng thủ = 0
+    deficitGoldPct: 0.3,
+    extraMonsterEveryDays: 5, // thêm 1 quái lảng vảng mỗi N ngày
+    maxExtraMonsters: 6,
+  },
 } as const;
+
+/** Sức mạnh một máy theo cấp (dùng cho phòng thủ đêm & sát thương). */
+export const machineMult = (level: number): number => BALANCE.machines.powerGrowth ** (level - 1);
+/** Sức mạnh đợt tấn công ban đêm theo ngày. */
+export const nightWave = (day: number): number => {
+  const m = BALANCE.machines, d = day - 1;
+  return day <= m.graceDays ? 0 : m.waveBase * (1 + m.waveLinear * d + m.waveQuad * d * d);
+};
+export const upgradeGold = (base: number, level: number): number => Math.round(base * BALANCE.machines.upgradeGoldGrowth ** (level - 1));
+export const upgradeSec = (level: number): number => Math.round(BALANCE.machines.upgradeSecBase * BALANCE.machines.upgradeSecGrowth ** (level - 1));
 
 /** Hệ số tăng theo ngày – quái càng về sau càng trâu và đánh đau. */
 export const hpScale = (day: number): number => 1 + 0.12 * (day - 1) + 0.002 * (day - 1) ** 2;
@@ -40,3 +76,90 @@ export const eliteChance = (day: number): number => Math.min(0.35, 0.05 + 0.01 *
 export const maxHpOf = (day: number): number => BALANCE.playerBaseHp + BALANCE.playerHpPerDay * (day - 1);
 export const foodNeedOf = (day: number): number => 2 + Math.floor((day - 1) / 7);
 export const isBossDay = (day: number): boolean => day % BALANCE.bossEveryDays === 0;
+
+/* ============================ PHÂN CẤP TRANG BỊ ============================
+ * Khóa (basic…rare) giữ nguyên để không vỡ save cũ; tên hiển thị là cấp độ hiếm:
+ *   basic = Thường · intermediate = Hiếm · advanced = Sử thi · rare = Huyền thoại
+ * NGUYÊN TẮC KHÔNG PAY-TO-WIN: mọi cấp từ Hiếm trở lên PHẢI có ≥ 1 nguồn miễn phí
+ * (bản đồ / rương miễn phí / nhiệm vụ / ghép mảnh). Kim cương chỉ là đường tắt, không có đồ độc quyền.
+ * Kiểm tra tự động: validateFreeAccess() trong data/weapons.ts (chạy khi dev và trong `npm run balance`).
+ */
+export const TIER_ORDER: WeaponTier[] = ['basic', 'intermediate', 'advanced', 'rare'];
+
+export const TIERS: Record<
+  WeaponTier,
+  {
+    label: string;
+    color: string;
+    atkMult: number; // nhân vào ATK gốc của loại vũ khí
+    critBonus: number;
+    pricePremium: number; // phụ phí giá theo cấp (phải tăng dần)
+    drop: { minDay: number; weight: number }; // rớt từ bản đồ (weight 0 = không rớt)
+    chestWeight: number; // tỉ lệ ở Rương sinh tồn miễn phí
+  }
+> = {
+  basic: { label: 'Thường', color: '#9aa39a', atkMult: 1, critBonus: 0, pricePremium: 1, drop: { minDay: 1, weight: 100 }, chestWeight: 55 },
+  intermediate: { label: 'Hiếm', color: '#4d8fd6', atkMult: 1.9, critBonus: 0.03, pricePremium: 1.25, drop: { minDay: 5, weight: 35 }, chestWeight: 32 },
+  advanced: { label: 'Sử thi', color: '#b569e0', atkMult: 3.2, critBonus: 0.06, pricePremium: 1.6, drop: { minDay: 15, weight: 12 }, chestWeight: 11 },
+  rare: { label: 'Huyền thoại', color: '#e0a526', atkMult: 5.2, critBonus: 0.1, pricePremium: 2.2, drop: { minDay: 30, weight: 2 }, chestWeight: 2 },
+};
+
+/** Mảnh ghép: gom đủ mảnh thì ghép thành vũ khí cấp đó (chọn loại tùy ý). */
+export const FRAGMENTS: Partial<Record<WeaponTier, { resource: ResourceId; assembleCost: number; gemPrice: number; gemBundle: number }>> = {
+  advanced: { resource: 'fragEpic', assembleCost: 10, gemPrice: 3, gemBundle: 1 },
+  rare: { resource: 'fragLegend', assembleCost: 20, gemPrice: 4, gemBundle: 1 },
+};
+/** Mảnh rớt khi đi bản đồ: xác suất mỗi phòng & số mảnh. Cấp nào rớt từ ngày TIERS[cấp].drop.minDay. */
+export const FRAGMENT_DROP = {
+  chance: { normal: 0.1, elite: 0.3, boss: 0.8 },
+  amount: { normal: 1, elite: 2, boss: 3 },
+  legendMult: 0.5, // mảnh Huyền thoại hiếm bằng nửa
+  chestEpic: 1, // mỗi Rương miễn phí tặng thêm mảnh Sử thi
+};
+
+/* ============================ NHIỆM VỤ HẰNG NGÀY ============================ */
+export type QuestMetric = 'kills' | 'expeditions' | 'harvest' | 'days';
+export interface QuestDef {
+  id: string;
+  title: string;
+  icon: string;
+  metric: QuestMetric;
+  target: number;
+  reward: { gold?: number; gems?: number; resources?: Partial<Record<ResourceId, number>> };
+}
+export const QUESTS: QuestDef[] = [
+  { id: 'q_kills', title: 'Hạ gục 15 zombie', icon: '🧟', metric: 'kills', target: 15, reward: { gold: 120 } },
+  { id: 'q_expeditions', title: 'Hoàn thành 2 chuyến đi', icon: '🗺️', metric: 'expeditions', target: 2, reward: { gold: 80, resources: { fragEpic: 2 } } },
+  { id: 'q_harvest', title: 'Thu hoạch 2 ô đất', icon: '🌾', metric: 'harvest', target: 2, reward: { gems: 2 } },
+  { id: 'q_survive', title: 'Sống sót thêm 1 ngày', icon: '🌙', metric: 'days', target: 1, reward: { resources: { fragLegend: 1, medicine: 1 } } },
+];
+
+/* ============================ TRANG TRÍ (Kim cương, thuần thẩm mỹ) ============================ */
+export const COSMETIC_PRICE: Record<string, number> = {
+  char_hunter: 60, char_cyber: 90, char_medic: 60,
+  base_bunker: 80, base_forest: 80, base_neon: 120,
+  frame_fire: 50, frame_diamond: 100, frame_veteran: 70,
+};
+
+/* ============================ DỮ LIỆU MOCK (offline) cho Liên minh & BXH ============================ */
+export const MOCK = {
+  /** day = baseDay + dayPerHour × số giờ kể từ lần chơi đầu → điểm tăng dần theo thời gian thực. */
+  bots: [
+    { id: 'bot1', name: 'Kẻ Sống Sót 77', baseDay: 34, dayPerHour: 0.30, killsPerDay: 24, frame: 'frame_diamond', character: 'char_cyber', base: 'base_neon' },
+    { id: 'bot2', name: 'Lửa Hoang Mạc', baseDay: 27, dayPerHour: 0.24, killsPerDay: 21, frame: 'frame_fire', character: 'char_hunter', base: 'base_bunker' },
+    { id: 'bot3', name: 'Bác Sĩ Minh', baseDay: 21, dayPerHour: 0.20, killsPerDay: 17, frame: 'frame_veteran', character: 'char_medic', base: 'base_forest' },
+    { id: 'bot4', name: 'Thép Xám', baseDay: 16, dayPerHour: 0.16, killsPerDay: 19, frame: 'frame_none', character: 'char_default', base: 'base_bunker' },
+    { id: 'bot5', name: 'Rừng Xanh', baseDay: 12, dayPerHour: 0.12, killsPerDay: 15, frame: 'frame_none', character: 'char_hunter', base: 'base_forest' },
+    { id: 'bot6', name: 'Neon Rider', baseDay: 8, dayPerHour: 0.10, killsPerDay: 14, frame: 'frame_fire', character: 'char_cyber', base: 'base_neon' },
+    { id: 'bot7', name: 'Tân Binh Hà', baseDay: 4, dayPerHour: 0.06, killsPerDay: 10, frame: 'frame_none', character: 'char_default', base: 'base_default' },
+  ],
+  alliances: [
+    { id: 'al1', name: 'Hội Tro Tàn', members: 28, baseScore: 5200, scorePerHour: 36 },
+    { id: 'al2', name: 'Đội Cứu Hộ Sao Đêm', members: 21, baseScore: 3900, scorePerHour: 27 },
+    { id: 'al3', name: 'Pháo Đài Thép', members: 17, baseScore: 2600, scorePerHour: 22 },
+    { id: 'al4', name: 'Lữ Đoàn Hoang Dã', members: 12, baseScore: 1400, scorePerHour: 14 },
+    { id: 'al5', name: 'Nhóm Hạt Giống', members: 6, baseScore: 500, scorePerHour: 6 },
+  ],
+  /** Điểm liên minh của người chơi = điểm cộng dồn của bạn góp vào liên minh bạn lập. */
+  playerAllianceScorePerDay: 100,
+} as const;

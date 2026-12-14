@@ -1,4 +1,4 @@
-import { rewardScale } from '@/core/balance';
+import { FRAGMENT_DROP, FRAGMENTS, TIERS, rewardScale } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { weightedPick, type Rng } from '@/core/rng';
 import { addResources, addWeapon } from '@/core/stateUtils';
@@ -27,7 +27,7 @@ export function adsLeft(s: GameState, placement: AdPlacement): number {
 }
 
 /** Nhận thưởng sau khi người chơi xem xong quảng cáo (không gồm doubleLoot – xem expedition.doubleReward). */
-export function applyAdReward(s: GameState, placement: Exclude<AdPlacement, 'doubleLoot' | 'doubleRest'>, rng: Rng = Math.random, now = Date.now()): Result {
+export function applyAdReward(s: GameState, placement: Exclude<AdPlacement, 'doubleLoot' | 'doubleRest' | 'speedUp'>, rng: Rng = Math.random, now = Date.now()): Result {
   if (adsLeft(s, placement) <= 0) return fail('Hết lượt xem hôm nay. Quay lại vào ngày mai!');
   if (placement === 'heal' && !isCritical(s)) return fail('Chỉ dùng được khi máu nguy kịch.');
   if (placement === 'chest') {
@@ -60,8 +60,8 @@ export function applyAdReward(s: GameState, placement: Exclude<AdPlacement, 'dou
       const date = todayKey(now);
       const freeChest = { date, count: (prev.date === date ? prev.count : 0) + 1, readyAt: now + FREE_CHEST.cooldownMs };
       return ok(
-        { ...base, freeChest, weapons: addWeapon(base.weapons, w.id), resources: addResources(base.resources, { ammo: 5, medicine: 1 }) },
-        `🎁 ${w.name} (${tier === 'rare' ? 'Hiếm' : tier}) + 5 đạn + 1 thuốc`,
+        { ...base, freeChest, weapons: addWeapon(base.weapons, w.id), resources: addResources(base.resources, { ammo: 5, medicine: 1, [FRAGMENTS.advanced!.resource]: FRAGMENT_DROP.chestEpic }) },
+        `🎁 ${w.name} (${TIERS[tier].label}) + 5 đạn + 1 thuốc + 🟣${FRAGMENT_DROP.chestEpic}`,
       );
     }
   }

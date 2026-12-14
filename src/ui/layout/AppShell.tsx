@@ -12,13 +12,19 @@ import { ExpeditionScreen } from '../screens/ExpeditionScreen';
 import { InventoryScreen } from '../screens/InventoryScreen';
 import { MapScreen } from '../screens/MapScreen';
 import { ShopScreen } from '../screens/ShopScreen';
+import { ProfileScreen } from '../screens/ProfileScreen';
+import { QuestsScreen, useClaimableQuests } from '../screens/QuestsScreen';
+import { SocialScreen } from '../screens/SocialScreen';
+import { Avatar } from '../components/Avatar';
 import { NightReportModal } from '../components/NightReportModal';
 
 const TABS: { id: TabId; icon: string; label: string }[] = [
   { id: 'base', icon: '🏚️', label: 'Căn cứ' },
   { id: 'map', icon: '🗺️', label: 'Bản đồ' },
+  { id: 'quests', icon: '📜', label: 'Nhiệm vụ' },
   { id: 'inventory', icon: '🎒', label: 'Túi đồ' },
   { id: 'shop', icon: '🛒', label: 'Cửa hàng' },
+  { id: 'social', icon: '🏆', label: 'Xếp hạng' },
 ];
 
 function TopBar() {
@@ -29,6 +35,9 @@ function TopBar() {
   return (
     <header className="topbar">
       <div className="topbar-row">
+        <button className="avatar-btn" aria-label="Hồ sơ" onClick={() => useUiStore.getState().setTab('profile')}>
+          <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.cosmetics.equipped.character} size={40} />
+        </button>
         <div className="day-badge">NGÀY <b>{g.day}</b></div>
         <div className="hp-wrap">
           <ProgressBar value={g.hp} max={max} kind="hp" label={`❤️ ${g.hp}/${max}`} />
@@ -51,6 +60,7 @@ export function AppShell() {
   const tab = useUiStore((s) => s.tab);
   const setTab = useUiStore((s) => s.setTab);
   const inRun = useGame((g) => g.run !== null);
+  const claimable = useClaimableQuests();
 
   return (
     <div
@@ -69,12 +79,16 @@ export function AppShell() {
             {tab === 'map' && <MapScreen />}
             {tab === 'inventory' && <InventoryScreen />}
             {tab === 'shop' && <ShopScreen />}
+            {tab === 'quests' && <QuestsScreen />}
+            {tab === 'social' && <SocialScreen />}
+            {tab === 'profile' && <ProfileScreen />}
           </main>
           <nav className="tabbar">
             {TABS.map((t) => (
               <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
                 <span className="ico">{t.icon}</span>
                 {t.label}
+                {t.id === 'quests' && claimable > 0 && <i className="dot" />}
               </button>
             ))}
           </nav>

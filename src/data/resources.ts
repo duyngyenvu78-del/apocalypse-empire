@@ -8,6 +8,9 @@ export const RESOURCES: Record<ResourceId, ResourceDef> = {
   cloth: { id: 'cloth', name: 'Vải', icon: '🧵', value: 4 },
   chemical: { id: 'chemical', name: 'Hóa chất', icon: '🧪', value: 10 },
   ammo: { id: 'ammo', name: 'Đạn', icon: '🟡', value: 5 },
+  fuel: { id: 'fuel', name: 'Nhiên liệu', icon: '⛽', value: 6 },
+  fragEpic: { id: 'fragEpic', name: 'Mảnh Sử thi', icon: '🟣', value: 40 },
+  fragLegend: { id: 'fragLegend', name: 'Mảnh Huyền thoại', icon: '🔶', value: 90 },
 };
 
 export const RESOURCE_IDS = Object.keys(RESOURCES) as ResourceId[];

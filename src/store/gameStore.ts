@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { Result } from '@/core/result';
-import { SAVE_VERSION, createInitialState } from '@/core/stateUtils';
-import type { AdPlacement, CropId, GameState, LocationId, ResourceId } from '@/core/types';
+import { SAVE_VERSION, createInitialState, migrateGame, toLeaderboardEntry } from '@/core/stateUtils';
+import type { AdPlacement, CropId, GameState, LocationId, MachineKind, ResourceId } from '@/core/types';
 import type { ShopOffer } from '@/data/shop';
 import { playSfx } from '@/audio/audio';
 import { getWeapon } from '@/data/weapons';
@@ -10,9 +10,12 @@ import { leaderboardService, saveStorage, showRewardedAd } from '@/services';
 import { SAVE_KEY } from '@/services/storage/localStorageAdapter';
 import { applyAdReward, adsLeft } from '@/systems/ads';
 import { craft } from '@/systems/crafting';
+import { buyCosmetic, equipCosmetic } from '@/systems/cosmetics';
+import { claimQuest, trackQuests } from '@/systems/quests';
 import { buyOffer, equip, sellResource, sellWeapon } from '@/systems/economy';
 import * as exp from '@/systems/expedition';
 import { buyPlot, harvest, plant } from '@/systems/farming';
+import * as mach from '@/systems/machines';
 import { doubleRest, endDay, useMedicineAtBase } from '@/systems/survival';
 import { useUiStore } from './uiStore';
 
@@ -36,6 +39,17 @@ interface GameActions {
   closeRun: () => void;
   watchAd: (placement: AdPlacement) => Promise<void>;
   doubleRest: (restHeal: number) => Promise<boolean>;
+  buyCosmetic: (id: string) => void;
+  equipCosmetic: (id: string) => void;
+  claimQuest: (id: string) => void;
+  buildMachine: (kind: MachineKind, slot: number) => void;
+  buySlot: () => void;
+  upgradeMachine: (id: string) => void;
+  refillMachine: (id: string) => void;
+  speedUpMachine: (id: string) => Promise<void>;
+  /** Cảnh canvas báo tiêu hao đạn/nhiên liệu; đồng thời hoàn tất nâng cấp đã đủ giờ. */
+  tickMachines: (usage?: Record<string, number>) => void;
+  rename: (name: string) => void;
   resetSave: () => void;
 }
 
@@ -56,7 +70,7 @@ export const useGameStore = create<GameStore>()(
           return false;
         }
         const before = get().game;
-        set({ game: r.state });
+        set({ game: trackQuests(before, r.state) });
         const lootSum = (g: GameState) => (g.run ? Object.values(g.run.loot).reduce((a, b) => a + (b ?? 0), 0) + g.run.gold : 0);
         if (r.state.gold > before.gold || lootSum(r.state) > lootSum(before)) playSfx(r.state.gold > before.gold ? 'gold' : 'pickup');
         if (r.state.run?.enemy && r.state.run.enemy.defId !== before.run?.enemy?.defId) playSfx('roar');
@@ -88,17 +102,10 @@ export const useGameStore = create<GameStore>()(
         endDay: () => {
           const res = endDay(get().game);
           if ('error' in res) return useUiStore.getState().toast(res.error, 'error');
-          set({ game: res.state });
+          set({ game: trackQuests(get().game, res.state) });
           playSfx('newDay');
           useUiStore.getState().showNightReport(res.report);
-          const g = res.state;
-          void leaderboardService.submitScore({
-            playerId: g.profile.playerId,
-            name: g.profile.name,
-            bestDay: g.bestDay,
-            kills: g.stats.kills,
-            updatedAt: Date.now(),
-          });
+          void leaderboardService.submitScore(toLeaderboardEntry(res.state));
         },
 
         watchAd: async (placement) => {
@@ -108,7 +115,7 @@ export const useGameStore = create<GameStore>()(
             if (!(await showRewardedAd(placement))) return ui.toast('Bạn cần xem đủ quảng cáo để nhận thưởng.', 'error');
             return void apply(exp.doubleReward);
           }
-          if (placement === 'doubleRest') return;
+          if (placement === 'doubleRest' || placement === 'speedUp') return;
           if (adsLeft(g, placement) <= 0) return ui.toast('Hết lượt xem hôm nay. Quay lại vào ngày mai!', 'error');
           // Kiểm tra điều kiện TRƯỚC khi chiếu quảng cáo, tránh bắt người chơi xem rồi không nhận được gì.
           if (applyAdReward(g, placement).ok === false) return void apply((s) => applyAdReward(s, placement));
@@ -124,6 +131,30 @@ export const useGameStore = create<GameStore>()(
           return apply((s) => doubleRest(s, restHeal));
         },
 
+        buyCosmetic: (id) => void apply((g) => buyCosmetic(g, id)),
+        equipCosmetic: (id) => void apply((g) => equipCosmetic(g, id)),
+        claimQuest: (id) => void (apply((g) => claimQuest(g, id)) && playSfx('gold')),
+        buildMachine: (k, slot) => void apply((g) => mach.buildMachine(g, k, slot)),
+        buySlot: () => void apply(mach.buySlot),
+        upgradeMachine: (id) => void apply((g) => mach.startUpgrade(g, id)),
+        refillMachine: (id) => void apply((g) => mach.refill(g, id)),
+        speedUpMachine: async (id) => {
+          const err = mach.canSpeedUp(get().game, id);
+          if (err) return useUiStore.getState().toast(err, 'error');
+          if (!(await showRewardedAd('speedUp'))) return useUiStore.getState().toast('Bạn cần xem đủ quảng cáo để nhận thưởng.', 'error');
+          void apply((g) => mach.speedUp(g, id));
+        },
+        tickMachines: (usage) => {
+          const g = get().game;
+          let n = usage && Object.keys(usage).length ? mach.consumeSupply(g, usage) : g;
+          n = mach.settleMachines(n);
+          if (n !== g) set({ game: n });
+        },
+        rename: (name) => {
+          const n = name.trim().slice(0, 20);
+          if (n) set({ game: { ...get().game, profile: { ...get().game.profile, name: n } } });
+        },
+
         resetSave: () => set({ game: createInitialState() }),
       };
 
@@ -134,12 +165,11 @@ export const useGameStore = create<GameStore>()(
       version: SAVE_VERSION,
       storage: createJSONStorage(() => saveStorage),
       partialize: (s) => ({ game: s.game }),
-      // Khi đổi cấu trúc save: tăng SAVE_VERSION và vá dữ liệu cũ ở đây.
-      migrate: (persisted) => persisted as GameStore,
-      // Save cũ thiếu trường mới → lấy giá trị mặc định từ state khởi tạo.
+      // Save cũ → cấu trúc mới (xem migrateGame). Giữ nguyên key localStorage hiện có.
+      migrate: (persisted) => ({ game: migrateGame((persisted as Partial<GameStore> | undefined)?.game) }) as GameStore,
       merge: (persisted, current) => {
         const p = (persisted as Partial<GameStore> | undefined)?.game;
-        return { ...current, game: p ? { ...current.game, ...p } : current.game };
+        return { ...current, game: p ? migrateGame(p) : current.game };
       },
     },
   ),

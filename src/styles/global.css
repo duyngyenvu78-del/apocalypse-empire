@@ -178,6 +178,31 @@ button.plot { color: inherit; }
 .base-layout { width: 100%; }
 .base-canvas { width: 100%; }
 
+/* ---------- Avatar + khung (bảng màu qua CSS variables) ---------- */
+.avatar { --pad: 12%; display: inline-block; flex-shrink: 0; border-radius: 50%; padding: 8%; position: relative;
+  background: conic-gradient(var(--f1), var(--f2), var(--f1)); box-shadow: 0 0 10px -2px var(--fglow); }
+.avatar.pulse { animation: av-pulse 1.4s ease-in-out infinite alternate; }
+.avatar.spin { animation: av-spin 3s linear infinite; }
+.avatar.spin .avatar-in { animation: av-spin 3s linear infinite reverse; }
+@keyframes av-pulse { to { box-shadow: 0 0 16px 2px var(--fglow); filter: brightness(1.25); } }
+@keyframes av-spin { to { transform: rotate(360deg); } }
+.avatar-in { display: block; position: relative; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; background: #18201a; }
+.avatar-in i { position: absolute; display: block; }
+.av-body { left: 18%; right: 18%; bottom: -4%; height: 42%; border-radius: 40% 40% 0 0; background: var(--body); border-top: 3px solid var(--accent); }
+.av-head { left: 32%; right: 32%; top: 22%; height: 36%; border-radius: 50%; background: var(--skin); }
+.av-hair { left: 30%; right: 30%; top: 18%; height: 16%; border-radius: 50% 50% 20% 20%; background: var(--hair); }
+.who { display: flex; align-items: center; gap: 10px; }
+.rank-row.me { background: #26321f; border-radius: 10px; padding-left: 6px; padding-right: 6px; }
+.rank-no { width: 24px; text-align: center; font-weight: 900; color: var(--muted); }
+.quest-bar { margin-top: 6px; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); margin-left: 4px; vertical-align: top; }
+.swatch { display: inline-flex; gap: 3px; margin-top: 3px; }
+.swatch b { width: 12px; height: 12px; border-radius: 3px; border: 1px solid #0006; }
+.tabbar button { font-size: 10px; }
+.tabbar button .ico { font-size: 20px; }
+.avatar-btn { background: none; border: 0; padding: 0; }
+.input { width: 100%; background: var(--bg-2); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; color: var(--text); font: inherit; min-height: 44px; user-select: text; -webkit-user-select: text; }
+
 /* ===== LUÔN ĐỂ CUỐI FILE: màn rộng (>=700px) ===== */
 @media (min-width: 700px) {
   html, body, #root { width: 100%; }
@@ -190,3 +215,4 @@ button.plot { color: inherit; }
   .base-panel { flex: 1 1 320px; min-width: 320px; overflow-y: auto; overscroll-behavior: contain; }
   .base-panel::-webkit-scrollbar { width: 0; }
 }
+

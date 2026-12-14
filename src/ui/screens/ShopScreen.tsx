@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { byKind, priceOf, type Cosmetic } from '@/data/cosmetics';
+import { Avatar } from '../components/Avatar';
 import { AD_DEFS, FREE_CHEST, GEM_OFFERS, GOLD_OFFERS, type ShopOffer } from '@/data/shop';
 import { useActions, useGame } from '@/store/gameStore';
 import { chestStatus } from '@/systems/ads';
@@ -54,17 +56,54 @@ function AdsTab() {
   );
 }
 
+function DecorTab() {
+  const g = useGame((s) => s);
+  const act = useActions();
+  const eq = g.cosmetics.equipped;
+  const row = (c: Cosmetic) => {
+    const owned = g.cosmetics.owned.includes(c.id);
+    const price = priceOf(c.id);
+    // Xem trước: avatar với món này, các món còn lại giữ nguyên đang mặc.
+    const preview = <Avatar frameId={c.kind === 'frame' ? c.id : eq.frame} characterId={c.kind === 'character' ? c.id : eq.character} size={44} />;
+    return (
+      <div className="item" key={c.id}>
+        {preview}
+        <div className="grow"><b>{c.icon} {c.name}</b>{owned && eq[c.kind] === c.id && <span className="muted"> · đang mặc</span>}</div>
+        {owned ? (
+          <button className="btn sm primary" disabled={eq[c.kind] === c.id} onClick={() => act.equipCosmetic(c.id)}>{eq[c.kind] === c.id ? 'Đang mặc' : 'Mặc'}</button>
+        ) : (
+          <button className="btn sm gem" disabled={g.gems < price} onClick={() => act.buyCosmetic(c.id)}>💎 {fmt(price)}</button>
+        )}
+      </div>
+    );
+  };
+  return (
+    <>
+      <p className="muted">Thuần thẩm mỹ – không tăng sức mạnh. Hiển thị ở căn cứ, hồ sơ và bảng xếp hạng.</p>
+      {([['character', 'Skin nhân vật'], ['base', 'Skin căn cứ'], ['frame', 'Khung avatar']] as const).map(([k, title]) => (
+        <div key={k}>
+          <h2 className="section">{title}</h2>
+          <div className="card" style={{ padding: '4px 12px' }}>{byKind(k).map(row)}</div>
+        </div>
+      ))}
+    </>
+  );
+}
+
 export function ShopScreen() {
-  const [tab, setTab] = useState<'gold' | 'gems' | 'ads'>('gold');
+  const [tab, setTab] = useState<'gold' | 'gems' | 'decor' | 'ads'>('gold');
   return (
     <>
       <div className="seg">
         <button className={tab === 'gold' ? 'on' : ''} onClick={() => setTab('gold')}>🪙 Vàng</button>
         <button className={tab === 'gems' ? 'on' : ''} onClick={() => setTab('gems')}>💎 Kim cương</button>
-        <button className={tab === 'ads' ? 'on' : ''} onClick={() => setTab('ads')}>🎁 Rương miễn phí</button>
+        <button className={tab === 'decor' ? 'on' : ''} onClick={() => setTab('decor')}>🎨 Trang trí</button>
+        <button className={tab === 'ads' ? 'on' : ''} onClick={() => setTab('ads')}>🎁 Rương</button>
       </div>
       {tab === 'ads' ? (
         <AdsTab />
+      ) : tab === 'decor' ? (
+        <DecorTab />
       ) : (
         <div className="card" style={{ padding: '4px 12px' }}>
           {(tab === 'gold' ? GOLD_OFFERS : GEM_OFFERS).map((o) => (

@@ -1,10 +1,11 @@
+import { FRAGMENTS } from '@/core/balance';
 import type { Recipe, ResourceId, WeaponType } from '@/core/types';
 import { RESOURCES } from './resources';
 import { WEAPONS, TYPE_INFO } from './weapons';
 
 /**
  * Công thức vũ khí được sinh tự động: tổng giá trị nguyên liệu ≈ 60% giá vàng của món đồ,
- * nên tự chế luôn lời hơn mua nhưng tốn công đi nhặt. Cấp Hiếm không chế tạo được.
+ * nên tự chế luôn lời hơn mua nhưng tốn công đi nhặt. Cấp Huyền thoại chỉ ghép từ mảnh (xem FRAGMENTS).
  */
 const CRAFT_RATIO = 0.6;
 
@@ -50,5 +51,16 @@ const WEAPON_RECIPES: Recipe[] = WEAPONS.filter((w) => w.tier !== 'rare').map((w
   output: { kind: 'weapon' as const, weaponId: w.id },
 }));
 
-export const RECIPES: Recipe[] = [...SUPPLY, ...WEAPON_RECIPES];
+/** Ghép mảnh: đủ mảnh của cấp nào thì ghép ra vũ khí cấp đó (mỗi loại một công thức). */
+const FRAGMENT_RECIPES: Recipe[] = WEAPONS.flatMap((w) => {
+  const f = FRAGMENTS[w.tier];
+  if (!f) return [];
+  return [{
+    id: `assemble_${w.id}`, name: w.name, icon: TYPE_INFO[w.type].icon, group: 'fragment' as const,
+    cost: { [f.resource]: f.assembleCost },
+    output: { kind: 'weapon' as const, weaponId: w.id },
+  }];
+});
+
+export const RECIPES: Recipe[] = [...SUPPLY, ...WEAPON_RECIPES, ...FRAGMENT_RECIPES];
 export const getRecipe = (id: string): Recipe | undefined => RECIPES.find((r) => r.id === id);

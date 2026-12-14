@@ -17,6 +17,7 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
       { resource: 'cloth', weight: 5, min: 1, max: 3 },
       { resource: 'scrap', weight: 4, min: 1, max: 3 },
       { resource: 'ammo', weight: 1, min: 2, max: 3 },
+      { resource: 'fuel', weight: 2, min: 1, max: 2 },
     ],
   },
   store: {
@@ -32,6 +33,7 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     loot: [
       { resource: 'scrap', weight: 10, min: 2, max: 5 },
       { resource: 'ammo', weight: 6, min: 2, max: 5 },
+      { resource: 'fuel', weight: 5, min: 1, max: 3 },
       { resource: 'cloth', weight: 5, min: 1, max: 3 },
       { resource: 'wood', weight: 3, min: 1, max: 3 },
       { resource: 'food', weight: 3, min: 1, max: 3 },
@@ -50,6 +52,7 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     loot: [
       { resource: 'medicine', weight: 8, min: 1, max: 2 },
       { resource: 'chemical', weight: 8, min: 1, max: 3 },
+      { resource: 'fuel', weight: 4, min: 1, max: 3 },
       { resource: 'cloth', weight: 6, min: 1, max: 3 },
       { resource: 'food', weight: 2, min: 1, max: 3 },
       { resource: 'scrap', weight: 2, min: 1, max: 3 },

@@ -1,4 +1,4 @@
-import { BALANCE, isBossDay, maxHpOf, rewardScale } from '@/core/balance';
+import { BALANCE, FRAGMENTS, FRAGMENT_DROP, TIERS, isBossDay, maxHpOf, rewardScale } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { chance, randInt, type Rng, weightedPick } from '@/core/rng';
 import { addResources, addWeapon, clampHp } from '@/core/stateUtils';
@@ -41,15 +41,8 @@ const say = (c: Ctx, msg: string) => {
 /* ============================== loot ============================== */
 
 function rollWeaponDrop(day: number, rng: Rng): string {
-  const pool = WEAPONS.filter(
-    (w) =>
-      w.tier === 'basic' ||
-      (w.tier === 'intermediate' && day >= 5) ||
-      (w.tier === 'advanced' && day >= 15) ||
-      (w.tier === 'rare' && day >= 30),
-  );
-  const weight = { basic: 100, intermediate: 35, advanced: 12, rare: 2 } as const;
-  return weightedPick(rng, pool, (w) => weight[w.tier]).id;
+  const pool = WEAPONS.filter((w) => TIERS[w.tier].drop.weight > 0 && day >= TIERS[w.tier].drop.minDay);
+  return weightedPick(rng, pool, (w) => TIERS[w.tier].drop.weight).id;
 }
 
 function rollRoomLoot(
@@ -77,6 +70,17 @@ function rollRoomLoot(
     const id = rollWeaponDrop(s.day, rng);
     weaponDrops.push(id);
     lines.push(`${getWeapon(id).icon}${getWeapon(id).name}`);
+  }
+  // Mảnh ghép Sử thi / Huyền thoại: nguồn miễn phí ổn định cho đồ hiếm.
+  const kind = bonus.boss ? 'boss' : bonus.elite ? 'elite' : 'normal';
+  for (const tier of ['advanced', 'rare'] as const) {
+    const f = FRAGMENTS[tier];
+    if (!f || s.day < TIERS[tier].drop.minDay) continue;
+    if (chance(rng, FRAGMENT_DROP.chance[kind] * (tier === 'rare' ? FRAGMENT_DROP.legendMult : 1))) {
+      const n = FRAGMENT_DROP.amount[kind];
+      loot[f.resource] = (loot[f.resource] ?? 0) + n;
+      lines.push(`${RESOURCES[f.resource].icon}${n}`);
+    }
   }
   return { run: { ...run, loot, weaponDrops }, lines };
 }

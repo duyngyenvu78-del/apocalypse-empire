@@ -1,6 +1,6 @@
 // Toàn bộ kiểu dữ liệu dùng chung. Không import từ nơi khác để tránh vòng lặp phụ thuộc.
 
-export type ResourceId = 'food' | 'medicine' | 'scrap' | 'wood' | 'cloth' | 'chemical' | 'ammo';
+export type ResourceId = 'food' | 'medicine' | 'scrap' | 'wood' | 'cloth' | 'chemical' | 'ammo' | 'fuel' | 'fragEpic' | 'fragLegend';
 export type Resources = Record<ResourceId, number>;
 
 export type WeaponType = 'knife' | 'club' | 'sword' | 'gun';
@@ -9,7 +9,8 @@ export type WeaponTier = 'basic' | 'intermediate' | 'advanced' | 'rare';
 export type LocationId = 'supermarket' | 'store' | 'hospital';
 export type CropId = 'potato' | 'corn' | 'tomato' | 'herb';
 export type MonsterSpecial = 'swift' | 'armored' | 'regen' | 'toxic';
-export type AdPlacement = 'gold' | 'gems' | 'energy' | 'chest' | 'heal' | 'doubleLoot' | 'doubleRest';
+export type AdPlacement = 'gold' | 'gems' | 'energy' | 'chest' | 'heal' | 'doubleLoot' | 'doubleRest' | 'speedUp';
+export type MachineKind = 'tower' | 'spikes' | 'flamer' | 'generator';
 
 /* ---------- Định nghĩa tĩnh (data/) ---------- */
 
@@ -90,12 +91,24 @@ export interface Recipe {
   id: string;
   name: string;
   icon: string;
-  group: 'supply' | 'weapon';
+  group: 'supply' | 'weapon' | 'fragment';
   cost: Partial<Resources>;
   output: RecipeOutput;
 }
 
 /* ---------- Trạng thái game (được lưu) ---------- */
+
+export interface Machine {
+  id: string;
+  kind: MachineKind;
+  /** Chỉ số ô quanh rào. */
+  slot: number;
+  level: number;
+  /** Lượng đạn/nhiên liệu còn trong máy (đơn vị bắn). */
+  supply: number;
+  /** Đang nâng cấp lên level+1 đến thời điểm `endsAt` (ms). */
+  upgrade: { endsAt: number; startedAt: number } | null;
+}
 
 export interface Plot {
   cropId: CropId | null;
@@ -174,6 +187,11 @@ export interface GameState {
   /** Rương sinh tồn miễn phí: theo ngày thực, có thời gian hồi. */
   freeChest: { date: string; count: number; readyAt: number };
   stats: { kills: number; expeditions: number; deaths: number };
+  /** Trang trí đã mua + đang mặc (thuần thẩm mỹ). */
+  cosmetics: { owned: string[]; equipped: { character: string; base: string; frame: string } };
+  /** Nhiệm vụ hằng ngày: `date` là ngày địa phương (YYYY-MM-DD), qua ngày thì làm mới. */
+  quests: { date: string; progress: Record<string, number>; claimed: string[] };
+  machines: { slots: number; list: Machine[] };
   /** Chuyến đi đang diễn ra (null khi ở căn cứ). */
   run: Run | null;
 }

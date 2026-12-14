@@ -1,9 +1,18 @@
 import { BALANCE, maxHpOf } from './balance';
 import type { GameState, Resources, ResourceId } from './types';
+import { DEFAULT_COSMETICS } from '@/data/cosmetics';
 import { STARTER_WEAPON_ID } from '@/data/weapons';
 import { RESOURCE_IDS } from '@/data/resources';
+import type { LeaderboardEntry } from '@/services/remote/types';
 
-export const SAVE_VERSION = 1;
+/**
+ * Lịch sử phiên bản save (localStorage):
+ *  1 – bản gốc.
+ *  2 – thêm cosmetics, quests, tài nguyên mảnh ghép (fragEpic/fragLegend).
+ *  3 – thêm machines (máy móc tự động) và tài nguyên fuel.
+ * Đổi cấu trúc save: tăng số này và bổ sung bước vào migrateGame().
+ */
+export const SAVE_VERSION = 3;
 
 export const DEFAULT_FREE_CHEST = { date: '', count: 0, readyAt: 0 };
 
@@ -28,9 +37,46 @@ export function createInitialState(): GameState {
     adsToday: {},
     freeChest: { ...DEFAULT_FREE_CHEST },
     stats: { kills: 0, expeditions: 0, deaths: 0 },
+    cosmetics: {
+      owned: [DEFAULT_COSMETICS.character, DEFAULT_COSMETICS.base, DEFAULT_COSMETICS.frame],
+      equipped: { ...DEFAULT_COSMETICS },
+    },
+    quests: { date: '', progress: {}, claimed: [] },
+    machines: { slots: BALANCE.machines.slotsInitial, list: [] },
     run: null,
   };
 }
+
+/**
+ * Chuyển save cũ (mọi phiên bản) sang cấu trúc hiện tại: giữ nguyên dữ liệu có sẵn,
+ * trường mới/thiếu lấy giá trị mặc định. An toàn khi gọi nhiều lần.
+ */
+export function migrateGame(old: Partial<GameState> | undefined): GameState {
+  const d = createInitialState();
+  if (!old) return d;
+  const owned = new Set([...d.cosmetics.owned, ...(old.cosmetics?.owned ?? [])]);
+  return {
+    ...d,
+    ...old,
+    version: SAVE_VERSION,
+    resources: { ...d.resources, ...old.resources }, // tài nguyên mới (mảnh ghép) = 0
+    stats: { ...d.stats, ...old.stats },
+    cosmetics: { owned: [...owned], equipped: { ...d.cosmetics.equipped, ...old.cosmetics?.equipped } },
+    quests: { ...d.quests, ...old.quests },
+    machines: { ...d.machines, ...old.machines },
+  };
+}
+
+export const toLeaderboardEntry = (g: GameState, now = Date.now()): LeaderboardEntry => ({
+  playerId: g.profile.playerId,
+  name: g.profile.name,
+  bestDay: g.bestDay,
+  kills: g.stats.kills,
+  updatedAt: now,
+  frameId: g.cosmetics.equipped.frame,
+  characterId: g.cosmetics.equipped.character,
+  baseId: g.cosmetics.equipped.base,
+});
 
 /** Cộng/trừ tài nguyên (sign = -1 để trừ). Không bao giờ âm. */
 export function addResources(res: Resources, delta: Partial<Resources>, sign: 1 | -1 = 1): Resources {

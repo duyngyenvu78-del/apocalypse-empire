@@ -13,6 +13,10 @@ export interface LeaderboardEntry {
   bestDay: number;
   kills: number;
   updatedAt: number;
+  /** Trang trí đang mặc (để hiển thị khung avatar/skin ở BXH). Cột Supabase: frame_id, character_id, base_id. */
+  frameId?: string;
+  characterId?: string;
+  baseId?: string;
 }
 
 export interface LeaderboardService {
@@ -24,6 +28,8 @@ export interface Alliance {
   id: string;
   name: string;
   memberCount: number;
+  /** Điểm liên minh (mock: tăng dần theo thời gian). */
+  score?: number;
 }
 
 export interface AllianceService {

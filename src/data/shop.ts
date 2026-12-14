@@ -1,5 +1,5 @@
-import { BALANCE } from '@/core/balance';
-import type { AdPlacement, Resources } from '@/core/types';
+import { BALANCE, FRAGMENTS, TIER_ORDER, TIERS } from '@/core/balance';
+import type { AdPlacement, Resources, WeaponTier } from '@/core/types';
 import { RESOURCES } from './resources';
 import { TIER_INFO, WEAPONS } from './weapons';
 
@@ -56,6 +56,12 @@ export const GEM_OFFERS: ShopOffer[] = [
     id: 'gem_crate', name: 'Thùng tiếp tế', icon: '📦', desc: '10 thực phẩm, 3 thuốc, 20 đạn',
     currency: 'gems', price: 8, reward: { kind: 'resources', items: { food: 10, medicine: 3, ammo: 20 } },
   },
+  // Đường tắt cho người ngại cày: mảnh ghép (cũng nhận miễn phí từ bản đồ/nhiệm vụ/rương).
+  ...(Object.values(FRAGMENTS) as NonNullable<(typeof FRAGMENTS)[WeaponTier]>[]).map<ShopOffer>((f) => ({
+    id: `gem_${f.resource}`, name: `${RESOURCES[f.resource].name} ×${f.gemBundle}`, icon: RESOURCES[f.resource].icon,
+    desc: 'Đường tắt – mảnh này cũng nhận miễn phí khi chơi',
+    currency: 'gems' as const, price: f.gemPrice, reward: { kind: 'resources' as const, items: { [f.resource]: f.gemBundle } },
+  })),
   ...WEAPONS.filter((w) => w.tier === 'rare').map<ShopOffer>((w) => ({
     id: `gem_${w.id}`,
     name: w.name,
@@ -84,6 +90,7 @@ export const AD_DEFS: Record<AdPlacement, AdDef> = {
   chest: { id: 'chest', title: 'Rương sinh tồn', desc: 'Ngẫu nhiên vũ khí hoặc vật phẩm', icon: '🎁' },
   heal: { id: 'heal', title: 'Băng bó khẩn cấp', desc: 'Hồi máu khi nguy kịch', icon: '❤️', dailyLimit: 3 },
   doubleLoot: { id: 'doubleLoot', title: 'Nhân đôi chiến lợi phẩm', desc: 'Nhân đôi thưởng chuyến đi', icon: '✨' },
+  speedUp: { id: 'speedUp', title: 'Rút ngắn nâng cấp', desc: 'Giảm thời gian nâng cấp máy', icon: '⏩', dailyLimit: 6 },
   doubleRest: { id: 'doubleRest', title: 'Nhân đôi hồi phục', desc: 'Nhân đôi lượng máu hồi khi nghỉ đêm', icon: '✨' },
 };
 
@@ -93,4 +100,4 @@ export const FREE_CHEST = { cooldownMs: 3 * 60 * 1000, dailyLimit: 5 } as const;
 export const CRITICAL_HP_PCT = 0.3;
 
 /** Tỉ lệ rớt tier của Rương may mắn. */
-export const CHEST_TIER_WEIGHTS = { basic: 55, intermediate: 32, advanced: 11, rare: 2 } as const;
+export const CHEST_TIER_WEIGHTS = Object.fromEntries(TIER_ORDER.map((t) => [t, TIERS[t].chestWeight])) as Record<WeaponTier, number>;

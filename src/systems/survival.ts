@@ -2,6 +2,7 @@ import { BALANCE, foodNeedOf, maxHpOf } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { clampHp } from '@/core/stateUtils';
 import type { GameState } from '@/core/types';
+import { resolveNight } from './machines';
 
 export interface NightReport {
   newDay: number;
@@ -46,6 +47,12 @@ export function endDay(s: GameState): { state: GameState; report: NightReport } 
     adsToday: {},
     freeChest: s.freeChest,
   };
+  // Đêm quái tấn công căn cứ: máy móc phòng thủ (xét theo ngày vừa qua).
+  const night = resolveNight({ ...next, day: s.day, hp }, maxHpOf(s.day));
+  lines.push(...night.lines);
+  next.machines = night.state.machines;
+  next.gold = Math.max(0, night.state.gold);
+  hp = night.state.hp;
   next.hp = clampHp(next, hp);
 
   const ready = next.plots.filter((p) => p.cropId).length;
