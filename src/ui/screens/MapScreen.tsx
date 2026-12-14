@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { RESOURCES } from '@/data/resources';
 import { getWeapon } from '@/data/weapons';
 import { ZONES } from '@/core/balance';
-import { POI_KIND, type Poi, TERRAIN, WORLD, ZONE_MAP, idx, zoneAt } from '@/data/worldMap';
+import { POI_KIND, type Poi, TERRAIN, TERRITORIES, TERRITORY_MAP, WORLD, ZONE_MAP, idx, zoneAt } from '@/data/worldMap';
+import { TERRITORY } from '@/core/balance';
+import { StrategicSheet, TerritoryPanel } from '@/ui/components/TerritoryPanel';
+import { inMyTerritory, myAllianceName } from '@/systems/territory';
 import { worldMapService } from '@/services';
 import { useActions, useGame } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
@@ -14,7 +17,7 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, 
 
 interface View { cx: number; cy: number; zoom: number; vx: number; vy: number }
 const MIN_ZOOM = 8, MAX_ZOOM = 90, MINI = 112;
-interface Live { pois: readonly Poi[]; world: WorldState; selId: string | null; onHome: () => void; onSelect: (id: string | null) => void }
+interface Live { pois: readonly Poi[]; world: WorldState; selId: string | null; myAlliance: string | null; myName: string; onHome: () => void; onSelect: (id: string | null) => void }
 
 /** Bản đồ thế giới 2D vẽ bằng Canvas: kéo để di chuyển, chụm/lăn chuột để zoom, bấm để chọn. */
 export function MapScreen() {
@@ -22,6 +25,8 @@ export function MapScreen() {
   const day = useGame((g) => g.day);
   const energy = useGame((g) => g.energy);
   const act = useActions();
+  const terr = useGame((g) => g.territory);
+  const [panel, setPanel] = useState(false);
   const setTab = useUiStore((s) => s.setTab);
   const [pois, setPois] = useState<readonly Poi[]>([]);
   const [selId, setSelId] = useState<string | null>(null);
@@ -31,14 +36,16 @@ export function MapScreen() {
   const mini = useRef<HTMLCanvasElement>(null);
   const view = useRef<View>({ cx: WORLD.home.x + 0.5, cy: WORLD.home.y + 0.5, zoom: 38, vx: 0, vy: 0 });
   const live = useRef<Live>(null!);
-  live.current = { pois, world, selId, onHome: () => setTab('base'), onSelect: setSelId };
+  live.current = { pois, world, selId, myAlliance: terr.allianceId, myName: myAllianceName(terr), onHome: () => setTab('base'), onSelect: setSelId };
 
   useEffect(() => {
     let alive = true;
     void worldMapService.getPois().then((p) => alive && setPois(p));
     const t = setInterval(() => setNow(Date.now()), 500);
-    return () => { alive = false; clearInterval(t); };
-  }, []);
+    void act.syncTerritory();
+    const t2 = setInterval(() => void act.syncTerritory(), 60_000);
+    return () => { alive = false; clearInterval(t); clearInterval(t2); };
+  }, [act]);
 
   // Đến nơi thì tự nhận kết quả.
   const march = world.march;
@@ -76,6 +83,8 @@ export function MapScreen() {
       for (let y = 0; y < WORLD.rows; y++) for (let x = 0; x < WORLD.cols; x++) {
         octx.fillStyle = ZONES[ZONE_MAP[idx(x, y)]].color; octx.globalAlpha = set.has(idx(x, y)) ? 0.85 : 0.18;
         octx.fillRect(x, y, 1, 1);
+        const o = TERRITORY_MAP[idx(x, y)];
+        if (o >= 0 && set.has(idx(x, y))) { octx.fillStyle = TERRITORIES[o].color; octx.globalAlpha = 0.55; octx.fillRect(x, y, 1, 1); }
       }
       octx.globalAlpha = 1; offFor = explored;
     };
@@ -117,6 +126,17 @@ export function MapScreen() {
             ctx.globalAlpha = 0.16; ctx.fillStyle = ZONES[ZONE_MAP[idx(x, y)]].color;
             ctx.fillRect(sx, sy, z + 0.5, z + 0.5); ctx.globalAlpha = 1;
             if (z > 20) { ctx.strokeStyle = 'rgba(255,255,255,.04)'; ctx.strokeRect(sx, sy, z, z); }
+            const o = TERRITORY_MAP[idx(x, y)];
+            if (o >= 0) {
+              const col = TERRITORIES[o].color, same = (nx: number, ny: number) => nx >= 0 && ny >= 0 && nx < WORLD.cols && ny < WORLD.rows && TERRITORY_MAP[idx(nx, ny)] === o;
+              ctx.globalAlpha = 0.2; ctx.fillStyle = col; ctx.fillRect(sx, sy, z + 0.5, z + 0.5); ctx.globalAlpha = 0.95;
+              ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath();
+              if (!same(x - 1, y)) { ctx.moveTo(sx, sy); ctx.lineTo(sx, sy + z); }
+              if (!same(x + 1, y)) { ctx.moveTo(sx + z, sy); ctx.lineTo(sx + z, sy + z); }
+              if (!same(x, y - 1)) { ctx.moveTo(sx, sy); ctx.lineTo(sx + z, sy); }
+              if (!same(x, y + 1)) { ctx.moveTo(sx, sy + z); ctx.lineTo(sx + z, sy + z); }
+              ctx.stroke(); ctx.globalAlpha = 1;
+            }
           } else {
             ctx.fillStyle = (x + y) % 2 ? '#0a0d10' : '#080b0e';
             ctx.fillRect(sx, sy, z + 0.5, z + 0.5);
@@ -146,12 +166,17 @@ export function MapScreen() {
       for (const p of L.pois) {
         if (!seen.has(idx(p.x, p.y))) continue;
         const def = POI_KIND[p.kind];
-        if (p.kind === 'alliance') {
-          const [sx, sy] = toScreen(p.x + 0.5, p.y + 0.5);
-          ctx.beginPath(); ctx.arc(sx, sy, z * 2, 0, 7); ctx.fillStyle = 'rgba(138,123,224,.14)'; ctx.fill();
-          ctx.setLineDash([4, 5]); ctx.strokeStyle = 'rgba(138,123,224,.6)'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]);
+        const tr = p.kind === 'alliance' ? TERRITORIES.find((q) => q.flag.id === p.id) : undefined;
+        const shield = inMyTerritory(p.x, p.y, L.myAlliance);
+        badge(p.x, p.y, p.icon ?? def.icon, tr?.color ?? def.color, p.id === L.selId, def.attackable && stockOf(L.world, p, nowMs).left <= 0, def.attackable ? p.level : 0);
+        const [bx, by] = toScreen(p.x + 0.5, p.y + 0.5);
+        if (shield && z >= 14) { ctx.font = `${Math.round(Math.max(9, z * 0.3))}px system-ui, sans-serif`; ctx.fillText('🛡️', bx + z * 0.38, by - z * 0.38); }
+        if (tr && z >= 12) {
+          ctx.font = `bold ${Math.round(Math.max(9, Math.min(14, z * 0.32)))}px system-ui, sans-serif`;
+          ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,10,.9)'; ctx.fillStyle = tr.color;
+          const label = tr.allianceId === 'mine' ? L.myName : p.name;
+          ctx.strokeText(label, bx, by - z * 0.75); ctx.fillText(label, bx, by - z * 0.75);
         }
-        badge(p.x, p.y, def.icon, def.color, p.id === L.selId, def.attackable && stockOf(L.world, p, nowMs).left <= 0, def.attackable ? p.level : 0);
       }
       // Nhà: điểm sáng nhấp nháy
       const [hx, hy] = toScreen(home.x + 0.5, home.y + 0.5), pulse = 0.5 + 0.5 * Math.sin(t / 380);
@@ -228,6 +253,7 @@ export function MapScreen() {
       <div className="wm-tools">
         <button className="btn primary" onClick={() => setTab('base')}>🏠 Về nhà</button>
         <span className="grow" />
+        <button className="btn" aria-label="Lãnh thổ liên minh" onClick={() => { setPanel((v) => !v); setSelId(null); }}>🏛️</button>
         <button className="btn" aria-label="Phóng to" onClick={() => zoomBy(1.3)}>＋</button>
         <button className="btn" aria-label="Thu nhỏ" onClick={() => zoomBy(1 / 1.3)}>－</button>
         <button className="btn" aria-label="Về vị trí nhà" onClick={() => { view.current.cx = WORLD.home.x + 0.5; view.current.cy = WORLD.home.y + 0.5; view.current.vx = view.current.vy = 0; }}>🎯</button>
@@ -242,7 +268,19 @@ export function MapScreen() {
         </div>
       )}
 
-      {sel && !report && !march && <PoiSheet poi={sel} day={day} energy={energy} world={world} now={now} onGo={() => act.startTrip(sel)} onClose={() => setSelId(null)} />}
+      {panel && !sel && !report && !march && (
+        <TerritoryPanel
+          onClose={() => setPanel(false)}
+          onPick={(id) => {
+            const p = pois.find((q) => q.id === id);
+            if (p) { view.current.cx = p.x + 0.5; view.current.cy = p.y + 0.5; view.current.vx = view.current.vy = 0; }
+            setSelId(id); setPanel(false);
+          }}
+        />
+      )}
+      {sel && !report && !march && (sel.kind === 'strategic'
+        ? <StrategicSheet poi={sel} explored={isExplored(world, sel.x, sel.y)} onClose={() => setSelId(null)} />
+        : <PoiSheet poi={sel} day={day} energy={energy} world={world} now={now} boost={inMyTerritory(sel.x, sel.y, terr.allianceId)} onGo={() => act.startTrip(sel)} onClose={() => setSelId(null)} />)}
 
       {report && (
         <div className="wm-sheet">
@@ -255,6 +293,7 @@ export function MapScreen() {
             {report.weapons.map((id) => ` · ${getWeapon(id).icon}${getWeapon(id).name}`).join('')}
           </p>
           {(report.contrib ?? 0) > 0 && <p>🚩 Dọn tổ thành công: +{report.contrib} điểm đóng góp liên minh</p>}
+          {(report.strategic ?? 0) > 0 && <p>🏛️ Góp +{report.strategic} điểm cho điểm chiến lược gần đó</p>}
           <button className="btn primary block" onClick={act.dismissReport}>Xong</button>
         </div>
       )}
@@ -262,7 +301,7 @@ export function MapScreen() {
   );
 }
 
-function PoiSheet({ poi, day, energy, world, now, onGo, onClose }: { poi: Poi; day: number; energy: number; world: WorldState; now: number; onGo: () => void; onClose: () => void }) {
+function PoiSheet({ poi, day, energy, world, now, boost, onGo, onClose }: { poi: Poi; boost: boolean; day: number; energy: number; world: WorldState; now: number; onGo: () => void; onClose: () => void }) {
   const def = POI_KIND[poi.kind];
   const danger = dangerOf(poi, day);
   const cost = tripEnergy(poi);
@@ -278,13 +317,14 @@ function PoiSheet({ poi, day, energy, world, now, onGo, onClose }: { poi: Poi; d
         <button className="btn" aria-label="Đóng" onClick={onClose}>✕</button>
       </div>
       <p className="muted">{def.desc}</p>
+      {boost && <p className="small">🛡️ Lãnh thổ liên minh: đi nhanh hơn {Math.round(TERRITORY.tripCut * 100)}%, điểm hồi nhanh hơn {Math.round(TERRITORY.respawnCut * 100)}%.</p>}
       <p><span style={{ color: zone.color }}>■</span> {zone.name} · Cấp khu {zone.level}</p>
       {def.attackable ? (
         <>
           <p>Độ nguy hiểm (Ngày {day}): <span className="danger-skulls">{'☠'.repeat(skullsOf(danger))}</span></p>
           <p>Phần thưởng: {icons}{def.gold[1] > 0 && ' 🪙 🚩'}{def.weaponDropChance >= 0.08 && ' ⚔️'}</p>
           <p>{poi.kind === 'nest' ? 'Tổ quái' : 'Còn lại'}: <b>{stock.left}/{stock.max}</b>{empty && <> · hồi sau <b>{mmss(Math.max(0, Math.ceil((stock.readyAt - now) / 1000)))}</b></>}</p>
-          <p>Thời gian đi: <b>{mmss(tripSec(poi))}</b> · Tốn <b>⚡{cost}</b></p>
+          <p>Thời gian đi: <b>{mmss(tripSec(poi, boost))}</b> · Tốn <b>⚡{cost}</b></p>
           {locked ? (
             <div className="small" style={{ color: 'var(--warn)' }}>🔒 Mở khóa ở Ngày {def.minDay}</div>
           ) : (

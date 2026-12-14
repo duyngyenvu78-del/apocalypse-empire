@@ -1,4 +1,4 @@
-import { BALANCE, rewardScale } from '@/core/balance';
+import { BALANCE, TERRITORY, rewardScale } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { chance, randInt, type Rng, weightedPick } from '@/core/rng';
 import { addResources, addWeapon, maxHp } from '@/core/stateUtils';
@@ -7,6 +7,7 @@ import { getWeapon } from '@/data/weapons';
 import { ZONES } from '@/core/balance';
 import { POI_KIND, type Poi, WORLD, idx, zoneAt, zoneIndexAt } from '@/data/worldMap';
 import { rollWeaponDrop } from './expedition';
+import { inMyTerritory, nestContribution } from './territory';
 
 const W = BALANCE.world;
 
@@ -35,10 +36,12 @@ export function stockOf(w: WorldState, p: Poi, now = Date.now()): { left: number
   if (!st || (st.left <= 0 && now >= st.readyAt)) return { left: max, max, readyAt: 0 };
   return { left: st.left, max, readyAt: st.readyAt };
 }
-export const respawnSec = (p: Poi): number => W.respawnBase + W.respawnPerLevel * p.level;
+export const respawnSec = (p: Poi, mine = false): number => Math.round((W.respawnBase + W.respawnPerLevel * p.level) * (mine ? 1 - TERRITORY.respawnCut : 1));
+export const poiInMyTerritory = (s: GameState, p: Poi): boolean => inMyTerritory(p.x, p.y, s.territory.allianceId);
 
 export const distanceOf = (p: Poi): number => Math.hypot(p.x - WORLD.home.x, p.y - WORLD.home.y);
-export const tripSec = (p: Poi): number => Math.max(W.minSec, Math.round(distanceOf(p) * W.secPerCell));
+/** `mine`: điểm nằm trong lãnh thổ liên minh của bạn → đi nhanh hơn. */
+export const tripSec = (p: Poi, mine = false): number => Math.max(W.minSec, Math.round(distanceOf(p) * W.secPerCell * (mine ? 1 - TERRITORY.tripCut : 1)));
 export const tripEnergy = (p: Poi): number => W.energyCost + Math.floor(distanceOf(p) / W.farDistance);
 export const dangerOf = (p: Poi, day: number): number => POI_KIND[p.kind].danger * zoneAt(p.x, p.y).danger * (1 + W.dangerPerDay * (day - 1));
 export const skullsOf = (danger: number): number => Math.max(1, Math.min(5, Math.round(danger * 1.3)));
@@ -57,7 +60,7 @@ export function startTrip(s: GameState, poi: Poi, now = Date.now()): Result {
   if (stockOf(s.world, poi, now).left <= 0) return fail('Điểm này đã cạn, hãy chờ hồi.');
   const cost = tripEnergy(poi);
   if (s.energy < cost) return fail(`Cần ${cost} ⚡ năng lượng.`);
-  const sec = tripSec(poi);
+  const sec = tripSec(poi, poiInMyTerritory(s, poi));
   return ok({ ...s, energy: s.energy - cost, world: { ...s.world, report: null, march: { poiId: poi.id, startedAt: now, endsAt: now + sec * 1000 } } });
 }
 
@@ -93,11 +96,12 @@ export function finishTrip(s: GameState, poi: Poi, now = Date.now(), rng: Rng = 
 
   const cleared = poi.kind === 'nest' && !weak;
   const contrib = cleared ? W.nestContrib * zone.level : 0;
-  const report: WorldReport = { poiName: poi.name, icon: kind.icon, fights, wins, hpLost: s.hp - hp, gold, loot, weapons, contrib, zoneName: zone.name };
+  const nc = cleared ? nestContribution(s.territory, poi, zone.level) : { territory: s.territory, points: 0 };
+  const report: WorldReport = { poiName: poi.name, icon: kind.icon, fights, wins, hpLost: s.hp - hp, gold, loot, weapons, contrib, zoneName: zone.name, strategic: nc.points || undefined };
   // Trừ tồn kho (tổ quái chỉ tính khi dọn được); cạn thì bắt đầu đếm giờ hồi.
   const stock = stockOf(s.world, poi, now);
   const left = poi.kind === 'nest' && !cleared ? stock.left : stock.left - 1;
-  const poiState = { ...s.world.poi, [poi.id]: { left, readyAt: left <= 0 ? now + respawnSec(poi) * 1000 : 0 } };
+  const poiState = { ...s.world.poi, [poi.id]: { left, readyAt: left <= 0 ? now + respawnSec(poi, poiInMyTerritory(s, poi)) * 1000 : 0 } };
   // Mở sương mù dọc đường đi + quanh điểm (đi sâu thì mở rộng hơn).
   let explored = s.world.explored;
   const steps = Math.ceil(distanceOf(poi));
@@ -113,6 +117,7 @@ export function finishTrip(s: GameState, poi: Poi, now = Date.now(), rng: Rng = 
     gold: s.gold + gold,
     resources: addResources(s.resources, loot),
     weapons: weaponsOwned,
+    territory: nc.territory,
     stats: { ...s.stats, kills: s.stats.kills + wins, expeditions: s.stats.expeditions + 1 },
     world: { explored, march: null, report, poi: poiState, contrib: s.world.contrib + contrib, zones },
   });

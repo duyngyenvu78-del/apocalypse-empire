@@ -180,6 +180,8 @@ export interface WorldReport {
   weapons: string[];
   /** Điểm đóng góp liên minh nhận được (dọn tổ quái). */
   contrib?: number;
+  /** Điểm góp cho các điểm chiến lược gần tổ vừa dọn. */
+  strategic?: number;
   zoneName?: string;
 }
 
@@ -195,6 +197,19 @@ export interface WorldState {
   contrib: number;
   /** Chỉ số các khu đã từng đặt chân tới. */
   zones: number[];
+}
+
+/** Đóng góp tuần cho điểm chiến lược. Khóa `contrib`/`supplied` là id điểm. */
+export interface TerritoryState {
+  /** Số thứ tự tuần đang theo dõi (0 = chưa khởi tạo). */
+  weekId: number;
+  /** Liên minh hiện tại của người chơi (đồng bộ từ AllianceService). */
+  allianceId: string | null;
+  allianceName: string;
+  contrib: Record<string, number>;
+  supplied: Record<string, number>;
+  /** Kết quả tuần trước (chủ điểm + thưởng đã nhận). */
+  last: { weekId: number; holders: Record<string, { id: string; name: string }>; won: string[]; message: string } | null;
 }
 
 export interface GameState {
@@ -221,6 +236,7 @@ export interface GameState {
   quests: { date: string; progress: Record<string, number>; claimed: string[] };
   machines: { slots: number; list: Machine[] };
   world: WorldState;
+  territory: TerritoryState;
   /** Chuyến đi đang diễn ra (null khi ở căn cứ). */
   run: Run | null;
 }

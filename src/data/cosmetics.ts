@@ -41,6 +41,7 @@ export const COSMETICS: Cosmetic[] = [
   { id: 'frame_fire', kind: 'frame', name: 'Khung lửa', icon: '🔥', palette: { c1: '#ff4a1c', c2: '#ffc93c', glow: '#ff7a2a', anim: 'pulse' } },
   { id: 'frame_diamond', kind: 'frame', name: 'Khung kim cương', icon: '💎', palette: { c1: '#5ec8f2', c2: '#e8fbff', glow: '#5ec8f2', anim: 'spin' } },
   { id: 'frame_veteran', kind: 'frame', name: 'Khung sinh tồn kỳ cựu', icon: '🎖️', palette: { c1: '#c79a2a', c2: '#6b7a3a', glow: '#b8c93a', anim: 'none' } },
+  { id: 'frame_conqueror', kind: 'frame', name: 'Khung Chiếm Giữ (giới hạn)', icon: '🚩', palette: { c1: '#b04ad0', c2: '#ffd25a', glow: '#b04ad0', anim: 'pulse' } },
 ];
 
 const BY_ID: Record<string, Cosmetic> = Object.fromEntries(COSMETICS.map((c) => [c.id, c]));

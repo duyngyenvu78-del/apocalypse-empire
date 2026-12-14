@@ -3,6 +3,7 @@ import type { GameState, Resources, ResourceId } from './types';
 import { DEFAULT_COSMETICS } from '@/data/cosmetics';
 import { STARTER_WEAPON_ID } from '@/data/weapons';
 import { RESOURCE_IDS } from '@/data/resources';
+import { initialTerritory } from '@/systems/territory';
 import { initialWorld } from '@/systems/worldmap';
 import type { LeaderboardEntry } from '@/services/remote/types';
 
@@ -13,9 +14,10 @@ import type { LeaderboardEntry } from '@/services/remote/types';
  *  3 – thêm machines (máy móc tự động) và tài nguyên fuel.
  *  4 – thêm world (bản đồ thế giới: sương mù, chuyến đi).
  *  5 – bản đồ 60x60 có khu vực: sương mù/chuyến đi cũ bị reset; thêm poi, contrib, zones.
+ *  6 – thêm territory (đóng góp tuần cho điểm chiến lược); save cũ lấy mặc định.
  * Đổi cấu trúc save: tăng số này và bổ sung bước vào migrateGame().
  */
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 export const DEFAULT_FREE_CHEST = { date: '', count: 0, readyAt: 0 };
 
@@ -47,6 +49,7 @@ export function createInitialState(): GameState {
     quests: { date: '', progress: {}, claimed: [] },
     machines: { slots: BALANCE.machines.slotsInitial, list: [] },
     world: initialWorld(),
+    territory: initialTerritory(),
     run: null,
   };
 }
@@ -69,6 +72,7 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     quests: { ...d.quests, ...old.quests },
     machines: { ...d.machines, ...old.machines },
     // Save cũ dùng lưới 36x36 nên chỉ số ô không còn đúng: bắt đầu lại sương mù.
+    territory: { ...d.territory, ...old.territory },
     world: (old.version ?? 0) < 5 ? d.world : { ...d.world, ...old.world },
   };
 }

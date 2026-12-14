@@ -1,4 +1,4 @@
-import { ZONES, ZONE_RING, type ZoneDef } from '@/core/balance';
+import { MOCK, TERRITORY, ZONES, ZONE_RING, type ZoneDef } from '@/core/balance';
 import { seededRng } from '@/core/rng';
 import type { LootEntry } from '@/core/types';
 import { LOCATIONS } from './locations';
@@ -11,7 +11,7 @@ export const WORLD = {
   home: { x: 30, y: 57 },
 } as const;
 
-export type PoiKind = 'supermarket' | 'store' | 'hospital' | 'gas' | 'factory' | 'nest' | 'player' | 'alliance';
+export type PoiKind = 'supermarket' | 'store' | 'hospital' | 'gas' | 'factory' | 'nest' | 'player' | 'alliance' | 'strategic';
 
 export interface Poi {
   id: string;
@@ -21,6 +21,10 @@ export interface Poi {
   y: number;
   /** Cấp điểm (1–5): cấp cao thưởng nhiều, tồn kho nhiều. Tổ quái: bằng cấp khu. */
   level: number;
+  /** Biểu tượng riêng (ghi đè icon của loại). */
+  icon?: string;
+  /** Cờ lãnh thổ: id liên minh sở hữu ('mine' = liên minh của người chơi). */
+  allianceId?: string;
 }
 
 export interface PoiKindDef {
@@ -90,6 +94,11 @@ export const POI_KIND: Record<PoiKind, PoiKindDef> = {
     desc: 'Lãnh thổ của một liên minh (dữ liệu giả). Không thể tấn công.',
     loot: [],
   },
+  strategic: {
+    icon: '🏛️', label: 'Điểm chiến lược', color: '#ffd25a', minDay: 1, danger: 0, rewardMult: 0, gold: [0, 0], weaponDropChance: 0, minHome: 0, attackable: false,
+    desc: 'Liên minh đóng góp nhiều nhất trong tuần sẽ chiếm giữ. Dọn tổ quái gần đây và tiếp tế để góp điểm.',
+    loot: [],
+  },
 };
 
 /* ------------------------- sinh bản đồ từ seed ------------------------- */
@@ -125,7 +134,6 @@ function genTerrain(): Terrain[] {
 export const TERRAIN: readonly Terrain[] = genTerrain();
 
 const PLAYER_NAMES = ['Kẻ Lang Thang', 'Sói Đơn Độc', 'Thợ Săn Đêm', 'Lão Thép', 'Mèo Hoang', 'Bác Sĩ Điên', 'Đại Bàng Xám'];
-const ALLIANCE_NAMES = ['Sói Xám', 'Tàn Dư', 'Rạng Đông', 'Pháo Đài'];
 
 /** Khu của một ô: vòng ngoài cùng = 0 (Ngoại ô) … tâm = 5 (Trung tâm). */
 export function zoneIndexAt(x: number, y: number): number {
@@ -154,15 +162,53 @@ function genPois(): Poi[] {
           const no = (seq[kind] = (seq[kind] ?? 0) + 1);
           const name =
             kind === 'player' ? `Căn cứ ${PLAYER_NAMES[(no - 1) % PLAYER_NAMES.length]}`
-            : kind === 'alliance' ? `Liên minh ${ALLIANCE_NAMES[(no - 1) % ALLIANCE_NAMES.length]}`
+            : kind === 'alliance' ? MOCK.alliances[(no - 1) % MOCK.alliances.length].name
             : `${def.label} #${no}`;
           const level = kind === 'nest' ? zone.level : Math.min(5, 1 + Math.floor(rng() * (1 + zi * 0.7)));
-          out.push({ id: `${kind}-${no}`, kind, name, x, y, level });
+          out.push({ id: `${kind}-${no}`, kind, name, x, y, level, ...(kind === 'alliance' ? { allianceId: MOCK.alliances[(no - 1) % MOCK.alliances.length].id } : {}) });
           break;
         }
       }
     }
   });
+  // Thêm cờ liên minh bot còn thiếu, cờ của người chơi và các điểm chiến lược (đặt vào ô trống gần nhất; không dùng rng nên không đổi bản đồ cũ).
+  const free = (x: number, y: number, gap: number) => TERRAIN[idx(x, y)] !== 3 && x > 0 && y > 0 && x < WORLD.cols - 1 && y < WORLD.rows - 1
+    && Math.hypot(x - WORLD.home.x, y - WORLD.home.y) >= 4 && !out.some((p) => Math.hypot(p.x - x, p.y - y) < gap);
+  const nearestFree = (tx: number, ty: number, gap: number): [number, number] => {
+    for (let r = 0; r < 30; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++)
+      if (Math.max(Math.abs(dx), Math.abs(dy)) === r && free(tx + dx, ty + dy, gap)) return [tx + dx, ty + dy];
+    return [tx, ty];
+  };
+  for (const b of TERRITORY.bots) {
+    if (out.some((p) => p.allianceId === b.id) || !b.target) continue;
+    const [x, y] = nearestFree(b.target[0], b.target[1], 5);
+    const a = MOCK.alliances.find((m) => m.id === b.id)!;
+    out.push({ id: `alliance-${b.id}`, kind: 'alliance', name: a.name, x, y, level: 1, allianceId: b.id });
+  }
+  const [mx, my] = nearestFree(TERRITORY.mine.target[0], TERRITORY.mine.target[1], 5);
+  out.push({ id: 'alliance-mine', kind: 'alliance', name: TERRITORY.mine.name, x: mx, y: my, level: 1, allianceId: 'mine' });
+  for (const sp of TERRITORY.points) {
+    const [x, y] = nearestFree(sp.at[0], sp.at[1], 2);
+    out.push({ id: sp.id, kind: 'strategic', name: sp.name, icon: sp.icon, x, y, level: 6 });
+  }
   return out;
 }
 export const OFFLINE_POIS: readonly Poi[] = genPois();
+export const STRATEGIC_POINTS: readonly Poi[] = OFFLINE_POIS.filter((p) => p.kind === 'strategic');
+
+/* ------------------------- lãnh thổ liên minh ------------------------- */
+export interface Territory { allianceId: string; color: string; flag: Poi }
+export const TERRITORIES: readonly Territory[] = OFFLINE_POIS.filter((p) => p.kind === 'alliance').map((flag) => ({
+  allianceId: flag.allianceId!,
+  color: flag.allianceId === 'mine' ? TERRITORY.mine.color : TERRITORY.bots.find((b) => b.id === flag.allianceId)?.color ?? '#8a7be0',
+  flag,
+}));
+/** Chủ sở hữu từng ô: chỉ số trong TERRITORIES (cờ gần nhất trong bán kính, liền vùng), -1 = vô chủ. */
+export const TERRITORY_MAP: readonly number[] = Array.from({ length: WORLD.cols * WORLD.rows }, (_, i) => {
+  const x = i % WORLD.cols, y = Math.floor(i / WORLD.cols);
+  if (TERRAIN[i] === 3) return -1;
+  let best = -1, bd: number = TERRITORY.radius;
+  TERRITORIES.forEach((t, k) => { const d = Math.hypot(x - t.flag.x, y - t.flag.y); if (d <= bd) { bd = d; best = k; } });
+  return best;
+});
+export const territoryAt = (x: number, y: number): Territory | null => TERRITORIES[TERRITORY_MAP[idx(x, y)]] ?? null;

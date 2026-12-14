@@ -6,8 +6,9 @@ import type { AdPlacement } from '@/core/types';
 import { MockAdService } from './ads/MockAdService';
 import { LocalLeaderboardService } from './remote/LocalLeaderboardService';
 import { OfflineAllianceService } from './remote/OfflineAllianceService';
+import { OfflineTerritoryService } from './remote/OfflineTerritoryService';
 import { OfflineWorldMapService } from './remote/OfflineWorldMapService';
-import type { AllianceService, LeaderboardService, WorldMapService } from './remote/types';
+import type { AllianceService, LeaderboardService, TerritoryService, WorldMapService } from './remote/types';
 import { localStorageAdapter } from './storage/localStorageAdapter';
 
 export const adService = new MockAdService(3);
@@ -22,4 +23,5 @@ export async function showRewardedAd(placement: AdPlacement): Promise<boolean> {
 export const leaderboardService: LeaderboardService = new LocalLeaderboardService();
 export const allianceService: AllianceService = new OfflineAllianceService();
 export const worldMapService: WorldMapService = new OfflineWorldMapService();
+export const territoryService: TerritoryService = new OfflineTerritoryService();
 export const saveStorage = localStorageAdapter;

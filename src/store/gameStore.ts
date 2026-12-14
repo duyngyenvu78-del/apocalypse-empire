@@ -6,7 +6,7 @@ import type { AdPlacement, CropId, GameState, LocationId, MachineKind, ResourceI
 import type { ShopOffer } from '@/data/shop';
 import { playSfx } from '@/audio/audio';
 import { getWeapon } from '@/data/weapons';
-import { leaderboardService, saveStorage, showRewardedAd } from '@/services';
+import { allianceService, leaderboardService, saveStorage, showRewardedAd, territoryService } from '@/services';
 import { SAVE_KEY } from '@/services/storage/localStorageAdapter';
 import { applyAdReward, adsLeft } from '@/systems/ads';
 import { craft } from '@/systems/crafting';
@@ -17,6 +17,7 @@ import * as exp from '@/systems/expedition';
 import { buyPlot, harvest, plant } from '@/systems/farming';
 import * as mach from '@/systems/machines';
 import * as wm from '@/systems/worldmap';
+import { checkWeeklyReset, needsWeeklyReset, supplyPoint, weekEndsAt } from '@/systems/territory';
 import type { Poi } from '@/data/worldMap';
 import { doubleRest, endDay, useMedicineAtBase } from '@/systems/survival';
 import { useUiStore } from './uiStore';
@@ -54,6 +55,9 @@ interface GameActions {
   speedUpMachine: (id: string) => Promise<void>;
   /** Cảnh canvas báo tiêu hao đạn/nhiên liệu; đồng thời hoàn tất nâng cấp đã đủ giờ. */
   tickMachines: (usage?: Record<string, number>) => void;
+  supplyPoint: (pointId: string, res: ResourceId) => void;
+  /** Đồng bộ liên minh hiện tại và chốt tuần nếu đã hết (gọi khi mở bản đồ). */
+  syncTerritory: () => Promise<void>;
   rename: (name: string) => void;
   resetSave: () => void;
 }
@@ -157,6 +161,19 @@ export const useGameStore = create<GameStore>()(
           let n = usage && Object.keys(usage).length ? mach.consumeSupply(g, usage) : g;
           n = mach.settleMachines(n);
           if (n !== g) set({ game: n });
+        },
+        supplyPoint: (id, res) => void apply((g) => supplyPoint(g, id, res)),
+        syncTerritory: async () => {
+          const me = await allianceService.current(get().game.profile.playerId).catch(() => null);
+          const t0 = get().game.territory, aid = me?.id ?? null, an = me?.name ?? '';
+          if (t0.allianceId !== aid || t0.allianceName !== an) set({ game: { ...get().game, territory: { ...t0, allianceId: aid, allianceName: an } } });
+          const now = Date.now();
+          if (!needsWeeklyReset(get().game, now)) return;
+          const wk = get().game.territory.weekId;
+          const board = wk > 0 ? await territoryService.board(wk, weekEndsAt(wk)) : {};
+          const n = checkWeeklyReset(get().game, now, board);
+          set({ game: n });
+          if (n.territory.last?.weekId === wk) useUiStore.getState().toast(n.territory.last.message);
         },
         rename: (name) => {
           const n = name.trim().slice(0, 20);

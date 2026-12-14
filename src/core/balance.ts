@@ -211,3 +211,38 @@ export const ZONES: readonly ZoneDef[] = [
   { id: 'industrial', name: 'Khu công nghiệp', color: '#e8893a', level: 5, danger: 2.7, reward: 2.4, counts: { gas: 2, hospital: 1, factory: 5, nest: 3 } },
   { id: 'downtown', name: 'Trung tâm thành phố', color: '#b04ad0', level: 6, danger: 3.5, reward: 3.2, counts: { supermarket: 1, hospital: 2, factory: 2, nest: 3 } },
 ];
+
+/* ============================ LÃNH THỔ LIÊN MINH & ĐIỂM CHIẾN LƯỢC ============================
+ * Bot: điểm tăng dần theo giờ trong tuần (xác định theo tuần, không cần lưu). Người chơi: dọn tổ + tiếp tế.
+ * Không PvP; thưởng chỉ là tài nguyên/mảnh/khung giới hạn, không bán bằng tiền thật.
+ */
+export const TERRITORY = {
+  radius: 4.2, // bán kính lãnh thổ quanh cờ (ô)
+  tripCut: 0.15, // trong lãnh thổ liên minh: đi nhanh hơn 15%
+  respawnCut: 0.15, // và điểm hồi nhanh hơn 15%
+  weekMs: 7 * 24 * 3600 * 1000,
+  weekEpoch: 4 * 24 * 3600 * 1000, // thứ Hai 00:00 UTC đầu tiên (05/01/1970)
+  nearNest: 10, // dọn tổ trong bán kính này quanh điểm thì được tính đóng góp
+  nestPoints: 6, // điểm = nestPoints × cấp khu
+  supplyBatch: 5, // mỗi lần tiếp tế đưa bao nhiêu đơn vị
+  supplyPoints: { food: 1, scrap: 1, wood: 1, ammo: 2, fuel: 2, medicine: 4 } as Partial<Record<ResourceId, number>>,
+  supplyCap: 250, // điểm tiếp tế tối đa mỗi điểm mỗi tuần (chống nạp ồ ạt)
+  minContribToReward: 30, // cần đóng góp tối thiểu để nhận thưởng tuần
+  /** Bot: id trùng MOCK.alliances; rate = điểm/giờ trung bình mỗi điểm chiến lược. */
+  bots: [
+    { id: 'al1', color: '#e0574a', rate: 2.0, target: null },
+    { id: 'al2', color: '#4ab0e0', rate: 1.7, target: null },
+    { id: 'al3', color: '#e0b84a', rate: 1.4, target: null },
+    { id: 'al4', color: '#6fbf68', rate: 1.1, target: [12, 28] as [number, number] },
+  ],
+  botJitter: 0.4, // ±40% theo (tuần, điểm, liên minh)
+  mine: { color: '#b04ad0', target: [36, 52] as [number, number], name: 'Liên minh của bạn' },
+  /** Điểm chiến lược ở Trung tâm: tâm gần đúng; sẽ dịch tới ô trống gần nhất. */
+  points: [
+    { id: 'sp-hospital', name: 'Bệnh viện Trung tâm', icon: '🏥', at: [27, 27] as [number, number], reward: { medicine: 12, fragEpic: 2 }, gold: 120 },
+    { id: 'sp-power', name: 'Nhà máy điện', icon: '⚡', at: [32, 27] as [number, number], reward: { fuel: 15, scrap: 15, fragEpic: 2 }, gold: 120 },
+    { id: 'sp-market', name: 'Siêu thị lớn', icon: '🛒', at: [27, 32] as [number, number], reward: { food: 20, cloth: 10, fragEpic: 1 }, gold: 100 },
+    { id: 'sp-depot', name: 'Kho quân sự', icon: '🪖', at: [32, 32] as [number, number], reward: { ammo: 20, fragLegend: 1 }, gold: 150 },
+  ],
+  frameId: 'frame_conqueror', // khung giới hạn: chỉ nhận khi giữ điểm, không bán
+} as const;

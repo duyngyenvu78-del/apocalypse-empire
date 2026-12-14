@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { COSMETIC_PRICE } from '@/core/balance';
 import { byKind, priceOf, type Cosmetic } from '@/data/cosmetics';
 import { Avatar } from '../components/Avatar';
 import { AD_DEFS, FREE_CHEST, GEM_OFFERS, GOLD_OFFERS, type ShopOffer } from '@/data/shop';
@@ -71,6 +72,8 @@ function DecorTab() {
         <div className="grow"><b>{c.icon} {c.name}</b>{owned && eq[c.kind] === c.id && <span className="muted"> · đang mặc</span>}</div>
         {owned ? (
           <button className="btn sm primary" disabled={eq[c.kind] === c.id} onClick={() => act.equipCosmetic(c.id)}>{eq[c.kind] === c.id ? 'Đang mặc' : 'Mặc'}</button>
+        ) : !(c.id in COSMETIC_PRICE) ? (
+          <span className="badge muted">🚩 Phần thưởng tuần</span>
         ) : (
           <button className="btn sm gem" disabled={g.gems < price} onClick={() => act.buyCosmetic(c.id)}>💎 {fmt(price)}</button>
         )}

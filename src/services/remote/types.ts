@@ -45,3 +45,13 @@ export interface AllianceService {
   join(playerId: string, allianceId: string): Promise<void>;
   leave(playerId: string): Promise<void>;
 }
+
+export interface BotScore { id: string; name: string; score: number }
+
+/**
+ * Điểm các liên minh bot cho từng điểm chiến lược trong một tuần (pointId → danh sách).
+ * Khi gắn Supabase: bảng territory_contrib(week_id, point_id, alliance_id, score) cộng dồn từ mọi người chơi.
+ */
+export interface TerritoryService {
+  board(weekId: number, now?: number): Promise<Record<string, BotScore[]>>;
+}
