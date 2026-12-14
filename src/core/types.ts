@@ -284,6 +284,8 @@ export interface GameState {
   cycle: CycleState;
   world: WorldState;
   territory: TerritoryState;
+  /** Chợ Liên minh: `spent` = điểm đóng góp đã tiêu (cộng dồn); `bought` = lượt mua trong tuần `weekKey` (reset mỗi tuần). */
+  allianceShop: { weekKey: string; spent: number; bought: Record<string, number> };
   /** Mục tiêu người mới: `claimed` = số mục tiêu đã nhận thưởng (0-5); `dismissed` = đã ẩn gợi ý sau khi xong. */
   onboarding: { claimed: number; dismissed: boolean };
   /** Chuyến đi đang diễn ra (null khi ở căn cứ). */

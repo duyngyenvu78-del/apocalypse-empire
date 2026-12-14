@@ -16,6 +16,9 @@ interface UiStore {
   nightReport: NightReport | null;
   /** Màn "NGÀY X" (ngày sinh tồn mới). null = không chiếu. */
   daySplash: number | null;
+  /** Khung chat nổi (nút góc màn hình). */
+  chatOpen: boolean;
+  setChatOpen: (o: boolean) => void;
   setTab: (t: TabId) => void;
   setBaseSub: (s: 'farm' | 'work' | 'mach') => void;
   toast: (text: string, kind?: Toast['kind']) => void;
@@ -33,6 +36,8 @@ export const useUiStore = create<UiStore>((set, get) => ({
   toasts: [],
   nightReport: null,
   daySplash: null,
+  chatOpen: false,
+  setChatOpen: (chatOpen) => set({ chatOpen }),
   setTab: (tab) => set({ tab }),
   setBaseSub: (baseSub) => set({ baseSub }),
   toast: (text, kind = 'ok') => {

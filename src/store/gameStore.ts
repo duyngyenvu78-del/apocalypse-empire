@@ -7,10 +7,11 @@ import type { AdPlacement, CropId, GameState, LocationId, MachineKind, ResourceI
 import type { ShopOffer } from '@/data/shop';
 import { playSfx } from '@/audio/audio';
 import { getWeapon } from '@/data/weapons';
-import { allianceService, leaderboardService, saveStorage, showRewardedAd, territoryService } from '@/services';
+import { allianceService, chatService, leaderboardService, saveStorage, showRewardedAd, territoryService } from '@/services';
 import { SAVE_KEY } from '@/services/storage/localStorageAdapter';
 import { applyAdReward, adsLeft } from '@/systems/ads';
 import { craft } from '@/systems/crafting';
+import { buyAllianceItem } from '@/systems/allianceShop';
 import { buyCosmetic, equipCosmetic } from '@/systems/cosmetics';
 import { claimQuest, trackQuests } from '@/systems/quests';
 import { claimObjective } from '@/systems/onboarding';
@@ -60,6 +61,7 @@ interface GameActions {
   doubleRest: (restHeal: number) => Promise<boolean>;
   buyCosmetic: (id: string) => void;
   equipCosmetic: (id: string) => void;
+  buyAllianceItem: (id: string) => void;
   claimQuest: (id: string) => void;
   claimObjective: () => void;
   dismissOnboarding: () => void;
@@ -133,7 +135,13 @@ export const useGameStore = create<GameStore>()(
         flee: () => void apply((g) => exp.flee(g)),
         proceed: () => void apply((g) => exp.proceed(g)),
         startTrip: (poi) => void apply((g) => wm.startTrip(g, poi)),
-        finishTrip: (poi) => void (apply((g) => wm.finishTrip(g, poi)) && playSfx('pickup')),
+        finishTrip: (poi) => {
+          if (!apply((g) => wm.finishTrip(g, poi))) return;
+          playSfx('pickup');
+          // Dọn tổ quái thành công → báo vào kênh chat Liên minh.
+          const g = get().game, pts = g.world.report?.contrib ?? 0;
+          if (pts > 0 && g.territory.allianceId) chatService.postSystem('alliance', g.territory.allianceId, `🚩 ${g.profile.name} vừa dọn tổ quái, +${pts} điểm đóng góp`);
+        },
         dismissReport: () => void apply(wm.dismissReport),
         retreat: () => void apply(exp.retreat),
         closeRun: () => void apply(exp.closeRun),
@@ -199,6 +207,7 @@ export const useGameStore = create<GameStore>()(
 
         buyCosmetic: (id) => void apply((g) => buyCosmetic(g, id)),
         equipCosmetic: (id) => void apply((g) => equipCosmetic(g, id)),
+        buyAllianceItem: (id) => void apply((g) => buyAllianceItem(g, id)),
         claimQuest: (id) => void (apply((g) => claimQuest(g, id)) && playSfx('gold')),
         claimObjective: () => void (apply(claimObjective) && playSfx('gold')),
         dismissOnboarding: () => set({ game: { ...get().game, onboarding: { ...get().game.onboarding, dismissed: true } } }),

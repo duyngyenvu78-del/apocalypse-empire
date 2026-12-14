@@ -249,6 +249,16 @@ export const MOCK = {
 } as const;
 
 
+/** Chat mock/offline: cooldown chống spam + tần suất bot tự nói. */
+export const CHAT = {
+  cooldownMs: 2000,
+  maxLen: 200,
+  keep: 80, // số tin giữ lại mỗi phòng
+  botEveryMs: [7000, 16000] as [number, number], // bot tự nhắn mỗi ~7–16 giây khi đang mở chat
+  replyMs: [1500, 4000] as [number, number], // bạn bè trả lời tin nhắn 1-1
+  allianceRoles: ['Chỉ huy', 'Phó chỉ huy', 'Thành viên'] as const,
+};
+
 /** Khu vực bản đồ, xếp từ ngoài vào trong (vòng đồng tâm, mỗi vòng dày `ZONE_RING` ô). */
 export interface ZoneDef {
   id: string;

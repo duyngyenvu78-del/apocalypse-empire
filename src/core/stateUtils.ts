@@ -19,9 +19,10 @@ import type { LeaderboardEntry } from '@/services/remote/types';
  *  7 – ngày sinh tồn = ngày thật (dayKey/weekKey/adsDate), chu kỳ ngày-đêm (cycle), rào (fenceHp), cây lớn theo giây (plots.grown).
  *      Save cũ: giữ `day` làm điểm bắt đầu, đặt dayKey/weekKey hôm nay, reset trạng thái nhận hôm nay.
  *  8 – thêm onboarding (mục tiêu người mới), stats.plants/trips/nights; 3 ô máy miễn phí mở sẵn (1, 4, 7).
+ *  9 – thêm allianceShop (chợ Liên minh: điểm đã tiêu + lượt mua tuần); save cũ lấy mặc định.
  * Đổi cấu trúc save: tăng số này và bổ sung bước vào migrateGame().
  */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 /** 3 ô máy miễn phí mở sẵn: giữa cạnh trên, phải, dưới (mỗi cạnh một ô để có phòng thủ nhiều hướng). */
 export const FREE_SLOTS = [1, 4, 7];
@@ -59,6 +60,7 @@ export function createInitialState(): GameState {
     quests: { date: '', progress: {}, claimed: [] },
     machines: { slots: FREE_SLOTS.length, open: [...FREE_SLOTS], list: [] },
     onboarding: { claimed: 0, dismissed: false },
+    allianceShop: { weekKey: weekKeyOf(), spent: 0, bought: {} },
     fenceHp: fenceMaxOf(1),
     cycle: initialCycle(),
     world: initialWorld(),
@@ -101,6 +103,7 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     quests: legacy.quests ?? { ...d.quests, ...old.quests },
     plots: (old.plots ?? d.plots).map((p) => ({ ...p, grown: p.grown ?? (p.cropId && v < 7 ? Math.max(0, (old.day ?? 1) - (p.plantedDay ?? 0)) * BALANCE.cycle.growSecPerDay : 0) })),
     fenceHp: Math.min(old.fenceHp ?? fenceMaxOf(old.day ?? 1), fenceMaxOf(old.day ?? 1)),
+    allianceShop: { ...d.allianceShop, ...old.allianceShop, bought: { ...old.allianceShop?.bought } },
     cycle: { ...d.cycle, ...old.cycle, night: old.cycle?.night?.dirTotal ? old.cycle.night : null }, // đêm đang dở của save cũ: bắt đầu lại theo hướng
     machines: migrateMachines(old.machines),
     // Save cũ dùng lưới 36x36 nên chỉ số ô không còn đúng: bắt đầu lại sương mù.

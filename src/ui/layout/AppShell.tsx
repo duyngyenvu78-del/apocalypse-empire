@@ -17,6 +17,7 @@ import { ProfileScreen } from '../screens/ProfileScreen';
 import { QuestsScreen, useClaimableQuests } from '../screens/QuestsScreen';
 import { SocialScreen } from '../screens/SocialScreen';
 import { Avatar } from '../components/Avatar';
+import { ChatFab } from '../components/ChatPanel';
 import { NightReportModal } from '../components/NightReportModal';
 import { DaySplash } from '../components/DaySplash';
 import { guideOf } from '@/systems/onboarding';
@@ -27,7 +28,7 @@ const TABS: { id: TabId; icon: string; label: string }[] = [
   { id: 'quests', icon: '📜', label: 'Nhiệm vụ' },
   { id: 'inventory', icon: '🎒', label: 'Túi đồ' },
   { id: 'shop', icon: '🛒', label: 'Cửa hàng' },
-  { id: 'social', icon: '🏆', label: 'Xếp hạng' },
+  { id: 'social', icon: '🏆', label: 'Xã hội' },
 ];
 
 function TopBar() {
@@ -75,6 +76,8 @@ export function AppShell() {
   const claimable = useClaimableQuests();
   const guideTab = useGame((g) => guideOf(g).tab);
   const act = useActions();
+  const chatOpen = useUiStore((s) => s.chatOpen);
+  const setChatOpen = useUiStore((s) => s.setChatOpen);
 
   // Đồng hồ ngày-đêm: chỉ chạy khi game đang hiển thị; mở game / quay lại tab thì chốt ngày thật.
   useEffect(() => {
@@ -122,6 +125,7 @@ export function AppShell() {
           </nav>
         </>
       )}
+      {!inRun && tab !== 'social' && <ChatFab open={chatOpen} setOpen={setChatOpen} />}
       <NightReportModal />
       <DaySplash />
       <Toasts />

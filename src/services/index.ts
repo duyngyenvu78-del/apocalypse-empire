@@ -5,10 +5,11 @@
 import type { AdPlacement } from '@/core/types';
 import { MockAdService } from './ads/MockAdService';
 import { LocalLeaderboardService } from './remote/LocalLeaderboardService';
+import { OfflineChatService } from './remote/OfflineChatService';
 import { OfflineAllianceService } from './remote/OfflineAllianceService';
 import { OfflineTerritoryService } from './remote/OfflineTerritoryService';
 import { OfflineWorldMapService } from './remote/OfflineWorldMapService';
-import type { AllianceService, LeaderboardService, TerritoryService, WorldMapService } from './remote/types';
+import type { AllianceService, ChatService, LeaderboardService, TerritoryService, WorldMapService } from './remote/types';
 import { localStorageAdapter } from './storage/localStorageAdapter';
 
 export const adService = new MockAdService(3);
@@ -24,4 +25,5 @@ export const leaderboardService: LeaderboardService = new LocalLeaderboardServic
 export const allianceService: AllianceService = new OfflineAllianceService();
 export const worldMapService: WorldMapService = new OfflineWorldMapService();
 export const territoryService: TerritoryService = new OfflineTerritoryService();
+export const chatService: ChatService = new OfflineChatService();
 export const saveStorage = localStorageAdapter;

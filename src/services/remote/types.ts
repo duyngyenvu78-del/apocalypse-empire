@@ -55,3 +55,65 @@ export interface BotScore { id: string; name: string; score: number }
 export interface TerritoryService {
   board(weekId: number, now?: number): Promise<Record<string, BotScore[]>>;
 }
+
+/* ============================ CHAT / XÃ HỘI ============================ */
+export type ChatChannel = 'world' | 'alliance' | 'friend';
+
+export interface ChatMessage {
+  id: string;
+  channel: ChatChannel;
+  /** Phòng chat: 'world' | allianceId | friendId. Cột Supabase: thread_id. */
+  threadId: string;
+  senderId: string;
+  senderName: string;
+  frameId?: string;
+  characterId?: string;
+  /** Cấp hiển thị = ngày sinh tồn tốt nhất. */
+  level?: number;
+  /** Chức vụ trong liên minh (kênh Liên minh). */
+  role?: string;
+  text: string;
+  ts: number;
+  /** Thông báo hệ thống (dọn tổ quái, đóng góp điểm...). */
+  system?: boolean;
+}
+
+/** Danh tính người gửi (lấy từ hồ sơ người chơi). */
+export interface ChatIdentity {
+  playerId: string;
+  name: string;
+  frameId?: string;
+  characterId?: string;
+  level: number;
+  /** Chức vụ trong liên minh hiện tại (nếu có). */
+  role?: string;
+}
+
+export interface Friend {
+  id: string;
+  name: string;
+  frameId?: string;
+  characterId?: string;
+  level: number;
+  online: boolean;
+}
+
+/**
+ * Chat theo phòng. MVP: OfflineChatService (bot + localStorage).
+ * Gắn Supabase: history = select từ bảng messages; send = insert (RLS + giới hạn tốc độ phía server);
+ * subscribe = supabase.channel(threadId).on('postgres_changes', INSERT, ...) (Realtime).
+ *   messages(id uuid pk, channel text, thread_id text, sender_id uuid, text text, system bool, created_at timestamptz)
+ *   friendships(player_id, friend_id, status)
+ */
+export interface ChatService {
+  history(channel: ChatChannel, threadId: string, limit?: number): Promise<ChatMessage[]>;
+  /** Ném Error (tiếng Việt) nếu rỗng, quá dài, lặp lại hoặc gửi quá nhanh (cooldown). */
+  send(me: ChatIdentity, channel: ChatChannel, threadId: string, text: string): Promise<ChatMessage>;
+  /** Nhận tin mới theo thời gian thực của một phòng; trả về hàm hủy đăng ký. */
+  subscribe(channel: ChatChannel, threadId: string, onMessage: (m: ChatMessage) => void): () => void;
+  /** Đăng thông báo hệ thống vào phòng (liên minh). */
+  postSystem(channel: ChatChannel, threadId: string, text: string): void;
+  friends(): Promise<Friend[]>;
+  /** Thời gian chờ còn lại (ms) trước khi gửi tiếp được. */
+  cooldownLeft(playerId: string): number;
+}

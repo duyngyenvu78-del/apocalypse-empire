@@ -47,7 +47,8 @@ export function checkWeeklyReset(s: GameState, now = Date.now()): { state: GameS
   const key = weekKeyOf(now);
   if (!s.weekKey) return { state: { ...s, weekKey: key }, isNew: false };
   if (key <= s.weekKey) return { state: s, isNew: false };
-  return { state: { ...s, weekKey: key }, isNew: true }; // chỗ gắn thêm thứ chỉ reset theo tuần
+  // Chỗ gắn thêm thứ chỉ reset theo tuần: lượt mua Chợ Liên minh.
+  return { state: { ...s, weekKey: key, allianceShop: { ...s.allianceShop, weekKey: key, bought: {} } }, isNew: true };
 }
 
 /* ============================ CHU KỲ NGÀY-ĐÊM (đồng hồ game) ============================ */

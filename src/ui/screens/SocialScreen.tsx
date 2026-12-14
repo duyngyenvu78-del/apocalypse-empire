@@ -3,7 +3,9 @@ import { toLeaderboardEntry } from '@/core/stateUtils';
 import { allianceService, leaderboardService } from '@/services';
 import type { Alliance, LeaderboardEntry } from '@/services/remote/types';
 import { useGame, useGameStore } from '@/store/gameStore';
+import { AllianceMarket } from '../components/AllianceMarket';
 import { Avatar } from '../components/Avatar';
+import { ChatPanel } from '../components/ChatPanel';
 import { fmt } from '../format';
 
 function Leaderboard() {
@@ -95,15 +97,20 @@ function Alliances() {
 }
 
 export function SocialScreen() {
-  const [tab, setTab] = useState<'rank' | 'alliance'>('rank');
+  const [tab, setTab] = useState<'rank' | 'alliance' | 'chat' | 'market'>('rank');
   return (
     <>
       <div className="seg">
         <button className={tab === 'rank' ? 'on' : ''} onClick={() => setTab('rank')}>🏆 Xếp hạng</button>
         <button className={tab === 'alliance' ? 'on' : ''} onClick={() => setTab('alliance')}>🏴 Liên minh</button>
+        <button className={tab === 'chat' ? 'on' : ''} onClick={() => setTab('chat')}>💬 Chat</button>
+        <button className={tab === 'market' ? 'on' : ''} onClick={() => setTab('market')}>🛍️ Chợ</button>
       </div>
       <p className="muted" style={{ marginTop: -4 }}>Dữ liệu mô phỏng offline (bot tăng điểm theo thời gian); sau này nối máy chủ Supabase.</p>
-      {tab === 'rank' ? <Leaderboard /> : <Alliances />}
+      {tab === 'rank' && <Leaderboard />}
+      {tab === 'alliance' && <Alliances />}
+      {tab === 'chat' && <ChatPanel />}
+      {tab === 'market' && <AllianceMarket />}
     </>
   );
 }
