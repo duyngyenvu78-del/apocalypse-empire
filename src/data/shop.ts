@@ -1,0 +1,92 @@
+import { BALANCE } from '@/core/balance';
+import type { AdPlacement, Resources } from '@/core/types';
+import { RESOURCES } from './resources';
+import { TIER_INFO, WEAPONS } from './weapons';
+
+export type ShopReward =
+  | { kind: 'resources'; items: Partial<Resources> }
+  | { kind: 'weapon'; weaponId: string }
+  | { kind: 'gold'; amount: number }
+  | { kind: 'energy'; amount: number }
+  | { kind: 'fullHeal' };
+
+export interface ShopOffer {
+  id: string;
+  name: string;
+  icon: string;
+  desc: string;
+  currency: 'gold' | 'gems';
+  price: number;
+  reward: ShopReward;
+}
+
+const bundle = (id: keyof Resources, amount: number): ShopOffer => ({
+  id: `buy_${id}_${amount}`,
+  name: `${RESOURCES[id].name} ×${amount}`,
+  icon: RESOURCES[id].icon,
+  desc: 'Mua nhu yếu phẩm',
+  currency: 'gold',
+  price: Math.round(RESOURCES[id].value * BALANCE.buyMult * amount),
+  reward: { kind: 'resources', items: { [id]: amount } },
+});
+
+/** Hàng bán bằng Vàng: nhu yếu phẩm + vũ khí cấp Sơ/Trung/Cao. */
+export const GOLD_OFFERS: ShopOffer[] = [
+  bundle('food', 5),
+  bundle('medicine', 2),
+  bundle('ammo', 10),
+  bundle('scrap', 10),
+  ...WEAPONS.filter((w) => w.tier !== 'rare').map<ShopOffer>((w) => ({
+    id: `buy_${w.id}`,
+    name: w.name,
+    icon: w.icon,
+    desc: `${TIER_INFO[w.tier].label} · ATK ${w.atk} · Chí mạng ${Math.round(w.critRate * 100)}%`,
+    currency: 'gold',
+    price: w.goldPrice,
+    reward: { kind: 'weapon', weaponId: w.id },
+  })),
+];
+
+/** Hàng bán bằng Kim cương: vũ khí Hiếm + tiện ích. */
+export const GEM_OFFERS: ShopOffer[] = [
+  { id: 'gem_energy', name: 'Hồi đầy thể lực', icon: '⚡', desc: 'Về đủ thể lực của ngày', currency: 'gems', price: 4, reward: { kind: 'energy', amount: 99 } },
+  { id: 'gem_heal', name: 'Hồi đầy máu', icon: '❤️', desc: 'Hồi 100% HP', currency: 'gems', price: 2, reward: { kind: 'fullHeal' } },
+  { id: 'gem_gold', name: 'Túi vàng', icon: '🪙', desc: '+450 Vàng', currency: 'gems', price: 10, reward: { kind: 'gold', amount: 450 } },
+  {
+    id: 'gem_crate', name: 'Thùng tiếp tế', icon: '📦', desc: '10 thực phẩm, 3 thuốc, 20 đạn',
+    currency: 'gems', price: 8, reward: { kind: 'resources', items: { food: 10, medicine: 3, ammo: 20 } },
+  },
+  ...WEAPONS.filter((w) => w.tier === 'rare').map<ShopOffer>((w) => ({
+    id: `gem_${w.id}`,
+    name: w.name,
+    icon: w.icon,
+    desc: `${TIER_INFO[w.tier].label} · ATK ${w.atk} · Chí mạng ${Math.round(w.critRate * 100)}%`,
+    currency: 'gems',
+    price: w.gemPrice,
+    reward: { kind: 'weapon', weaponId: w.id },
+  })),
+];
+
+/** Quảng cáo xem để nhận thưởng (mô phỏng). */
+export interface AdDef {
+  id: AdPlacement;
+  title: string;
+  desc: string;
+  icon: string;
+  /** Giới hạn mỗi ngày sinh tồn; undefined = không giới hạn. */
+  dailyLimit?: number;
+}
+
+export const AD_DEFS: Record<AdPlacement, AdDef> = {
+  gold: { id: 'gold', title: 'Nhận Vàng', desc: 'Xem quảng cáo nhận Vàng (tăng theo ngày)', icon: '🪙', dailyLimit: 5 },
+  gems: { id: 'gems', title: 'Nhận Kim cương', desc: '+3 💎', icon: '💎', dailyLimit: 3 },
+  energy: { id: 'energy', title: 'Thêm thể lực', desc: '+1 ⚡ thể lực', icon: '⚡', dailyLimit: 2 },
+  chest: { id: 'chest', title: 'Rương may mắn', desc: 'Ngẫu nhiên vũ khí hoặc vật phẩm', icon: '🎁', dailyLimit: 2 },
+  heal: { id: 'heal', title: 'Băng bó miễn phí', desc: 'Hồi đầy máu', icon: '❤️', dailyLimit: 3 },
+  doubleLoot: { id: 'doubleLoot', title: 'Nhân đôi chiến lợi phẩm', desc: 'Nhân đôi thưởng chuyến đi', icon: '✨' },
+};
+
+export const SHOP_AD_LIST: AdPlacement[] = ['gold', 'gems', 'energy', 'chest', 'heal'];
+
+/** Tỉ lệ rớt tier của Rương may mắn. */
+export const CHEST_TIER_WEIGHTS = { basic: 55, intermediate: 32, advanced: 11, rare: 2 } as const;

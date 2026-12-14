@@ -1,0 +1,177 @@
+// Toàn bộ kiểu dữ liệu dùng chung. Không import từ nơi khác để tránh vòng lặp phụ thuộc.
+
+export type ResourceId = 'food' | 'medicine' | 'scrap' | 'wood' | 'cloth' | 'chemical' | 'ammo';
+export type Resources = Record<ResourceId, number>;
+
+export type WeaponType = 'knife' | 'club' | 'sword' | 'gun';
+export type WeaponTier = 'basic' | 'intermediate' | 'advanced' | 'rare';
+
+export type LocationId = 'supermarket' | 'store' | 'hospital';
+export type CropId = 'potato' | 'corn' | 'tomato' | 'herb';
+export type MonsterSpecial = 'swift' | 'armored' | 'regen' | 'toxic';
+export type AdPlacement = 'gold' | 'gems' | 'energy' | 'chest' | 'heal' | 'doubleLoot';
+
+/* ---------- Định nghĩa tĩnh (data/) ---------- */
+
+export interface ResourceDef {
+  id: ResourceId;
+  name: string;
+  icon: string;
+  /** Giá trị cơ bản: bán = value, mua = value × BUY_MULT. */
+  value: number;
+}
+
+export interface WeaponDef {
+  id: string;
+  type: WeaponType;
+  tier: WeaponTier;
+  name: string;
+  icon: string;
+  atk: number;
+  critRate: number;
+  stunRate: number;
+  /** Tỉ lệ bỏ qua giáp (0..1). */
+  armorPierce: number;
+  usesAmmo: boolean;
+  goldPrice: number;
+  gemPrice: number;
+  sellPrice: number;
+}
+
+export interface MonsterDef {
+  id: string;
+  name: string;
+  icon: string;
+  minDay: number;
+  weight: number;
+  hp: number;
+  atk: number;
+  gold: number;
+  special?: MonsterSpecial;
+  boss?: boolean;
+}
+
+export interface LootEntry {
+  resource: ResourceId;
+  weight: number;
+  min: number;
+  max: number;
+}
+
+export interface LocationDef {
+  id: LocationId;
+  name: string;
+  icon: string;
+  desc: string;
+  minDay: number;
+  rooms: number;
+  /** Hệ số độ nguy hiểm (nhân vào máu/sát thương quái). */
+  danger: number;
+  /** Hệ số phần thưởng. */
+  rewardMult: number;
+  weaponDropChance: number;
+  loot: LootEntry[];
+}
+
+export interface CropDef {
+  id: CropId;
+  name: string;
+  icon: string;
+  growDays: number;
+  seedCost: number;
+  yield: Partial<Resources>;
+}
+
+export type RecipeOutput =
+  | { kind: 'weapon'; weaponId: string }
+  | { kind: 'resource'; resourceId: ResourceId; amount: number };
+
+export interface Recipe {
+  id: string;
+  name: string;
+  icon: string;
+  group: 'supply' | 'weapon';
+  cost: Partial<Resources>;
+  output: RecipeOutput;
+}
+
+/* ---------- Trạng thái game (được lưu) ---------- */
+
+export interface Plot {
+  cropId: CropId | null;
+  plantedDay: number;
+}
+
+export interface Enemy {
+  defId: string;
+  name: string;
+  icon: string;
+  hp: number;
+  maxHp: number;
+  atk: number;
+  /** Giảm sát thương nhận vào (0..1). */
+  defense: number;
+  dodge: number;
+  special?: MonsterSpecial;
+  elite: boolean;
+  boss: boolean;
+  goldDrop: number;
+  stunned: boolean;
+}
+
+/** Hiệu ứng của lượt gần nhất; `seq` tăng dần để UI chạy lại animation. */
+export interface Fx {
+  seq: number;
+  toEnemy?: number;
+  toPlayer?: number;
+  crit?: boolean;
+  miss?: boolean;
+  heal?: number;
+}
+
+export interface RunReward {
+  gold: number;
+  loot: Partial<Resources>;
+  weapons: string[];
+}
+
+export type RunOutcome = 'retreat' | 'complete' | 'fled' | 'dead';
+
+export interface Run {
+  locationId: LocationId;
+  room: number;
+  totalRooms: number;
+  phase: 'combat' | 'room' | 'result';
+  enemy: Enemy | null;
+  loot: Partial<Resources>;
+  gold: number;
+  weaponDrops: string[];
+  poison: { turns: number; dmg: number };
+  kills: number;
+  log: string[];
+  fx: Fx;
+  outcome?: RunOutcome;
+  /** Phần thưởng thực nhận khi kết thúc (rỗng nếu thất bại). */
+  reward?: RunReward;
+  doubled?: boolean;
+}
+
+export interface GameState {
+  version: number;
+  profile: { playerId: string; name: string };
+  day: number;
+  bestDay: number;
+  energy: number;
+  hp: number;
+  gold: number;
+  gems: number;
+  resources: Resources;
+  /** weaponId → số lượng sở hữu. */
+  weapons: Record<string, number>;
+  equipped: string;
+  plots: Plot[];
+  adsToday: Partial<Record<AdPlacement, number>>;
+  stats: { kills: number; expeditions: number; deaths: number };
+  /** Chuyến đi đang diễn ra (null khi ở căn cứ). */
+  run: Run | null;
+}

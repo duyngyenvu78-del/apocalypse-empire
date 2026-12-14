@@ -1,0 +1,77 @@
+import { foodNeedOf, maxHpOf } from '@/core/balance';
+import { useGame } from '@/store/gameStore';
+import { type TabId, useUiStore } from '@/store/uiStore';
+import { AdOverlay } from '../components/AdOverlay';
+import { ProgressBar } from '../components/ProgressBar';
+import { Toasts } from '../components/Toasts';
+import { fmt } from '../format';
+import { BaseScreen } from '../screens/BaseScreen';
+import { ExpeditionScreen } from '../screens/ExpeditionScreen';
+import { InventoryScreen } from '../screens/InventoryScreen';
+import { MapScreen } from '../screens/MapScreen';
+import { ShopScreen } from '../screens/ShopScreen';
+import { NightReportModal } from '../components/NightReportModal';
+
+const TABS: { id: TabId; icon: string; label: string }[] = [
+  { id: 'base', icon: '🏚️', label: 'Căn cứ' },
+  { id: 'map', icon: '🗺️', label: 'Bản đồ' },
+  { id: 'inventory', icon: '🎒', label: 'Túi đồ' },
+  { id: 'shop', icon: '🛒', label: 'Cửa hàng' },
+];
+
+function TopBar() {
+  const g = useGame((s) => s);
+  const max = maxHpOf(g.day);
+  const need = foodNeedOf(g.day);
+  return (
+    <header className="topbar">
+      <div className="topbar-row">
+        <div className="day-badge">NGÀY <b>{g.day}</b></div>
+        <div className="hp-wrap">
+          <ProgressBar value={g.hp} max={max} kind="hp" label={`❤️ ${g.hp}/${max}`} />
+        </div>
+      </div>
+      <div className="chips">
+        <span className="chip">⚡ {g.energy}</span>
+        <span className="chip" style={{ color: 'var(--gold)' }}>🪙 {fmt(g.gold)}</span>
+        <span className="chip" style={{ color: 'var(--gem)' }}>💎 {fmt(g.gems)}</span>
+        <span className={`chip ${g.resources.food < need ? 'warn' : ''}`}>🥫 {g.resources.food}/{need}</span>
+      </div>
+    </header>
+  );
+}
+
+export function AppShell() {
+  const tab = useUiStore((s) => s.tab);
+  const setTab = useUiStore((s) => s.setTab);
+  const inRun = useGame((g) => g.run !== null);
+
+  return (
+    <div className="app">
+      <TopBar />
+      {inRun ? (
+        <ExpeditionScreen />
+      ) : (
+        <>
+          <main className="content">
+            {tab === 'base' && <BaseScreen />}
+            {tab === 'map' && <MapScreen />}
+            {tab === 'inventory' && <InventoryScreen />}
+            {tab === 'shop' && <ShopScreen />}
+          </main>
+          <nav className="tabbar">
+            {TABS.map((t) => (
+              <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
+                <span className="ico">{t.icon}</span>
+                {t.label}
+              </button>
+            ))}
+          </nav>
+        </>
+      )}
+      <NightReportModal />
+      <Toasts />
+      <AdOverlay />
+    </div>
+  );
+}
