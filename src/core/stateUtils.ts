@@ -3,6 +3,7 @@ import type { GameState, Resources, ResourceId } from './types';
 import { DEFAULT_COSMETICS } from '@/data/cosmetics';
 import { STARTER_WEAPON_ID } from '@/data/weapons';
 import { RESOURCE_IDS } from '@/data/resources';
+import { initialWorld } from '@/systems/worldmap';
 import type { LeaderboardEntry } from '@/services/remote/types';
 
 /**
@@ -10,9 +11,10 @@ import type { LeaderboardEntry } from '@/services/remote/types';
  *  1 – bản gốc.
  *  2 – thêm cosmetics, quests, tài nguyên mảnh ghép (fragEpic/fragLegend).
  *  3 – thêm machines (máy móc tự động) và tài nguyên fuel.
+ *  4 – thêm world (bản đồ thế giới: sương mù, chuyến đi).
  * Đổi cấu trúc save: tăng số này và bổ sung bước vào migrateGame().
  */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export const DEFAULT_FREE_CHEST = { date: '', count: 0, readyAt: 0 };
 
@@ -43,6 +45,7 @@ export function createInitialState(): GameState {
     },
     quests: { date: '', progress: {}, claimed: [] },
     machines: { slots: BALANCE.machines.slotsInitial, list: [] },
+    world: initialWorld(),
     run: null,
   };
 }
@@ -64,6 +67,7 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     cosmetics: { owned: [...owned], equipped: { ...d.cosmetics.equipped, ...old.cosmetics?.equipped } },
     quests: { ...d.quests, ...old.quests },
     machines: { ...d.machines, ...old.machines },
+    world: { ...d.world, ...old.world },
   };
 }
 

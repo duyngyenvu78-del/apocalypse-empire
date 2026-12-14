@@ -24,6 +24,11 @@ export interface LeaderboardService {
   getTop(limit: number): Promise<LeaderboardEntry[]>;
 }
 
+/** Điểm trên bản đồ thế giới. Khi gắn Supabase: bảng world_pois(id, kind, name, x, y, owner_id, alliance_id). */
+export interface WorldMapService {
+  getPois(): Promise<readonly import('@/data/worldMap').Poi[]>;
+}
+
 export interface Alliance {
   id: string;
   name: string;

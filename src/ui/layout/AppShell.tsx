@@ -74,7 +74,7 @@ export function AppShell() {
         <ExpeditionScreen />
       ) : (
         <>
-          <main className="content">
+          <main className={`content ${tab === 'map' ? 'map' : ''}`}>
             {tab === 'base' && <BaseScreen />}
             {tab === 'map' && <MapScreen />}
             {tab === 'inventory' && <InventoryScreen />}

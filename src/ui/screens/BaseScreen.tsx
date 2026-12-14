@@ -9,6 +9,7 @@ import { RECIPES } from '@/data/recipes';
 import { RESOURCES } from '@/data/resources';
 import { TIER_INFO, getWeapon } from '@/data/weapons';
 import { useActions, useGame } from '@/store/gameStore';
+import { useUiStore } from '@/store/uiStore';
 import { nextPlotCost, plotStatus } from '@/systems/farming';
 import { hasResources } from '@/core/stateUtils';
 import { BaseCanvas } from '../components/BaseCanvas';
@@ -237,6 +238,7 @@ export function BaseScreen() {
       <BaseCanvas onSlot={(i) => { setBuildSlot(i); }} />
       {buildSlot !== null && <BuildModal slot={buildSlot} onClose={() => setBuildSlot(null)} />}
       <div className="base-panel">
+      <button className="btn block" style={{ marginBottom: 10 }} onClick={() => useUiStore.getState().setTab('map')}>🗺️ Quay lại bản đồ</button>
       <div className="card">
         <div className="row between">
           <div>

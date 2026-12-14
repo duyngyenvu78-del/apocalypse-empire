@@ -216,3 +216,14 @@ button.plot { color: inherit; }
   .base-panel::-webkit-scrollbar { width: 0; }
 }
 
+
+/* ---------- Bản đồ thế giới ---------- */
+.content.map { padding: 0; overflow: hidden; display: flex; }
+.wm { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #05070a; }
+.wm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.wm-tools { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 6px; pointer-events: none; }
+.wm-tools .btn { pointer-events: auto; min-width: 40px; padding: 6px 12px; background: rgba(15,20,15,.85); }
+.wm-tools .btn.primary { background: linear-gradient(#7d9b2a, #55701a); }
+.wm-sheet { position: absolute; left: 8px; right: 8px; bottom: 8px; background: rgba(15,20,15,.96); border: 1px solid var(--line); border-radius: 14px; padding: 12px; max-height: 70%; overflow-y: auto; }
+.wm-sheet p { margin: 6px 0; }
+.wm-march { bottom: auto; top: 56px; padding: 8px 12px; text-align: center; }

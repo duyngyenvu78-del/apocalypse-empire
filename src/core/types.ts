@@ -169,6 +169,25 @@ export interface Run {
   doubled?: boolean;
 }
 
+export interface WorldReport {
+  poiName: string;
+  icon: string;
+  fights: number;
+  wins: number;
+  hpLost: number;
+  gold: number;
+  loot: Partial<Resources>;
+  weapons: string[];
+}
+
+export interface WorldState {
+  /** Chỉ số ô (y*cols+x) đã được khám phá (hết sương mù). */
+  explored: number[];
+  /** Chuyến đi đang diễn ra từ bản đồ. */
+  march: { poiId: string; startedAt: number; endsAt: number } | null;
+  report: WorldReport | null;
+}
+
 export interface GameState {
   version: number;
   profile: { playerId: string; name: string };
@@ -192,6 +211,7 @@ export interface GameState {
   /** Nhiệm vụ hằng ngày: `date` là ngày địa phương (YYYY-MM-DD), qua ngày thì làm mới. */
   quests: { date: string; progress: Record<string, number>; claimed: string[] };
   machines: { slots: number; list: Machine[] };
+  world: WorldState;
   /** Chuyến đi đang diễn ra (null khi ở căn cứ). */
   run: Run | null;
 }

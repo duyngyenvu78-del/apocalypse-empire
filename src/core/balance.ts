@@ -32,6 +32,20 @@ export const BALANCE = {
   deathHpPct: 0.25,
   bossEveryDays: 10,
 
+  /** Bản đồ thế giới (chuyến đi từ bản đồ) */
+  world: {
+    energyCost: 1, // năng lượng cơ bản mỗi chuyến
+    farDistance: 14, // cứ mỗi N ô khoảng cách thì +1 năng lượng
+    secPerCell: 4, // giây đi bộ mỗi ô
+    minSec: 8,
+    revealHome: 4, // bán kính sương mù mở ban đầu quanh nhà
+    revealPoi: 3, // bán kính mở thêm quanh điểm đã đến
+    dangerPerDay: 0.08, // độ nguy hiểm tăng 8%/ngày sinh tồn
+    threatBase: 7, // sức mạnh quái cơ bản (so với atk vũ khí)
+    injuryPct: 0.12, // thua giao tranh mất % máu tối đa × độ nguy hiểm
+    weakLootMult: 0.5, // thua quá nửa số trận: lấy được ít đồ
+  },
+
   /** Máy móc tự động */
   machines: {
     slotsInitial: 3,

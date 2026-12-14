@@ -40,7 +40,7 @@ const say = (c: Ctx, msg: string) => {
 
 /* ============================== loot ============================== */
 
-function rollWeaponDrop(day: number, rng: Rng): string {
+export function rollWeaponDrop(day: number, rng: Rng): string {
   const pool = WEAPONS.filter((w) => TIERS[w.tier].drop.weight > 0 && day >= TIERS[w.tier].drop.minDay);
   return weightedPick(rng, pool, (w) => TIERS[w.tier].drop.weight).id;
 }

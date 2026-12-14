@@ -1,0 +1,93 @@
+import { BALANCE, rewardScale } from '@/core/balance';
+import { fail, ok, type Result } from '@/core/result';
+import { chance, randInt, type Rng, weightedPick } from '@/core/rng';
+import { addResources, addWeapon, maxHp } from '@/core/stateUtils';
+import type { GameState, WorldReport, WorldState } from '@/core/types';
+import { getWeapon } from '@/data/weapons';
+import { POI_KIND, type Poi, WORLD, idx } from '@/data/worldMap';
+import { rollWeaponDrop } from './expedition';
+
+const W = BALANCE.world;
+
+/** Mở sương mù hình tròn quanh (cx, cy). Trả về mảng mới (không trùng). */
+export function reveal(explored: readonly number[], cx: number, cy: number, r: number): number[] {
+  const set = new Set(explored);
+  for (let y = Math.max(0, cy - r); y <= Math.min(WORLD.rows - 1, cy + r); y++)
+    for (let x = Math.max(0, cx - r); x <= Math.min(WORLD.cols - 1, cx + r); x++)
+      if (Math.hypot(x - cx, y - cy) <= r + 0.3) set.add(idx(x, y));
+  return [...set];
+}
+
+export const initialWorld = (): WorldState => ({
+  explored: reveal([], WORLD.home.x, WORLD.home.y, W.revealHome),
+  march: null,
+  report: null,
+});
+
+export const distanceOf = (p: Poi): number => Math.hypot(p.x - WORLD.home.x, p.y - WORLD.home.y);
+export const tripSec = (p: Poi): number => Math.max(W.minSec, Math.round(distanceOf(p) * W.secPerCell));
+export const tripEnergy = (p: Poi): number => W.energyCost + Math.floor(distanceOf(p) / W.farDistance);
+export const dangerOf = (p: Poi, day: number): number => POI_KIND[p.kind].danger * (1 + W.dangerPerDay * (day - 1));
+export const skullsOf = (danger: number): number => Math.max(1, Math.min(5, Math.round(danger * 1.3)));
+export const isExplored = (w: WorldState, x: number, y: number): boolean => w.explored.includes(idx(x, y));
+
+/** Số trận giao tranh dự kiến theo độ nguy hiểm. */
+export const fightsOf = (danger: number): number => (danger >= 3 ? 3 : danger >= 1.8 ? 2 : 1);
+
+export function startTrip(s: GameState, poi: Poi, now = Date.now()): Result {
+  const kind = POI_KIND[poi.kind];
+  if (s.run) return fail('Bạn đang trong một chuyến đi.');
+  if (s.world.march) return fail('Bạn đang trên đường rồi.');
+  if (!kind.attackable) return fail('Không thể tấn công điểm này.');
+  if (s.day < kind.minDay) return fail(`${kind.label} mở khóa vào Ngày ${kind.minDay}.`);
+  if (!isExplored(s.world, poi.x, poi.y)) return fail('Khu vực này còn trong sương mù.');
+  const cost = tripEnergy(poi);
+  if (s.energy < cost) return fail(`Cần ${cost} ⚡ năng lượng.`);
+  const sec = tripSec(poi);
+  return ok({ ...s, energy: s.energy - cost, world: { ...s.world, report: null, march: { poiId: poi.id, startedAt: now, endsAt: now + sec * 1000 } } });
+}
+
+/** Đến nơi: giao tranh + nhặt đồ + có thể mất máu (không bao giờ chết, còn tối thiểu 1 máu). */
+export function finishTrip(s: GameState, poi: Poi, now = Date.now(), rng: Rng = Math.random): Result {
+  const m = s.world.march;
+  if (!m || m.poiId !== poi.id) return fail('Không có chuyến đi này.');
+  if (now < m.endsAt) return fail('Chưa đến nơi.');
+  const kind = POI_KIND[poi.kind];
+  const danger = dangerOf(poi, s.day);
+  const fights = fightsOf(danger);
+  const threat = W.threatBase * danger;
+  const winP = Math.max(0.1, Math.min(0.95, 0.5 + (getWeapon(s.equipped).atk - threat) / (2 * threat)));
+
+  let wins = 0, hpLost = 0;
+  for (let i = 0; i < fights; i++) {
+    if (chance(rng, winP)) wins++;
+    else hpLost += Math.round(maxHp(s) * W.injuryPct * danger);
+  }
+  const hp = Math.max(1, s.hp - hpLost);
+  const weak = wins * 2 < fights;
+  const mult = rewardScale(s.day) * kind.rewardMult * (weak ? W.weakLootMult : 1);
+
+  const loot: Record<string, number> = {};
+  for (let i = 0; i < 2 + wins; i++) {
+    const e = weightedPick(rng, kind.loot, (l) => l.weight);
+    loot[e.resource] = (loot[e.resource] ?? 0) + Math.max(1, Math.round(randInt(rng, e.min, e.max) * mult));
+  }
+  let gold = 0;
+  for (let i = 0; i < wins; i++) gold += Math.round(randInt(rng, kind.gold[0], kind.gold[1]) * rewardScale(s.day));
+  const weapons = wins > 0 && chance(rng, kind.weaponDropChance) ? [rollWeaponDrop(s.day, rng)] : [];
+
+  const report: WorldReport = { poiName: poi.name, icon: kind.icon, fights, wins, hpLost: s.hp - hp, gold, loot, weapons };
+  let weaponsOwned = s.weapons;
+  for (const id of weapons) weaponsOwned = addWeapon(weaponsOwned, id);
+  return ok({
+    ...s,
+    hp,
+    gold: s.gold + gold,
+    resources: addResources(s.resources, loot),
+    weapons: weaponsOwned,
+    stats: { ...s.stats, kills: s.stats.kills + wins, expeditions: s.stats.expeditions + 1 },
+    world: { explored: reveal(s.world.explored, poi.x, poi.y, W.revealPoi), march: null, report },
+  });
+}
+
+export const dismissReport = (s: GameState): Result => ok({ ...s, world: { ...s.world, report: null } });

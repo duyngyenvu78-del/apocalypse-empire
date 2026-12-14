@@ -22,7 +22,7 @@ let toastId = 0;
 
 /** Trạng thái giao diện tạm thời – KHÔNG lưu xuống localStorage. */
 export const useUiStore = create<UiStore>((set, get) => ({
-  tab: 'base',
+  tab: 'map',
   toasts: [],
   nightReport: null,
   setTab: (tab) => set({ tab }),

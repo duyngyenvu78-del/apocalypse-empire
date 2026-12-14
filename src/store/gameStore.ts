@@ -16,6 +16,8 @@ import { buyOffer, equip, sellResource, sellWeapon } from '@/systems/economy';
 import * as exp from '@/systems/expedition';
 import { buyPlot, harvest, plant } from '@/systems/farming';
 import * as mach from '@/systems/machines';
+import * as wm from '@/systems/worldmap';
+import type { Poi } from '@/data/worldMap';
 import { doubleRest, endDay, useMedicineAtBase } from '@/systems/survival';
 import { useUiStore } from './uiStore';
 
@@ -35,6 +37,9 @@ interface GameActions {
   useMedicine: () => void;
   flee: () => void;
   proceed: () => void;
+  startTrip: (poi: Poi) => void;
+  finishTrip: (poi: Poi) => void;
+  dismissReport: () => void;
   retreat: () => void;
   closeRun: () => void;
   watchAd: (placement: AdPlacement) => Promise<void>;
@@ -96,6 +101,9 @@ export const useGameStore = create<GameStore>()(
         useMedicine: () => void apply((g) => exp.useMedicine(g)),
         flee: () => void apply((g) => exp.flee(g)),
         proceed: () => void apply((g) => exp.proceed(g)),
+        startTrip: (poi) => void apply((g) => wm.startTrip(g, poi)),
+        finishTrip: (poi) => void (apply((g) => wm.finishTrip(g, poi)) && playSfx('pickup')),
+        dismissReport: () => void apply(wm.dismissReport),
         retreat: () => void apply(exp.retreat),
         closeRun: () => void apply(exp.closeRun),
 
