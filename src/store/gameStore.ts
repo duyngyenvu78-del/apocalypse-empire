@@ -52,7 +52,7 @@ interface GameActions {
   useMedicine: () => void;
   flee: () => void;
   proceed: () => void;
-  startTrip: (poi: Poi) => void;
+  startTrip: (poi: Poi, squad?: string[]) => void;
   finishTrip: (poi: Poi) => void;
   dismissReport: () => void;
   retreat: () => void;
@@ -134,7 +134,7 @@ export const useGameStore = create<GameStore>()(
         useMedicine: () => void apply((g) => exp.useMedicine(g)),
         flee: () => void apply((g) => exp.flee(g)),
         proceed: () => void apply((g) => exp.proceed(g)),
-        startTrip: (poi) => void apply((g) => wm.startTrip(g, poi)),
+        startTrip: (poi, squad) => void apply((g) => wm.startTrip(g, poi, Date.now(), squad)),
         finishTrip: (poi) => {
           if (!apply((g) => wm.finishTrip(g, poi))) return;
           playSfx('pickup');

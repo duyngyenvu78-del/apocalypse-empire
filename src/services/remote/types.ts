@@ -114,6 +114,8 @@ export interface ChatService {
   /** Đăng thông báo hệ thống vào phòng (liên minh). */
   postSystem(channel: ChatChannel, threadId: string, text: string): void;
   friends(): Promise<Friend[]>;
+  /** Thành viên (bot) của một liên minh, kèm trạng thái online. */
+  allianceRoster(allianceId: string): Promise<Friend[]>;
   /** Thời gian chờ còn lại (ms) trước khi gửi tiếp được. */
   cooldownLeft(playerId: string): number;
 }

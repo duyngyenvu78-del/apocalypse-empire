@@ -67,7 +67,7 @@ export const isExplored = (w: WorldState, x: number, y: number): boolean => w.ex
 /** Số trận giao tranh dự kiến theo độ nguy hiểm. */
 export const fightsOf = (danger: number): number => (danger >= 3 ? 3 : danger >= 1.8 ? 2 : 1);
 
-export function startTrip(s: GameState, poi: Poi, now = Date.now()): Result {
+export function startTrip(s: GameState, poi: Poi, now = Date.now(), squad: string[] = []): Result {
   const kind = POI_KIND[poi.kind];
   if (s.run) return fail('Bạn đang trong một chuyến đi.');
   if (s.world.march) return fail('Bạn đang trên đường rồi.');
@@ -78,7 +78,7 @@ export function startTrip(s: GameState, poi: Poi, now = Date.now()): Result {
   const cost = tripEnergy(poi);
   if (s.energy < cost) return fail(`Cần ${cost} ⚡ năng lượng.`);
   const sec = tripSec(poi, poiInMyTerritory(s, poi));
-  return ok({ ...s, energy: s.energy - cost, stats: { ...s.stats, trips: s.stats.trips + 1 }, world: { ...s.world, report: null, march: { poiId: poi.id, startedAt: now, endsAt: now + sec * 1000 } } });
+  return ok({ ...s, energy: s.energy - cost, stats: { ...s.stats, trips: s.stats.trips + 1 }, world: { ...s.world, report: null, march: { poiId: poi.id, startedAt: now, endsAt: now + sec * 1000, ...(squad.length ? { squad: squad.slice(0, 4) } : {}) } } });
 }
 
 /** Đến nơi: giao tranh + nhặt đồ + có thể mất máu (không bao giờ chết, còn tối thiểu 1 máu). */
@@ -90,7 +90,7 @@ export function finishTrip(s: GameState, poi: Poi, now = Date.now(), rng: Rng = 
   const danger = dangerOf(poi, s.day);
   const fights = fightsOf(danger);
   const threat = W.threatBase * danger;
-  const winP = Math.max(0.1, Math.min(0.95, 0.5 + (getWeapon(s.equipped).atk - threat) / (2 * threat)));
+  const winP = Math.max(0.1, Math.min(0.95, 0.5 + (getWeapon(s.equipped).atk - threat) / (2 * threat) + 0.07 * (m.squad?.length ?? 0)));
 
   let wins = 0, hpLost = 0;
   for (let i = 0; i < fights; i++) {

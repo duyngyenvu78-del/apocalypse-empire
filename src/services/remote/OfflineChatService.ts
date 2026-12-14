@@ -140,6 +140,11 @@ export class OfflineChatService implements ChatService {
     };
   }
 
+  async allianceRoster(allianceId: string): Promise<Friend[]> {
+    const slot = Math.floor(Date.now() / 600_000);
+    return allianceMembers(allianceId).map((m, i) => ({ id: m.id, name: m.name, frameId: m.frameId, characterId: m.characterId, level: m.level, online: (slot * 7 + i * 5 + 3) % 10 < 7 }));
+  }
+
   async friends(): Promise<Friend[]> {
     return friendList();
   }

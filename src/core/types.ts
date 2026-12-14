@@ -225,7 +225,7 @@ export interface WorldState {
   /** Chỉ số ô (y*cols+x) đã được khám phá (hết sương mù). */
   explored: number[];
   /** Chuyến đi đang diễn ra từ bản đồ. */
-  march: { poiId: string; startedAt: number; endsAt: number } | null;
+  march: { poiId: string; startedAt: number; endsAt: number; /** id thành viên liên minh đi cùng (thiếu = solo). */ squad?: string[] } | null;
   report: WorldReport | null;
   /** Tồn kho còn lại + thời điểm hồi của từng điểm (thiếu = đầy). */
   poi: Record<string, { left: number; readyAt: number }>;
