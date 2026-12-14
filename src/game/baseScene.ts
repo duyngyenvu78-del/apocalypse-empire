@@ -6,6 +6,7 @@ import { seededRng, weightedPick } from '@/core/rng';
 import { BASE_MONSTERS, BASE_MONSTER_LIMIT, BASE_RESPAWN_SEC, type BaseMonsterKind } from '@/data/baseMonsters';
 import { baseOf, characterOf, DEFAULT_COSMETICS, type BasePalette, type CharacterPalette } from '@/data/cosmetics';
 import { computePlayerHit } from '@/systems/combat';
+import { playSfx } from '@/audio/audio';
 import type { PlotStatus } from '@/systems/farming';
 
 type Mode = 'wander' | 'approach' | 'idle';
@@ -15,7 +16,7 @@ interface Zombie {
   x: number; y: number; tx: number; ty: number;
   hp: number; maxHp: number; shownHp: number;
   mode: Mode; wait: number; claw: boolean; clawT: number;
-  phase: number; dir: 1 | -1; flash: number; kx: number;
+  phase: number; dir: 1 | -1; flash: number; red: boolean; kx: number;
   dying: number; // >0: đang mờ dần
 }
 interface Slash { x: number; y: number; ang: number; ttl: number; crit: boolean }
@@ -40,6 +41,11 @@ export class BaseScene {
   slots = 0;
   day = 1;
   onSlot: ((slot: number) => void) | null = null;
+  /** Ô đang chọn (hiện vòng tầm bắn) + callback để UI hiện thông tin máy. */
+  selSlot: number | null = null;
+  onSelect: ((slot: number | null) => void) | null = null;
+  private firedAt = new Map<string, number>();
+  private lastSfx = 0;
   private mcd = new Map<string, number>();
   private pending: Record<string, number> = {};
   private beams: Beam[] = [];
@@ -105,7 +111,7 @@ export class BaseScene {
     const z: Zombie = {
       kind, x: Math.min(this.W + 10, Math.max(-10, x)), y: Math.min(this.H + 4, y), tx: 0, ty: 0,
       hp: Math.round(kind.hp * hpScale(this.day)), maxHp: Math.round(kind.hp * hpScale(this.day)), shownHp: Math.round(kind.hp * hpScale(this.day)), mode: 'wander', wait: 0, claw: false, clawT: 0,
-      phase: Math.random() * 6, dir: 1, flash: 0, kx: 0, dying: 0,
+      phase: Math.random() * 6, dir: 1, flash: 0, red: false, kx: 0, dying: 0,
     };
     this.pickTarget(z);
     this.zs.push(z);
@@ -201,9 +207,14 @@ export class BaseScene {
     return u;
   }
 
+  private fired(id: string, sfx: 'shoot' | 'slash') {
+    this.firedAt.set(id, this.t);
+    if (this.t - this.lastSfx > 0.1) { this.lastSfx = this.t; playSfx(sfx); }
+  }
+
   private hurt(z: Zombie, dmg: number, color: string) {
     z.hp = Math.max(0, z.hp - dmg);
-    z.flash = 1;
+    z.flash = 1; z.red = true;
     const cy = z.y - 14 * z.kind.size;
     this.floaters.push({ x: z.x + rnd(-6, 6), y: cy - 12, text: String(dmg), color, size: 12, ttl: 0.7 });
     if (z.hp <= 0) { z.dying = 0.6; this.floaters.push({ x: z.x, y: cy - 26, text: '☠', color: '#e8ece6', size: 16, ttl: 0.9 }); }
@@ -235,15 +246,19 @@ export class BaseScene {
       if (sup) this.pending[m.id] = (this.pending[m.id] ?? 0) + 1;
       if (d.fx === 'spikes') {
         for (const z of inRange) this.hurt(z, dmg, '#c9ced6');
+        this.fired(m.id, 'slash');
         this.beams.push({ kind: 'spikes', x0: mx, y0: my, x1: mx, y1: my, r: range, ttl: 0.25, max: 0.25 });
         continue;
       }
-      const t = inRange.reduce((a, b) => (Math.hypot(a.x - mx, a.y - my) <= Math.hypot(b.x - mx, b.y - my) ? a : b));
+      // Ưu tiên quái đang đập rào, sau đó quái gần nhất.
+      const pool = inRange.some((z) => z.claw) ? inRange.filter((z) => z.claw) : inRange;
+      const t = pool.reduce((a, b) => (Math.hypot(a.x - mx, a.y - my) <= Math.hypot(b.x - mx, b.y - my) ? a : b));
       const ty = t.y - 14 * t.kind.size;
       if (d.fx === 'flame') {
         for (const z of inRange) if (z === t || Math.hypot(z.x - t.x, z.y - t.y) < 24) this.hurt(z, dmg, '#ff9a3c');
       } else this.hurt(t, dmg, '#ffe9a0');
-      this.beams.push({ kind: d.fx === 'flame' ? 'flame' : 'bolt', x0: mx, y0: my - 6, x1: t.x, y1: ty, r: 0, ttl: d.fx === 'flame' ? 0.35 : 0.1, max: d.fx === 'flame' ? 0.35 : 0.1 });
+      this.fired(m.id, 'shoot');
+      this.beams.push({ kind: d.fx === 'flame' ? 'flame' : 'bolt', x0: mx, y0: my - 6, x1: t.x, y1: ty, r: 0, ttl: d.fx === 'flame' ? 0.35 : 0.16, max: d.fx === 'flame' ? 0.35 : 0.16 });
     }
   }
 
@@ -267,16 +282,26 @@ export class BaseScene {
       if (Math.abs(x - z.x) <= 12 * s + pad && y >= z.y - 34 * s - pad && y <= z.y + 4 + pad && (!best || z.y > best.y)) best = z;
     }
     if (!best) {
+      for (const v of this.machines) {
+        const [sx, sy] = this.slotPos(v.m.slot);
+        if (Math.hypot(x - sx, y - sy) <= 16) { this.select(v.m.slot); return true; }
+      }
       for (let i = 0; i < this.slots; i++) {
         const [sx, sy] = this.slotPos(i);
-        if (Math.hypot(x - sx, y - sy) <= 16 && !this.machines.some((v) => v.m.slot === i)) { this.onSlot?.(i); return true; }
+        if (Math.hypot(x - sx, y - sy) <= 16 && !this.machines.some((v) => v.m.slot === i)) { this.select(i); this.onSlot?.(i); return true; }
       }
+      this.select(null);
       return false;
     }
     if (this.cooldown > 0) return true;
     this.cooldown = 0.15;
     this.hit(best);
     return true;
+  }
+
+  private select(slot: number | null) {
+    this.selSlot = slot;
+    this.onSelect?.(slot);
   }
 
   private hit(z: Zombie) {
@@ -293,7 +318,7 @@ export class BaseScene {
     if (this.weapon.type === 'gun') this.tracers.push({ x0: px + this.faceX * 12, y0: py - 18, x1: z.x, y1: cy, ttl: 0.09 });
     else this.slashes.push({ x: z.x, y: cy, ang: rnd(-0.8, 0.8) + (this.faceX < 0 ? Math.PI : 0), ttl: 0.18, crit: h.crit });
     z.hp = Math.max(0, z.hp - h.damage);
-    z.flash = 1;
+    z.flash = 1; z.red = false;
     z.kx = (z.x < px ? -1 : 1) * 40;
     this.shake = Math.max(this.shake, h.crit ? 7 : 3.5);
     this.floaters.push({
@@ -329,6 +354,7 @@ export class BaseScene {
     items.push({ y: py, fn: () => this.drawPlayer(ctx, px, py) });
     items.sort((a, b) => a.y - b.y).forEach((i) => i.fn());
     this.drawSlots(ctx);
+    this.drawRange(ctx);
     this.drawBeams(ctx);
 
     for (const s of this.slashes) {
@@ -369,6 +395,7 @@ export class BaseScene {
         continue;
       }
       const d = MACHINES[v.m.kind];
+      if (this.selSlot === i) { ctx.strokeStyle = '#ffe678'; ctx.lineWidth = 2; ctx.strokeRect(x - 14, y - 14, 28, 28); }
       const off = v.status !== 'ok';
       ctx.fillStyle = off ? '#444' : d.color; ctx.strokeStyle = '#000a'; ctx.lineWidth = 1.5;
       ctx.fillRect(x - 12, y - 12, 24, 24); ctx.strokeRect(x - 12, y - 12, 24, 24);
@@ -381,7 +408,10 @@ export class BaseScene {
       ctx.globalAlpha = 1;
       ctx.fillStyle = '#000b'; ctx.fillRect(x - 12, y + 7, 14, 8);
       ctx.fillStyle = '#fff'; ctx.font = '800 8px system-ui'; ctx.fillText(`L${v.m.level}`, x - 5, y + 11.5);
-      if (off) { ctx.font = '12px system-ui'; ctx.fillText(v.status === 'upgrading' ? '⏳' : v.status === 'nopower' ? '🔌' : '⚠️', x + 10, y - 13); }
+      const firing = this.t - (this.firedAt.get(v.m.id) ?? -9) < 0.5;
+      const icon = v.status === 'upgrading' ? '⏳' : v.status === 'nopower' ? '🔌' : v.status === 'empty' ? '🚫' : firing ? '💥' : d.fx === 'power' ? '⚡' : '✅';
+      ctx.font = '11px system-ui'; ctx.fillText(icon, x + 11, y - 13);
+      if (off) { /* trạng thái hiện bằng icon ở trên */ }
       else if (d.supply) {
         const p = Math.max(0, Math.min(1, (v.m.supply - (this.pending[v.m.id] ?? 0)) / d.supply.cap));
         ctx.fillStyle = '#000a'; ctx.fillRect(x - 12, y - 16, 24, 3);
@@ -391,12 +421,32 @@ export class BaseScene {
     ctx.textBaseline = 'alphabetic';
   }
 
+  private drawRange(ctx: CanvasRenderingContext2D) {
+    if (this.selSlot === null || this.selSlot >= this.slots) return;
+    const [x, y] = this.slotPos(this.selSlot);
+    const v = this.machines.find((q) => q.m.slot === this.selSlot);
+    const d = v ? MACHINES[v.m.kind] : MACHINES.tower;
+    const r = v ? machineRange(d, v.m.level) : d.range;
+    if (r <= 0) return;
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,230,120,.08)'; ctx.strokeStyle = 'rgba(255,230,120,.8)'; ctx.lineWidth = 1.5;
+    if (!v) ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.arc(x, y - 8, r, 0, 6.3); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
   private drawBeams(ctx: CanvasRenderingContext2D) {
     for (const b of this.beams) {
       const p = b.ttl / b.max;
       if (b.kind === 'bolt') {
         ctx.strokeStyle = '#ffe9a0'; ctx.lineWidth = 2; ctx.globalAlpha = p;
-        ctx.beginPath(); ctx.moveTo(b.x0, b.y0); ctx.lineTo(b.x1, b.y1); ctx.stroke();
+        const k = Math.min(1, (1 - p) * 2.2), bx = b.x0 + (b.x1 - b.x0) * k, by = b.y0 + (b.y1 - b.y0) * k;
+        ctx.globalAlpha = p * 0.5;
+        ctx.beginPath(); ctx.moveTo(b.x0, b.y0); ctx.lineTo(bx, by); ctx.stroke();
+        ctx.globalAlpha = 1; ctx.fillStyle = '#fff6c0';
+        ctx.beginPath(); ctx.arc(bx, by, 2.8, 0, 6.3); ctx.fill();
+        if (p > 0.55) { ctx.fillStyle = '#ffb02e'; ctx.beginPath(); ctx.arc(b.x0, b.y0, 5 * (p - 0.4), 0, 6.3); ctx.fill(); }
+        if (k >= 1) { ctx.globalAlpha = p; ctx.fillStyle = '#ff5a3c'; ctx.beginPath(); ctx.arc(b.x1, b.y1, 5, 0, 6.3); ctx.fill(); }
       } else if (b.kind === 'flame') {
         for (let k = 0; k < 7; k++) {
           const f = (k + 1) / 7;
@@ -529,7 +579,7 @@ export class BaseScene {
   private drawZombie(ctx: CanvasRenderingContext2D, z: Zombie) {
     const { palette: p, size: s } = z.kind;
     const f = z.flash > 0;
-    const c = (col: string) => (f ? '#fff' : col);
+    const c = (col: string) => (f ? (z.red ? '#ff3030' : '#fff') : col);
     const sw = Math.sin(z.phase * 2);
     ctx.save();
     ctx.translate(z.x, z.y);

@@ -48,7 +48,7 @@ export function buildMachine(s: GameState, kind: MachineKind, slot: number): Res
   if (slot < 0 || slot >= s.machines.slots) return fail('Ô chưa mở.');
   if (s.machines.list.some((m) => m.slot === slot)) return fail('Ô đã có máy.');
   if (s.gold < d.buildGold || !hasResources(s.resources, d.buildCost)) return fail('Không đủ xu hoặc vật liệu.');
-  const m: Machine = { id: `${kind}-${Date.now().toString(36)}-${slot}`, kind, slot, level: 1, supply: d.supply ? Math.round(d.supply.cap / 2) : 0, upgrade: null };
+  const m: Machine = { id: `${kind}-${Date.now().toString(36)}-${slot}`, kind, slot, level: 1, supply: d.supply ? d.supply.cap : 0, upgrade: null };
   return ok({ ...setList(s, [...s.machines.list, m]), gold: s.gold - d.buildGold, resources: addResources(s.resources, d.buildCost, -1) }, `${d.icon} Đã đặt ${d.name}.`);
 }
 

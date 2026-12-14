@@ -1,10 +1,11 @@
 import type { GameState } from "@/core/types";
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { MACHINES, machineDamage, machineRange } from '@/data/machines';
 import { getWeapon } from '@/data/weapons';
 import { BaseScene } from '@/game/baseScene';
 import { useActions, useGame } from '@/store/gameStore';
 import { plotStatus } from '@/systems/farming';
-import { machineViews } from '@/systems/machines';
+import { STATUS_LABEL, machineViews } from '@/systems/machines';
 
 /** Bản đồ căn cứ vẽ bằng Canvas. Bấm (Pointer Events) vào quái để tấn công. */
 export function BaseCanvas({ onSlot }: { onSlot?: (slot: number) => void }) {
@@ -17,6 +18,7 @@ export function BaseCanvas({ onSlot }: { onSlot?: (slot: number) => void }) {
   const look = useGame((g) => g.cosmetics.equipped);
   const machines = useGame((g) => g.machines);
   const act = useActions();
+  const [sel, setSel] = useState<number | null>(null);
 
   if (!scene.current) scene.current = new BaseScene();
   // Dữ liệu game đưa vào cảnh mỗi lần render; không cần khởi động lại vòng lặp.
@@ -26,6 +28,7 @@ export function BaseCanvas({ onSlot }: { onSlot?: (slot: number) => void }) {
   scene.current.slots = machines.slots;
   scene.current.machines = machineViews({ machines } as GameState);
   scene.current.onSlot = onSlot ?? null;
+  scene.current.onSelect = setSel;
   scene.current.setLook(look.character, look.base);
 
   useEffect(() => {
@@ -69,8 +72,23 @@ export function BaseCanvas({ onSlot }: { onSlot?: (slot: number) => void }) {
     scene.current!.pointerDown(e.clientX - r.left, e.clientY - r.top);
   };
 
+  const view = sel === null ? undefined : scene.current.machines.find((v) => v.m.slot === sel);
+  const info = (() => {
+    if (!view) return null;
+    const { m, status } = view, d = MACHINES[m.kind];
+    return (
+      <div className="canvas-hint" style={{ left: 8, right: 8, bottom: 22, background: '#000c', padding: '6px 8px', borderRadius: 8, fontSize: 12, lineHeight: 1.4 }}>
+        <b>{d.icon} {d.name} · Cấp {m.level}</b> — {STATUS_LABEL[status]}<br />
+        {d.damage > 0 && <>Sát thương {machineDamage(d, m.level)} · Tầm {Math.round(machineRange(d, m.level))} · {d.interval}s/phát<br /></>}
+        {d.supply && <>{d.supply.resource === 'ammo' ? '🟡 Đạn' : '⛽ Nhiên liệu'}: {Math.floor(m.supply)}/{d.supply.cap}</>}
+        {d.needsPower && <>Cần điện: {status === 'nopower' ? 'THIẾU ĐIỆN' : 'đủ'}</>}
+      </div>
+    );
+  })();
+
   return (
     <div className="base-canvas" ref={wrap}>
+      {info}
       <canvas ref={cv} onPointerDown={onPointerDown} />
       <div className="canvas-hint">Chạm zombie để tấn công · chạm ô + để đặt máy</div>
     </div>

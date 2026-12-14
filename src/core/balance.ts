@@ -5,7 +5,7 @@ import type { ResourceId, WeaponTier } from './types';
  * Chạy `npm run balance` để in bảng đối chiếu vũ khí ↔ quái theo ngày.
  */
 export const BALANCE = {
-  start: { gold: 100, gems: 10, food: 12, medicine: 2, ammo: 0 },
+  start: { gold: 100, gems: 10, food: 12, medicine: 2, ammo: 30 },
   energyPerDay: 3,
   plots: { initial: 3, max: 6, unlockCost: [250, 600, 1200] },
 
