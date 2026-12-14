@@ -174,19 +174,19 @@ button.plot { color: inherit; }
 .seg button { min-height: 44px; }
 .plot { min-height: 64px; }
 
-/* Màn rộng (>=700px): khung app mở rộng tối đa 1100px */
-@media (min-width: 700px) {
-  .app { width: 100%; max-width: 1100px; max-height: none; }
-  .content > :not(.base-layout) { max-width: 640px; margin-left: auto; margin-right: auto; }
-}
-/* Màn dọc: Canvas trên, điều khiển dưới, rộng 100% */
+/* Mặc định (dọc): Canvas trên, điều khiển dưới, rộng 100% */
 .base-layout { width: 100%; }
 .base-canvas { width: 100%; }
-/* Màn ngang rộng: canvas bên trái, bảng điều khiển bên phải */
-@media (orientation: landscape) and (min-width: 700px) {
-  .base-layout { flex-direction: row; align-items: stretch; height: 100%; }
-  .base-canvas { flex: 1.4 1 0; width: auto; min-width: 0; height: auto; min-height: 0; }
-  .base-panel { flex: 1 1 0; min-width: 320px; overflow-y: auto; overscroll-behavior: contain; }
+
+/* ===== LUÔN ĐỂ CUỐI FILE: màn rộng (>=700px) ===== */
+@media (min-width: 700px) {
+  html, body, #root { width: 100%; }
+  body { display: flex; align-items: center; justify-content: center; }
+  .app { width: 100% !important; max-width: 1100px !important; max-height: none; }
+  .content > :not(.base-layout) { max-width: 640px; margin-left: auto; margin-right: auto; }
+  .content:has(.base-layout) { overflow: hidden; display: flex; flex-direction: column; }
+  .base-layout { flex: 1 1 auto; min-height: 0; width: 100%; flex-direction: row; align-items: stretch; height: auto; }
+  .base-canvas { flex: 1.4 1 480px; width: auto; min-width: 480px; height: auto; min-height: 320px; }
+  .base-panel { flex: 1 1 320px; min-width: 320px; overflow-y: auto; overscroll-behavior: contain; }
   .base-panel::-webkit-scrollbar { width: 0; }
-  .content:has(.base-layout) { overflow: hidden; }
 }
