@@ -12,9 +12,10 @@ import type { LeaderboardEntry } from '@/services/remote/types';
  *  2 – thêm cosmetics, quests, tài nguyên mảnh ghép (fragEpic/fragLegend).
  *  3 – thêm machines (máy móc tự động) và tài nguyên fuel.
  *  4 – thêm world (bản đồ thế giới: sương mù, chuyến đi).
+ *  5 – bản đồ 60x60 có khu vực: sương mù/chuyến đi cũ bị reset; thêm poi, contrib, zones.
  * Đổi cấu trúc save: tăng số này và bổ sung bước vào migrateGame().
  */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export const DEFAULT_FREE_CHEST = { date: '', count: 0, readyAt: 0 };
 
@@ -67,7 +68,8 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     cosmetics: { owned: [...owned], equipped: { ...d.cosmetics.equipped, ...old.cosmetics?.equipped } },
     quests: { ...d.quests, ...old.quests },
     machines: { ...d.machines, ...old.machines },
-    world: { ...d.world, ...old.world },
+    // Save cũ dùng lưới 36x36 nên chỉ số ô không còn đúng: bắt đầu lại sương mù.
+    world: (old.version ?? 0) < 5 ? d.world : { ...d.world, ...old.world },
   };
 }
 

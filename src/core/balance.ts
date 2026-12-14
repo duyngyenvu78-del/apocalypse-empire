@@ -35,15 +35,23 @@ export const BALANCE = {
   /** Bản đồ thế giới (chuyến đi từ bản đồ) */
   world: {
     energyCost: 1, // năng lượng cơ bản mỗi chuyến
-    farDistance: 14, // cứ mỗi N ô khoảng cách thì +1 năng lượng
-    secPerCell: 4, // giây đi bộ mỗi ô
+    farDistance: 16, // cứ mỗi N ô khoảng cách thì +1 năng lượng
+    secPerCell: 3, // giây đi bộ mỗi ô
     minSec: 8,
-    revealHome: 4, // bán kính sương mù mở ban đầu quanh nhà
+    revealHome: 9, // bán kính sương mù mở ban đầu quanh nhà
     revealPoi: 3, // bán kính mở thêm quanh điểm đã đến
     dangerPerDay: 0.08, // độ nguy hiểm tăng 8%/ngày sinh tồn
     threatBase: 7, // sức mạnh quái cơ bản (so với atk vũ khí)
     injuryPct: 0.12, // thua giao tranh mất % máu tối đa × độ nguy hiểm
     weakLootMult: 0.5, // thua quá nửa số trận: lấy được ít đồ
+    revealPath: 2, // bán kính mở sương mù dọc đường đi
+    revealPerZone: 1, // đi sâu vào khu càng cao thì mở rộng thêm bấy nhiêu ô
+    stockBase: 2, // số lần khai thác = stockBase + cấp điểm
+    respawnBase: 240, // giây hồi điểm cạn = respawnBase + respawnPerLevel × cấp
+    respawnPerLevel: 90,
+    levelReward: 0.25, // +25% thưởng mỗi cấp điểm
+    nestContrib: 5, // điểm đóng góp liên minh khi dọn tổ = nestContrib × cấp khu
+    nestGold: 1, // nhân xu thưởng tổ theo cấp khu
   },
 
   /** Máy móc tự động */
@@ -177,3 +185,29 @@ export const MOCK = {
   /** Điểm liên minh của người chơi = điểm cộng dồn của bạn góp vào liên minh bạn lập. */
   playerAllianceScorePerDay: 100,
 } as const;
+
+
+/** Khu vực bản đồ, xếp từ ngoài vào trong (vòng đồng tâm, mỗi vòng dày `ZONE_RING` ô). */
+export interface ZoneDef {
+  id: string;
+  name: string;
+  /** Màu phủ nhẹ trên bản đồ / minimap. */
+  color: string;
+  /** Cấp độ nguy hiểm hiển thị (1–6). */
+  level: number;
+  /** Nhân độ nguy hiểm quái. */
+  danger: number;
+  /** Nhân phần thưởng. */
+  reward: number;
+  /** Số điểm sinh ra trong khu theo loại. */
+  counts: Record<string, number>;
+}
+export const ZONE_RING = 5;
+export const ZONES: readonly ZoneDef[] = [
+  { id: 'suburb', name: 'Ngoại ô', color: '#6fbf68', level: 1, danger: 0.6, reward: 1.0, counts: { supermarket: 4, store: 2, gas: 3, hospital: 1, factory: 1, nest: 3, player: 3, alliance: 1 } },
+  { id: 'residential', name: 'Khu dân cư', color: '#4ab0e0', level: 2, danger: 1.0, reward: 1.2, counts: { supermarket: 4, store: 3, gas: 2, hospital: 1, factory: 1, nest: 3, player: 2, alliance: 1 } },
+  { id: 'commercial', name: 'Khu thương mại', color: '#e0b84a', level: 3, danger: 1.5, reward: 1.5, counts: { supermarket: 3, store: 4, gas: 2, hospital: 2, factory: 1, nest: 3, alliance: 1 } },
+  { id: 'medical', name: 'Khu y tế', color: '#e0574a', level: 4, danger: 2.0, reward: 1.9, counts: { supermarket: 1, gas: 1, hospital: 4, factory: 1, nest: 3, player: 1 } },
+  { id: 'industrial', name: 'Khu công nghiệp', color: '#e8893a', level: 5, danger: 2.7, reward: 2.4, counts: { gas: 2, hospital: 1, factory: 5, nest: 3 } },
+  { id: 'downtown', name: 'Trung tâm thành phố', color: '#b04ad0', level: 6, danger: 3.5, reward: 3.2, counts: { supermarket: 1, hospital: 2, factory: 2, nest: 3 } },
+];

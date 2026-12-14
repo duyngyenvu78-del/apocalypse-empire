@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { RESOURCES } from '@/data/resources';
 import { getWeapon } from '@/data/weapons';
-import { POI_KIND, type Poi, TERRAIN, WORLD, idx } from '@/data/worldMap';
+import { ZONES } from '@/core/balance';
+import { POI_KIND, type Poi, TERRAIN, WORLD, ZONE_MAP, idx, zoneAt } from '@/data/worldMap';
 import { worldMapService } from '@/services';
 import { useActions, useGame } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
-import { dangerOf, isExplored, skullsOf, tripEnergy, tripSec } from '@/systems/worldmap';
+import { dangerOf, isExplored, skullsOf, stockOf, tripEnergy, tripSec } from '@/systems/worldmap';
 import type { WorldState } from '@/core/types';
 
 const TERRAIN_COLOR = ['#1d2a1f', '#2a2c2a', '#15321b', '#12283a'];
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-interface View { cx: number; cy: number; zoom: number }
+interface View { cx: number; cy: number; zoom: number; vx: number; vy: number }
+const MIN_ZOOM = 8, MAX_ZOOM = 90, MINI = 112;
 interface Live { pois: readonly Poi[]; world: WorldState; selId: string | null; onHome: () => void; onSelect: (id: string | null) => void }
 
 /** Bản đồ thế giới 2D vẽ bằng Canvas: kéo để di chuyển, chụm/lăn chuột để zoom, bấm để chọn. */
@@ -26,7 +28,8 @@ export function MapScreen() {
   const [now, setNow] = useState(Date.now());
   const wrap = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
-  const view = useRef<View>({ cx: WORLD.home.x + 0.5, cy: WORLD.home.y + 0.5, zoom: 38 });
+  const mini = useRef<HTMLCanvasElement>(null);
+  const view = useRef<View>({ cx: WORLD.home.x + 0.5, cy: WORLD.home.y + 0.5, zoom: 38, vx: 0, vy: 0 });
   const live = useRef<Live>(null!);
   live.current = { pois, world, selId, onHome: () => setTab('base'), onSelect: setSelId };
 
@@ -45,7 +48,7 @@ export function MapScreen() {
   }, [now, march, target, act]);
 
   useEffect(() => {
-    const canvas = cv.current!, box = wrap.current!, ctx = canvas.getContext('2d')!;
+    const canvas = cv.current!, box = wrap.current!, ctx = canvas.getContext('2d')!, mc = mini.current!, mctx = mc.getContext('2d')!;
     const v = view.current;
     let w = 1, h = 1, raf = 0;
     const fit = () => {
@@ -57,16 +60,53 @@ export function MapScreen() {
     fit();
     const ro = new ResizeObserver(fit); ro.observe(box);
     const clamp = () => {
-      v.zoom = Math.max(16, Math.min(90, v.zoom));
+      v.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, v.zoom));
       v.cx = Math.max(0, Math.min(WORLD.cols, v.cx)); v.cy = Math.max(0, Math.min(WORLD.rows, v.cy));
     };
     const toScreen = (x: number, y: number) => [(x - v.cx) * v.zoom + w / 2, (y - v.cy) * v.zoom + h / 2] as const;
     const toWorld = (sx: number, sy: number) => [(sx - w / 2) / v.zoom + v.cx, (sy - h / 2) / v.zoom + v.cy] as const;
 
+    // Minimap: vẽ sẵn ra canvas phụ, chỉ vẽ lại khi vùng khám phá đổi.
+    mc.width = MINI; mc.height = MINI;
+    const off = document.createElement('canvas'); off.width = WORLD.cols; off.height = WORLD.rows;
+    const octx = off.getContext('2d')!;
+    let offFor: readonly number[] | null = null;
+    const buildMini = (explored: readonly number[]) => {
+      const set = new Set(explored);
+      for (let y = 0; y < WORLD.rows; y++) for (let x = 0; x < WORLD.cols; x++) {
+        octx.fillStyle = ZONES[ZONE_MAP[idx(x, y)]].color; octx.globalAlpha = set.has(idx(x, y)) ? 0.85 : 0.18;
+        octx.fillRect(x, y, 1, 1);
+      }
+      octx.globalAlpha = 1; offFor = explored;
+    };
+    const drawMini = () => {
+      const L = live.current;
+      if (offFor !== L.world.explored) buildMini(L.world.explored);
+      const k = MINI / WORLD.cols;
+      mctx.imageSmoothingEnabled = false;
+      mctx.clearRect(0, 0, MINI, MINI); mctx.drawImage(off, 0, 0, MINI, MINI);
+      const [a, b] = toWorld(0, 0), [c, d] = toWorld(w, h);
+      mctx.strokeStyle = '#fff'; mctx.lineWidth = 1.5; mctx.strokeRect(a * k, b * k, (c - a) * k, (d - b) * k);
+      mctx.fillStyle = '#ffd25a'; mctx.beginPath(); mctx.arc((WORLD.home.x + 0.5) * k, (WORLD.home.y + 0.5) * k, 3, 0, 7); mctx.fill();
+    };
+    const miniGo = (e: PointerEvent) => {
+      const r = mc.getBoundingClientRect();
+      v.cx = ((e.clientX - r.left) / r.width) * WORLD.cols; v.cy = ((e.clientY - r.top) / r.height) * WORLD.rows; v.vx = v.vy = 0; clamp();
+    };
+    const miniDown = (e: PointerEvent) => { e.stopPropagation(); mc.setPointerCapture(e.pointerId); miniGo(e); };
+    const miniMove = (e: PointerEvent) => { if (mc.hasPointerCapture(e.pointerId)) miniGo(e); };
+    mc.addEventListener('pointerdown', miniDown); mc.addEventListener('pointermove', miniMove);
+
+    let seenFor: readonly number[] | null = null, seen = new Set<number>(), lastT = 0;
     const draw = (t: number) => {
       const L = live.current, z = v.zoom;
+      // Quán tính khi thả tay kéo
+      const dt = Math.min(50, t - lastT || 16); lastT = t;
+      if (Math.abs(v.vx) + Math.abs(v.vy) > 0.0005 && ptr.size === 0) {
+        v.cx += v.vx * dt; v.cy += v.vy * dt; const f = Math.pow(0.992, dt); v.vx *= f; v.vy *= f; clamp();
+      }
       ctx.fillStyle = '#05070a'; ctx.fillRect(0, 0, w, h);
-      const seen = new Set(L.world.explored);
+      if (seenFor !== L.world.explored) { seen = new Set(L.world.explored); seenFor = L.world.explored; }
       const [x0, y0] = toWorld(0, 0), [x1, y1] = toWorld(w, h);
       for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(WORLD.rows - 1, Math.ceil(y1)); y++)
         for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(WORLD.cols - 1, Math.ceil(x1)); x++) {
@@ -74,18 +114,23 @@ export function MapScreen() {
           if (seen.has(idx(x, y))) {
             ctx.fillStyle = TERRAIN_COLOR[TERRAIN[idx(x, y)]];
             ctx.fillRect(sx, sy, z + 0.5, z + 0.5);
-            ctx.strokeStyle = 'rgba(255,255,255,.04)'; ctx.strokeRect(sx, sy, z, z);
+            ctx.globalAlpha = 0.16; ctx.fillStyle = ZONES[ZONE_MAP[idx(x, y)]].color;
+            ctx.fillRect(sx, sy, z + 0.5, z + 0.5); ctx.globalAlpha = 1;
+            if (z > 20) { ctx.strokeStyle = 'rgba(255,255,255,.04)'; ctx.strokeRect(sx, sy, z, z); }
           } else {
             ctx.fillStyle = (x + y) % 2 ? '#0a0d10' : '#080b0e';
             ctx.fillRect(sx, sy, z + 0.5, z + 0.5);
           }
         }
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const badge = (x: number, y: number, icon: string, color: string, sel: boolean) => {
-        const [sx, sy] = toScreen(x + 0.5, y + 0.5), r = z * 0.38;
+      const badge = (x: number, y: number, icon: string, color: string, sel: boolean, dim = false, lv = 0) => {
+        const [sx, sy] = toScreen(x + 0.5, y + 0.5), r = Math.max(7, z * 0.38);
+        ctx.globalAlpha = dim ? 0.35 : 1;
         ctx.beginPath(); ctx.arc(sx, sy, r, 0, 7); ctx.fillStyle = 'rgba(10,14,10,.85)'; ctx.fill();
         ctx.lineWidth = sel ? 3 : 1.5; ctx.strokeStyle = sel ? '#fff' : color; ctx.stroke();
         ctx.font = `${Math.round(r * 1.1)}px system-ui, sans-serif`; ctx.fillStyle = '#fff'; ctx.fillText(icon, sx, sy + 1);
+        if (lv > 0 && z >= 22) { ctx.font = `bold ${Math.round(r * 0.6)}px system-ui, sans-serif`; ctx.fillStyle = '#ffd25a'; ctx.fillText(`Lv${lv}`, sx, sy + r + r * 0.45); }
+        ctx.globalAlpha = 1;
       };
       const home = WORLD.home;
       // Đường đi tới đích
@@ -97,6 +142,7 @@ export function MapScreen() {
         ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.setLineDash([]);
         ctx.beginPath(); ctx.arc(ax + (bx - ax) * f, ay + (by - ay) * f, 5, 0, 7); ctx.fillStyle = '#ffd25a'; ctx.fill();
       }
+      const nowMs = Date.now();
       for (const p of L.pois) {
         if (!seen.has(idx(p.x, p.y))) continue;
         const def = POI_KIND[p.kind];
@@ -105,7 +151,7 @@ export function MapScreen() {
           ctx.beginPath(); ctx.arc(sx, sy, z * 2, 0, 7); ctx.fillStyle = 'rgba(138,123,224,.14)'; ctx.fill();
           ctx.setLineDash([4, 5]); ctx.strokeStyle = 'rgba(138,123,224,.6)'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]);
         }
-        badge(p.x, p.y, def.icon, def.color, p.id === L.selId);
+        badge(p.x, p.y, def.icon, def.color, p.id === L.selId, def.attackable && stockOf(L.world, p, nowMs).left <= 0, def.attackable ? p.level : 0);
       }
       // Nhà: điểm sáng nhấp nháy
       const [hx, hy] = toScreen(home.x + 0.5, home.y + 0.5), pulse = 0.5 + 0.5 * Math.sin(t / 380);
@@ -113,17 +159,24 @@ export function MapScreen() {
       g.addColorStop(0, 'rgba(255,225,120,.9)'); g.addColorStop(1, 'rgba(255,225,120,0)');
       ctx.fillStyle = g; ctx.fillRect(hx - z * 2, hy - z * 2, z * 4, z * 4);
       badge(home.x, home.y, '🏠', '#ffd25a', false);
+      drawMini();
     };
     const loop = (t: number) => { draw(t); raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop);
 
     // Chuột + cảm ứng qua Pointer Events
     const ptr = new Map<number, { x: number; y: number }>();
-    let moved = 0, pinch = 0;
+    let moved = 0, pinch = 0, lastMove = 0;
+    const zoomAt = (sx: number, sy: number, f: number) => {
+      const [wx, wy] = toWorld(sx, sy);
+      v.zoom *= f; clamp();
+      v.cx = wx - (sx - w / 2) / v.zoom; v.cy = wy - (sy - h / 2) / v.zoom; clamp();
+    };
     const pos = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
     const spread = () => { const [a, b] = [...ptr.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
     const down = (e: PointerEvent) => {
       canvas.setPointerCapture(e.pointerId); ptr.set(e.pointerId, pos(e));
+      v.vx = v.vy = 0;
       if (ptr.size === 1) moved = 0;
       if (ptr.size === 2) { pinch = spread(); moved = 99; }
     };
@@ -132,14 +185,22 @@ export function MapScreen() {
       const cur = pos(e); ptr.set(e.pointerId, cur);
       if (ptr.size === 1) {
         moved += Math.abs(cur.x - prev.x) + Math.abs(cur.y - prev.y);
-        if (moved > 8) { v.cx -= (cur.x - prev.x) / v.zoom; v.cy -= (cur.y - prev.y) / v.zoom; clamp(); }
+        if (moved > 8) {
+          const dx = -(cur.x - prev.x) / v.zoom, dy = -(cur.y - prev.y) / v.zoom;
+          v.cx += dx; v.cy += dy; clamp();
+          const dt = Math.max(1, e.timeStamp - lastMove); lastMove = e.timeStamp;
+          v.vx = v.vx * 0.5 + (dx / dt) * 0.5; v.vy = v.vy * 0.5 + (dy / dt) * 0.5;
+        }
       } else if (ptr.size === 2) {
-        const s = spread(); if (pinch > 0) v.zoom *= s / pinch; pinch = s; clamp();
+        const [a, b] = [...ptr.values()], s = spread();
+        if (pinch > 0) zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, s / pinch);
+        pinch = s;
       }
     };
     const up = (e: PointerEvent) => {
       const was = ptr.size, p = ptr.get(e.pointerId); ptr.delete(e.pointerId);
-      if (was !== 1 || moved > 8 || !p) return;
+      if (was !== 1 || !p) return;
+      if (moved > 8) { if (e.timeStamp - lastMove > 80) v.vx = v.vy = 0; return; }
       const L = live.current, [wx, wy] = toWorld(p.x, p.y), reach = Math.max(0.7, 22 / v.zoom);
       if (Math.hypot(wx - WORLD.home.x - 0.5, wy - WORLD.home.y - 0.5) < reach) return L.onHome();
       const seen = new Set(L.world.explored);
@@ -150,14 +211,14 @@ export function MapScreen() {
       }
       L.onSelect(best ? best.id : null);
     };
-    const wheel = (e: WheelEvent) => { e.preventDefault(); v.zoom *= Math.exp(-e.deltaY * 0.0015); clamp(); };
+    const wheel = (e: WheelEvent) => { e.preventDefault(); const r = canvas.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015)); };
     canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move);
     canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', (e) => ptr.delete(e.pointerId));
     canvas.addEventListener('wheel', wheel, { passive: false });
-    return () => { cancelAnimationFrame(raf); ro.disconnect(); canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('wheel', wheel); };
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('wheel', wheel); mc.removeEventListener('pointerdown', miniDown); mc.removeEventListener('pointermove', miniMove); };
   }, []);
 
-  const zoomBy = (f: number) => { view.current.zoom = Math.max(16, Math.min(90, view.current.zoom * f)); };
+  const zoomBy = (f: number) => { view.current.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, view.current.zoom * f)); };
   const sel = pois.find((p) => p.id === selId);
   const report = world.report;
 
@@ -169,8 +230,11 @@ export function MapScreen() {
         <span className="grow" />
         <button className="btn" aria-label="Phóng to" onClick={() => zoomBy(1.3)}>＋</button>
         <button className="btn" aria-label="Thu nhỏ" onClick={() => zoomBy(1 / 1.3)}>－</button>
-        <button className="btn" aria-label="Về vị trí nhà" onClick={() => { view.current.cx = WORLD.home.x + 0.5; view.current.cy = WORLD.home.y + 0.5; }}>🎯</button>
+        <button className="btn" aria-label="Về vị trí nhà" onClick={() => { view.current.cx = WORLD.home.x + 0.5; view.current.cy = WORLD.home.y + 0.5; view.current.vx = view.current.vy = 0; }}>🎯</button>
       </div>
+
+      <canvas ref={mini} className="wm-mini" aria-label="Minimap" />
+      <div className="wm-contrib" title="Điểm đóng góp liên minh">🚩 {world.contrib}</div>
 
       {march && (
         <div className="wm-sheet wm-march">
@@ -178,11 +242,11 @@ export function MapScreen() {
         </div>
       )}
 
-      {sel && !report && !march && <PoiSheet poi={sel} day={day} energy={energy} world={world} onGo={() => act.startTrip(sel)} onClose={() => setSelId(null)} />}
+      {sel && !report && !march && <PoiSheet poi={sel} day={day} energy={energy} world={world} now={now} onGo={() => act.startTrip(sel)} onClose={() => setSelId(null)} />}
 
       {report && (
         <div className="wm-sheet">
-          <div className="row between"><b>{report.icon} {report.poiName}</b><span className="muted">Kết quả</span></div>
+          <div className="row between"><b>{report.icon} {report.poiName}</b><span className="muted">{report.zoneName ?? 'Kết quả'}</span></div>
           <p>⚔️ Giao tranh: thắng {report.wins}/{report.fights}</p>
           <p>{report.hpLost > 0 ? `❤️ Mất ${report.hpLost} máu` : '❤️ Không bị thương'}</p>
           <p>
@@ -190,6 +254,7 @@ export function MapScreen() {
             {report.gold > 0 && ` · 🪙${report.gold}`}
             {report.weapons.map((id) => ` · ${getWeapon(id).icon}${getWeapon(id).name}`).join('')}
           </p>
+          {(report.contrib ?? 0) > 0 && <p>🚩 Dọn tổ thành công: +{report.contrib} điểm đóng góp liên minh</p>}
           <button className="btn primary block" onClick={act.dismissReport}>Xong</button>
         </div>
       )}
@@ -197,29 +262,34 @@ export function MapScreen() {
   );
 }
 
-function PoiSheet({ poi, day, energy, world, onGo, onClose }: { poi: Poi; day: number; energy: number; world: WorldState; onGo: () => void; onClose: () => void }) {
+function PoiSheet({ poi, day, energy, world, now, onGo, onClose }: { poi: Poi; day: number; energy: number; world: WorldState; now: number; onGo: () => void; onClose: () => void }) {
   const def = POI_KIND[poi.kind];
   const danger = dangerOf(poi, day);
   const cost = tripEnergy(poi);
   const icons = [...new Set(def.loot.map((l) => RESOURCES[l.resource].icon))].join(' ');
   const locked = day < def.minDay;
+  const zone = zoneAt(poi.x, poi.y);
+  const stock = stockOf(world, poi, now);
+  const empty = stock.left <= 0;
   return (
     <div className="wm-sheet">
       <div className="row between">
-        <b>{def.icon} {poi.name}</b>
+        <b>{def.icon} {poi.name}{def.attackable && <span className="muted"> · Lv{poi.level}</span>}</b>
         <button className="btn" aria-label="Đóng" onClick={onClose}>✕</button>
       </div>
       <p className="muted">{def.desc}</p>
+      <p><span style={{ color: zone.color }}>■</span> {zone.name} · Cấp khu {zone.level}</p>
       {def.attackable ? (
         <>
           <p>Độ nguy hiểm (Ngày {day}): <span className="danger-skulls">{'☠'.repeat(skullsOf(danger))}</span></p>
-          <p>Phần thưởng: {icons}{def.gold[1] > 0 && ' 🪙'}{def.weaponDropChance >= 0.08 && ' ⚔️'}</p>
+          <p>Phần thưởng: {icons}{def.gold[1] > 0 && ' 🪙 🚩'}{def.weaponDropChance >= 0.08 && ' ⚔️'}</p>
+          <p>{poi.kind === 'nest' ? 'Tổ quái' : 'Còn lại'}: <b>{stock.left}/{stock.max}</b>{empty && <> · hồi sau <b>{mmss(Math.max(0, Math.ceil((stock.readyAt - now) / 1000)))}</b></>}</p>
           <p>Thời gian đi: <b>{mmss(tripSec(poi))}</b> · Tốn <b>⚡{cost}</b></p>
           {locked ? (
             <div className="small" style={{ color: 'var(--warn)' }}>🔒 Mở khóa ở Ngày {def.minDay}</div>
           ) : (
-            <button className="btn primary block" disabled={energy < cost || !isExplored(world, poi.x, poi.y)} onClick={onGo}>
-              {energy < cost ? 'Hết năng lượng' : `Xuất phát  ⚡−${cost}`}
+            <button className="btn primary block" disabled={empty || energy < cost || !isExplored(world, poi.x, poi.y)} onClick={onGo}>
+              {empty ? 'Đã cạn' : energy < cost ? 'Hết năng lượng' : `Xuất phát  ⚡−${cost}`}
             </button>
           )}
         </>

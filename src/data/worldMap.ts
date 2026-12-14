@@ -1,3 +1,4 @@
+import { ZONES, ZONE_RING, type ZoneDef } from '@/core/balance';
 import { seededRng } from '@/core/rng';
 import type { LootEntry } from '@/core/types';
 import { LOCATIONS } from './locations';
@@ -5,13 +6,12 @@ import { LOCATIONS } from './locations';
 /** Cấu hình bản đồ thế giới: seed, kích thước, nhà người chơi, số lượng điểm. Đổi ở đây là đổi bản đồ. */
 export const WORLD = {
   seed: 20240607,
-  cols: 36,
-  rows: 36,
-  home: { x: 18, y: 18 },
-  counts: { supermarket: 6, store: 6, hospital: 4, gas: 5, nest: 6, player: 5, alliance: 3 },
+  cols: 60,
+  rows: 60,
+  home: { x: 30, y: 57 },
 } as const;
 
-export type PoiKind = 'supermarket' | 'store' | 'hospital' | 'gas' | 'nest' | 'player' | 'alliance';
+export type PoiKind = 'supermarket' | 'store' | 'hospital' | 'gas' | 'factory' | 'nest' | 'player' | 'alliance';
 
 export interface Poi {
   id: string;
@@ -19,6 +19,8 @@ export interface Poi {
   name: string;
   x: number;
   y: number;
+  /** Cấp điểm (1–5): cấp cao thưởng nhiều, tồn kho nhiều. Tổ quái: bằng cấp khu. */
+  level: number;
 }
 
 export interface PoiKindDef {
@@ -51,6 +53,16 @@ export const POI_KIND: Record<PoiKind, PoiKindDef> = {
       { resource: 'scrap', weight: 5, min: 1, max: 3 },
       { resource: 'ammo', weight: 3, min: 1, max: 3 },
       { resource: 'chemical', weight: 1, min: 1, max: 2 },
+    ],
+  },
+  factory: {
+    icon: '🏭', label: 'Nhà máy', color: '#9aa6b2', minDay: 1, danger: 1.4, rewardMult: 1.2, gold: [0, 0], weaponDropChance: 0.03, minHome: 3, attackable: true,
+    desc: 'Sắt vụn, linh kiện và hóa chất công nghiệp.',
+    loot: [
+      { resource: 'scrap', weight: 10, min: 3, max: 6 },
+      { resource: 'chemical', weight: 3, min: 1, max: 2 },
+      { resource: 'ammo', weight: 3, min: 1, max: 3 },
+      { resource: 'fuel', weight: 2, min: 1, max: 2 },
     ],
   },
   nest: {
@@ -115,27 +127,42 @@ export const TERRAIN: readonly Terrain[] = genTerrain();
 const PLAYER_NAMES = ['Kẻ Lang Thang', 'Sói Đơn Độc', 'Thợ Săn Đêm', 'Lão Thép', 'Mèo Hoang', 'Bác Sĩ Điên', 'Đại Bàng Xám'];
 const ALLIANCE_NAMES = ['Sói Xám', 'Tàn Dư', 'Rạng Đông', 'Pháo Đài'];
 
+/** Khu của một ô: vòng ngoài cùng = 0 (Ngoại ô) … tâm = 5 (Trung tâm). */
+export function zoneIndexAt(x: number, y: number): number {
+  const cx = (WORLD.cols - 1) / 2, cy = (WORLD.rows - 1) / 2;
+  const depth = Math.floor(Math.min(cx, cy) + 0.5 - Math.max(Math.abs(x - cx), Math.abs(y - cy)));
+  return Math.max(0, Math.min(ZONES.length - 1, Math.floor(depth / ZONE_RING)));
+}
+export const zoneAt = (x: number, y: number): ZoneDef => ZONES[zoneIndexAt(x, y)];
+export const ZONE_MAP: readonly number[] = Array.from({ length: WORLD.cols * WORLD.rows }, (_, i) => zoneIndexAt(i % WORLD.cols, Math.floor(i / WORLD.cols)));
+
 function genPois(): Poi[] {
   const rng = seededRng(WORLD.seed + 1);
   const out: Poi[] = [];
-  for (const kind of Object.keys(WORLD.counts) as PoiKind[]) {
-    const def = POI_KIND[kind];
-    for (let n = 1; n <= WORLD.counts[kind]; n++) {
-      for (let tries = 0; tries < 300; tries++) {
-        const x = 1 + Math.floor(rng() * (WORLD.cols - 2));
-        const y = 1 + Math.floor(rng() * (WORLD.rows - 2));
-        if (TERRAIN[idx(x, y)] === 3) continue;
-        if (Math.hypot(x - WORLD.home.x, y - WORLD.home.y) < def.minHome) continue;
-        if (out.some((p) => Math.hypot(p.x - x, p.y - y) < (kind === 'alliance' || p.kind === 'alliance' ? 5 : 3))) continue;
-        const name =
-          kind === 'player' ? `Căn cứ ${PLAYER_NAMES[(n - 1) % PLAYER_NAMES.length]}`
-          : kind === 'alliance' ? `Liên minh ${ALLIANCE_NAMES[(n - 1) % ALLIANCE_NAMES.length]}`
-          : `${def.label} #${n}`;
-        out.push({ id: `${kind}-${n}`, kind, name, x, y });
-        break;
+  const seq: Partial<Record<PoiKind, number>> = {};
+  ZONES.forEach((zone, zi) => {
+    const cells: [number, number][] = [];
+    for (let y = 1; y < WORLD.rows - 1; y++) for (let x = 1; x < WORLD.cols - 1; x++)
+      if (ZONE_MAP[idx(x, y)] === zi && TERRAIN[idx(x, y)] !== 3) cells.push([x, y]);
+    for (const [k, count] of Object.entries(zone.counts)) {
+      const kind = k as PoiKind, def = POI_KIND[kind];
+      for (let n = 0; n < count; n++) {
+        for (let tries = 0; tries < 300; tries++) {
+          const [x, y] = cells[Math.floor(rng() * cells.length)];
+          if (Math.hypot(x - WORLD.home.x, y - WORLD.home.y) < def.minHome) continue;
+          if (out.some((p) => Math.hypot(p.x - x, p.y - y) < (kind === 'alliance' || p.kind === 'alliance' ? 5 : 3))) continue;
+          const no = (seq[kind] = (seq[kind] ?? 0) + 1);
+          const name =
+            kind === 'player' ? `Căn cứ ${PLAYER_NAMES[(no - 1) % PLAYER_NAMES.length]}`
+            : kind === 'alliance' ? `Liên minh ${ALLIANCE_NAMES[(no - 1) % ALLIANCE_NAMES.length]}`
+            : `${def.label} #${no}`;
+          const level = kind === 'nest' ? zone.level : Math.min(5, 1 + Math.floor(rng() * (1 + zi * 0.7)));
+          out.push({ id: `${kind}-${no}`, kind, name, x, y, level });
+          break;
+        }
       }
     }
-  }
+  });
   return out;
 }
 export const OFFLINE_POIS: readonly Poi[] = genPois();

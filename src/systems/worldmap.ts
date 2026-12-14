@@ -4,7 +4,8 @@ import { chance, randInt, type Rng, weightedPick } from '@/core/rng';
 import { addResources, addWeapon, maxHp } from '@/core/stateUtils';
 import type { GameState, WorldReport, WorldState } from '@/core/types';
 import { getWeapon } from '@/data/weapons';
-import { POI_KIND, type Poi, WORLD, idx } from '@/data/worldMap';
+import { ZONES } from '@/core/balance';
+import { POI_KIND, type Poi, WORLD, idx, zoneAt, zoneIndexAt } from '@/data/worldMap';
 import { rollWeaponDrop } from './expedition';
 
 const W = BALANCE.world;
@@ -22,12 +23,24 @@ export const initialWorld = (): WorldState => ({
   explored: reveal([], WORLD.home.x, WORLD.home.y, W.revealHome),
   march: null,
   report: null,
+  poi: {},
+  contrib: 0,
+  zones: [0],
 });
+
+/** Tồn kho hiện tại của điểm (tự hồi khi hết thời gian chờ). */
+export function stockOf(w: WorldState, p: Poi, now = Date.now()): { left: number; max: number; readyAt: number } {
+  const max = p.kind === 'nest' ? 1 : W.stockBase + p.level;
+  const st = w.poi[p.id];
+  if (!st || (st.left <= 0 && now >= st.readyAt)) return { left: max, max, readyAt: 0 };
+  return { left: st.left, max, readyAt: st.readyAt };
+}
+export const respawnSec = (p: Poi): number => W.respawnBase + W.respawnPerLevel * p.level;
 
 export const distanceOf = (p: Poi): number => Math.hypot(p.x - WORLD.home.x, p.y - WORLD.home.y);
 export const tripSec = (p: Poi): number => Math.max(W.minSec, Math.round(distanceOf(p) * W.secPerCell));
 export const tripEnergy = (p: Poi): number => W.energyCost + Math.floor(distanceOf(p) / W.farDistance);
-export const dangerOf = (p: Poi, day: number): number => POI_KIND[p.kind].danger * (1 + W.dangerPerDay * (day - 1));
+export const dangerOf = (p: Poi, day: number): number => POI_KIND[p.kind].danger * zoneAt(p.x, p.y).danger * (1 + W.dangerPerDay * (day - 1));
 export const skullsOf = (danger: number): number => Math.max(1, Math.min(5, Math.round(danger * 1.3)));
 export const isExplored = (w: WorldState, x: number, y: number): boolean => w.explored.includes(idx(x, y));
 
@@ -41,6 +54,7 @@ export function startTrip(s: GameState, poi: Poi, now = Date.now()): Result {
   if (!kind.attackable) return fail('Không thể tấn công điểm này.');
   if (s.day < kind.minDay) return fail(`${kind.label} mở khóa vào Ngày ${kind.minDay}.`);
   if (!isExplored(s.world, poi.x, poi.y)) return fail('Khu vực này còn trong sương mù.');
+  if (stockOf(s.world, poi, now).left <= 0) return fail('Điểm này đã cạn, hãy chờ hồi.');
   const cost = tripEnergy(poi);
   if (s.energy < cost) return fail(`Cần ${cost} ⚡ năng lượng.`);
   const sec = tripSec(poi);
@@ -65,7 +79,8 @@ export function finishTrip(s: GameState, poi: Poi, now = Date.now(), rng: Rng = 
   }
   const hp = Math.max(1, s.hp - hpLost);
   const weak = wins * 2 < fights;
-  const mult = rewardScale(s.day) * kind.rewardMult * (weak ? W.weakLootMult : 1);
+  const zone = zoneAt(poi.x, poi.y);
+  const mult = rewardScale(s.day) * kind.rewardMult * zone.reward * (1 + W.levelReward * (poi.level - 1)) * (weak ? W.weakLootMult : 1);
 
   const loot: Record<string, number> = {};
   for (let i = 0; i < 2 + wins; i++) {
@@ -73,10 +88,23 @@ export function finishTrip(s: GameState, poi: Poi, now = Date.now(), rng: Rng = 
     loot[e.resource] = (loot[e.resource] ?? 0) + Math.max(1, Math.round(randInt(rng, e.min, e.max) * mult));
   }
   let gold = 0;
-  for (let i = 0; i < wins; i++) gold += Math.round(randInt(rng, kind.gold[0], kind.gold[1]) * rewardScale(s.day));
+  for (let i = 0; i < wins; i++) gold += Math.round(randInt(rng, kind.gold[0], kind.gold[1]) * rewardScale(s.day) * zone.reward * W.nestGold);
   const weapons = wins > 0 && chance(rng, kind.weaponDropChance) ? [rollWeaponDrop(s.day, rng)] : [];
 
-  const report: WorldReport = { poiName: poi.name, icon: kind.icon, fights, wins, hpLost: s.hp - hp, gold, loot, weapons };
+  const cleared = poi.kind === 'nest' && !weak;
+  const contrib = cleared ? W.nestContrib * zone.level : 0;
+  const report: WorldReport = { poiName: poi.name, icon: kind.icon, fights, wins, hpLost: s.hp - hp, gold, loot, weapons, contrib, zoneName: zone.name };
+  // Trừ tồn kho (tổ quái chỉ tính khi dọn được); cạn thì bắt đầu đếm giờ hồi.
+  const stock = stockOf(s.world, poi, now);
+  const left = poi.kind === 'nest' && !cleared ? stock.left : stock.left - 1;
+  const poiState = { ...s.world.poi, [poi.id]: { left, readyAt: left <= 0 ? now + respawnSec(poi) * 1000 : 0 } };
+  // Mở sương mù dọc đường đi + quanh điểm (đi sâu thì mở rộng hơn).
+  let explored = s.world.explored;
+  const steps = Math.ceil(distanceOf(poi));
+  for (let i = 1; i < steps; i++) explored = reveal(explored, Math.round(WORLD.home.x + ((poi.x - WORLD.home.x) * i) / steps), Math.round(WORLD.home.y + ((poi.y - WORLD.home.y) * i) / steps), W.revealPath);
+  explored = reveal(explored, poi.x, poi.y, W.revealPoi + W.revealPerZone * zoneIndexAt(poi.x, poi.y));
+  const zi = ZONES.indexOf(zone);
+  const zones = s.world.zones.includes(zi) ? s.world.zones : [...s.world.zones, zi];
   let weaponsOwned = s.weapons;
   for (const id of weapons) weaponsOwned = addWeapon(weaponsOwned, id);
   return ok({
@@ -86,7 +114,7 @@ export function finishTrip(s: GameState, poi: Poi, now = Date.now(), rng: Rng = 
     resources: addResources(s.resources, loot),
     weapons: weaponsOwned,
     stats: { ...s.stats, kills: s.stats.kills + wins, expeditions: s.stats.expeditions + 1 },
-    world: { explored: reveal(s.world.explored, poi.x, poi.y, W.revealPoi), march: null, report },
+    world: { explored, march: null, report, poi: poiState, contrib: s.world.contrib + contrib, zones },
   });
 }
 

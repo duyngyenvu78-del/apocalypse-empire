@@ -178,6 +178,9 @@ export interface WorldReport {
   gold: number;
   loot: Partial<Resources>;
   weapons: string[];
+  /** Điểm đóng góp liên minh nhận được (dọn tổ quái). */
+  contrib?: number;
+  zoneName?: string;
 }
 
 export interface WorldState {
@@ -186,6 +189,12 @@ export interface WorldState {
   /** Chuyến đi đang diễn ra từ bản đồ. */
   march: { poiId: string; startedAt: number; endsAt: number } | null;
   report: WorldReport | null;
+  /** Tồn kho còn lại + thời điểm hồi của từng điểm (thiếu = đầy). */
+  poi: Record<string, { left: number; readyAt: number }>;
+  /** Tổng điểm đóng góp liên minh. */
+  contrib: number;
+  /** Chỉ số các khu đã từng đặt chân tới. */
+  zones: number[];
 }
 
 export interface GameState {
