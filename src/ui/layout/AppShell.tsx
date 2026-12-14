@@ -19,6 +19,7 @@ import { SocialScreen } from '../screens/SocialScreen';
 import { Avatar } from '../components/Avatar';
 import { NightReportModal } from '../components/NightReportModal';
 import { DaySplash } from '../components/DaySplash';
+import { guideOf } from '@/systems/onboarding';
 
 const TABS: { id: TabId; icon: string; label: string }[] = [
   { id: 'base', icon: '🏚️', label: 'Căn cứ' },
@@ -72,6 +73,7 @@ export function AppShell() {
   const setTab = useUiStore((s) => s.setTab);
   const inRun = useGame((g) => g.run !== null);
   const claimable = useClaimableQuests();
+  const guideTab = useGame((g) => guideOf(g).tab);
   const act = useActions();
 
   // Đồng hồ ngày-đêm: chỉ chạy khi game đang hiển thị; mở game / quay lại tab thì chốt ngày thật.
@@ -111,7 +113,7 @@ export function AppShell() {
           </main>
           <nav className="tabbar">
             {TABS.map((t) => (
-              <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
+              <button key={t.id} className={`${tab === t.id ? 'on' : ''} ${guideTab === t.id && tab !== t.id ? 'guide-pulse' : ''}`} onClick={() => setTab(t.id)}>
                 <span className="ico">{t.icon}</span>
                 {t.label}
                 {t.id === 'quests' && claimable > 0 && <i className="dot" />}

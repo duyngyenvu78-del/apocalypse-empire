@@ -10,11 +10,14 @@ export interface Toast {
 
 interface UiStore {
   tab: TabId;
+  /** Tab con của màn Căn cứ (để mục tiêu dẫn thẳng tới đúng chỗ). */
+  baseSub: 'farm' | 'work' | 'mach';
   toasts: Toast[];
   nightReport: NightReport | null;
   /** Màn "NGÀY X" (ngày sinh tồn mới). null = không chiếu. */
   daySplash: number | null;
   setTab: (t: TabId) => void;
+  setBaseSub: (s: 'farm' | 'work' | 'mach') => void;
   toast: (text: string, kind?: Toast['kind']) => void;
   dismissToast: (id: number) => void;
   showNightReport: (r: NightReport | null) => void;
@@ -26,10 +29,12 @@ let toastId = 0;
 /** Trạng thái giao diện tạm thời – KHÔNG lưu xuống localStorage. */
 export const useUiStore = create<UiStore>((set, get) => ({
   tab: 'map',
+  baseSub: 'farm',
   toasts: [],
   nightReport: null,
   daySplash: null,
   setTab: (tab) => set({ tab }),
+  setBaseSub: (baseSub) => set({ baseSub }),
   toast: (text, kind = 'ok') => {
     const id = ++toastId;
     set({ toasts: [...get().toasts.slice(-2), { id, text, kind }] });

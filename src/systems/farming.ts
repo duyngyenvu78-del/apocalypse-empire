@@ -23,7 +23,7 @@ export function plant(s: GameState, plotIndex: number, cropId: CropId): Result {
   const crop = CROPS[cropId];
   if (s.gold < crop.seedCost) return fail('Không đủ Vàng mua hạt giống.');
   return ok(
-    { ...s, gold: s.gold - crop.seedCost, plots: setPlot(s, plotIndex, { cropId, plantedDay: s.day, grown: 0 }) },
+    { ...s, gold: s.gold - crop.seedCost, stats: { ...s.stats, plants: s.stats.plants + 1 }, plots: setPlot(s, plotIndex, { cropId, plantedDay: s.day, grown: 0 }) },
     `${crop.icon} Đã gieo ${crop.name}.`,
   );
 }

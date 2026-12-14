@@ -186,7 +186,7 @@ function endNight(g: GameState): { state: GameState; report: NightReport } {
   if (reward > 0) lines.push(`🎁 Thưởng sống sót: +${reward} 🪙.`);
   const next: GameState = {
     ...g, gold: g.gold + reward, resources: { ...g.resources, food },
-    stats: { ...g.stats, kills: g.stats.kills + kills },
+    stats: { ...g.stats, kills: g.stats.kills + kills, nights: g.stats.nights + 1 },
     cycle: { ...g.cycle, night: null },
   };
   next.hp = clampHp(next, hp);

@@ -5,7 +5,7 @@ import type { ResourceId, WeaponTier } from './types';
  * Chạy `npm run balance` để in bảng đối chiếu vũ khí ↔ quái theo ngày.
  */
 export const BALANCE = {
-  start: { gold: 100, gems: 10, food: 12, medicine: 2, ammo: 30 },
+  start: { gold: 100, gems: 10, food: 12, medicine: 2, ammo: 30, scrap: 8, wood: 5 }, // scrap/wood: đủ đặt Tháp súng đầu tiên
   energyPerDay: 3, // năng lượng khi bắt đầu / khi sang ngày sinh tồn mới (tối thiểu)
   energy: { max: 5, regenSec: 75 }, // tự hồi 1 điểm mỗi regenSec giây (chỉ khi game mở), tối đa max
 

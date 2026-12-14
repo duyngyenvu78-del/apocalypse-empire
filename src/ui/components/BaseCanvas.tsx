@@ -10,7 +10,7 @@ import { fenceMax, isNightAt, nightActive, nightActiveBy } from '@/systems/clock
 import { BALANCE, nightPlan } from '@/core/balance';
 
 /** Bản đồ căn cứ vẽ bằng Canvas. Bấm (Pointer Events) vào quái để tấn công. */
-export function BaseCanvas({ onSlot }: { onSlot?: (slot: number) => void }) {
+export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: number) => void; guideSlot?: boolean }) {
   const wrap = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
   const scene = useRef<BaseScene | null>(null);
@@ -46,6 +46,7 @@ export function BaseCanvas({ onSlot }: { onSlot?: (slot: number) => void }) {
   scene.current.forecast = !isNightAt(cycleT) && BALANCE.cycle.daySec - cycleT <= BALANCE.night.dirs.forecastSec ? nightPlan(day) : null;
   scene.current.machines = machineViews({ machines } as GameState);
   scene.current.onSlot = onSlot ?? null;
+  scene.current.guideSlot = guideSlot;
   scene.current.onSelect = setSel;
   scene.current.setLook(look.character, look.base);
 
@@ -108,7 +109,7 @@ export function BaseCanvas({ onSlot }: { onSlot?: (slot: number) => void }) {
     <div className="base-canvas" ref={wrap}>
       {info}
       <canvas ref={cv} onPointerDown={onPointerDown} />
-      <div className="canvas-hint">{isNightAt(cycleT) ? '🌙 Đêm: chạm quái để đánh · máy móc tự bắn' : '☀️ Chạm zombie để đánh (tốn ⚡1) · chạm ô + để đặt máy'}</div>
+      <div className="canvas-hint">{isNightAt(cycleT) ? '🌙 Đêm: chạm quái để đánh · máy móc tự bắn' : '☀️ Chạm zombie để đánh (tốn ⚡1) · chạm ô ✅ để đặt máy'}</div>
     </div>
   );
 }

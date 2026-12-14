@@ -272,7 +272,7 @@ export interface GameState {
   adsDate: string;
   /** Rương sinh tồn miễn phí: theo ngày thực, có thời gian hồi. */
   freeChest: { date: string; count: number; readyAt: number };
-  stats: { kills: number; expeditions: number; deaths: number };
+  stats: { kills: number; expeditions: number; deaths: number; /** Số lần gieo hạt / xuất phát từ bản đồ / đêm đã sống sót (dùng cho mục tiêu người mới). */ plants: number; trips: number; nights: number };
   /** Trang trí đã mua + đang mặc (thuần thẩm mỹ). */
   cosmetics: { owned: string[]; equipped: { character: string; base: string; frame: string } };
   /** Nhiệm vụ hằng ngày: `date` là ngày địa phương (YYYY-MM-DD), qua ngày thì làm mới. */
@@ -284,6 +284,8 @@ export interface GameState {
   cycle: CycleState;
   world: WorldState;
   territory: TerritoryState;
+  /** Mục tiêu người mới: `claimed` = số mục tiêu đã nhận thưởng (0-5); `dismissed` = đã ẩn gợi ý sau khi xong. */
+  onboarding: { claimed: number; dismissed: boolean };
   /** Chuyến đi đang diễn ra (null khi ở căn cứ). */
   run: Run | null;
 }

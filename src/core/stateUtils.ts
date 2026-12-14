@@ -18,9 +18,13 @@ import type { LeaderboardEntry } from '@/services/remote/types';
  *  6 – thêm territory (đóng góp tuần cho điểm chiến lược); save cũ lấy mặc định.
  *  7 – ngày sinh tồn = ngày thật (dayKey/weekKey/adsDate), chu kỳ ngày-đêm (cycle), rào (fenceHp), cây lớn theo giây (plots.grown).
  *      Save cũ: giữ `day` làm điểm bắt đầu, đặt dayKey/weekKey hôm nay, reset trạng thái nhận hôm nay.
+ *  8 – thêm onboarding (mục tiêu người mới), stats.plants/trips/nights; 3 ô máy miễn phí mở sẵn (1, 4, 7).
  * Đổi cấu trúc save: tăng số này và bổ sung bước vào migrateGame().
  */
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
+
+/** 3 ô máy miễn phí mở sẵn: giữa cạnh trên, phải, dưới (mỗi cạnh một ô để có phòng thủ nhiều hướng). */
+export const FREE_SLOTS = [1, 4, 7];
 
 export const DEFAULT_FREE_CHEST = { date: '', count: 0, readyAt: 0 };
 
@@ -40,20 +44,21 @@ export function createInitialState(): GameState {
     hp: maxHpOf(1),
     gold: s.gold,
     gems: s.gems,
-    resources: { ...emptyResources(), food: s.food, medicine: s.medicine, ammo: s.ammo },
+    resources: { ...emptyResources(), food: s.food, medicine: s.medicine, ammo: s.ammo, scrap: s.scrap, wood: s.wood },
     weapons: { [STARTER_WEAPON_ID]: 1 },
     equipped: STARTER_WEAPON_ID,
     plots: Array.from({ length: BALANCE.plots.initial }, () => ({ cropId: null, plantedDay: 0, grown: 0 })),
     adsToday: {},
     adsDate: dayKeyOf(),
     freeChest: { ...DEFAULT_FREE_CHEST },
-    stats: { kills: 0, expeditions: 0, deaths: 0 },
+    stats: { kills: 0, expeditions: 0, deaths: 0, plants: 0, trips: 0, nights: 0 },
     cosmetics: {
       owned: [DEFAULT_COSMETICS.character, DEFAULT_COSMETICS.base, DEFAULT_COSMETICS.frame],
       equipped: { ...DEFAULT_COSMETICS },
     },
     quests: { date: '', progress: {}, claimed: [] },
-    machines: { slots: 0, open: [], list: [] },
+    machines: { slots: FREE_SLOTS.length, open: [...FREE_SLOTS], list: [] },
+    onboarding: { claimed: 0, dismissed: false },
     fenceHp: fenceMaxOf(1),
     cycle: initialCycle(),
     world: initialWorld(),
@@ -84,7 +89,14 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     ...legacy,
     version: SAVE_VERSION,
     resources: { ...d.resources, ...old.resources }, // tài nguyên mới (mảnh ghép) = 0
-    stats: { ...d.stats, ...old.stats },
+    // Save cũ chưa có bộ đếm: suy ra từ dữ liệu sẵn có để người chơi cũ không bị bắt làm lại từ đầu.
+    stats: {
+      ...d.stats, ...old.stats,
+      plants: old.stats?.plants ?? ((old.plots ?? []).some((p) => p.cropId) ? 1 : 0),
+      trips: old.stats?.trips ?? (Object.keys(old.world?.poi ?? {}).length > 0 || (old.stats?.expeditions ?? 0) > 0 ? 1 : 0),
+      nights: old.stats?.nights ?? ((old.day ?? 1) > 1 ? 1 : 0),
+    },
+    onboarding: old.onboarding ? { ...d.onboarding, ...old.onboarding } : ((old.machines?.list.length ?? 0) > 0 || (old.day ?? 1) > 3) ? { claimed: 5, dismissed: true } : d.onboarding,
     cosmetics: { owned: [...owned], equipped: { ...d.cosmetics.equipped, ...old.cosmetics?.equipped } },
     quests: legacy.quests ?? { ...d.quests, ...old.quests },
     plots: (old.plots ?? d.plots).map((p) => ({ ...p, grown: p.grown ?? (p.cropId && v < 7 ? Math.max(0, (old.day ?? 1) - (p.plantedDay ?? 0)) * BALANCE.cycle.growSecPerDay : 0) })),
@@ -133,6 +145,9 @@ function migrateMachines(m: Partial<GameState['machines']> | undefined): GameSta
   const list = m?.list ?? [];
   const open = new Set<number>(m?.open ?? Array.from({ length: m?.slots ?? 0 }, (_, i) => i));
   for (const x of list) open.add(x.slot);
+  // Đảm bảo luôn có đủ ô miễn phí đã mở (save cũ chưa chọn ô nào sẽ thấy toàn 🔒).
+  for (const i of FREE_SLOTS) if (open.size < BALANCE.machines.slotsInitial) open.add(i);
+  for (let i = 0; open.size < BALANCE.machines.slotsInitial && i < BALANCE.machines.slotsMax; i++) open.add(i);
   const arr = [...open].filter((i) => i >= 0 && i < BALANCE.machines.slotsMax).sort((a, b) => a - b);
   return { slots: arr.length, open: arr, list };
 }

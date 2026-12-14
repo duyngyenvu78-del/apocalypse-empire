@@ -18,6 +18,8 @@ import { CostList } from '../components/CostList';
 import { Modal } from '../components/Modal';
 import { fmt } from '../format';
 import { upgradeSec } from '@/core/balance';
+import { ObjectiveTracker } from '../components/ObjectiveTracker';
+import { guideOf } from '@/systems/onboarding';
 
 function Farm() {
   const plots = useGame((g) => g.plots);
@@ -26,6 +28,8 @@ function Farm() {
   const act = useActions();
   const [picking, setPicking] = useState<number | null>(null);
   const unlockCost = nextPlotCost(state);
+  const guide = useGame((g) => guideOf(g).target === 'plot');
+  const guideIdx = guide ? plots.findIndex((p) => !p.cropId) : -1;
 
   return (
     <>
@@ -34,7 +38,7 @@ function Farm() {
           const st = plotStatus(p);
           if (st.status === 'empty')
             return (
-              <button key={i} className="plot" onClick={() => setPicking(i)}>
+              <button key={i} className={`plot ${i === guideIdx ? 'guide-pulse' : ''}`} onClick={() => setPicking(i)}>
                 <span className="big">➕</span>
                 <span className="small muted">Gieo hạt</span>
               </button>
@@ -142,6 +146,8 @@ function Machines({ onBuild }: { onBuild: (slot: number) => void }) {
   const slotCost = nextSlotCost(g);
   const plan = g.cycle.night?.dirTotal ?? nightPlan(g.day), power = sidePower(g);
   const wave = plan.reduce((a, b) => a + b, 0);
+  const guideTarget = useGame((s) => guideOf(s).target);
+  const openEmpty = g.machines.open.filter((i) => !g.machines.list.some((m) => m.slot === i)).length;
   const speedLeft = (AD_DEFS.speedUp.dailyLimit ?? 0) - (adsUsedToday(g).speedUp ?? 0);
 
   return (
@@ -164,8 +170,30 @@ function Machines({ onBuild }: { onBuild: (slot: number) => void }) {
         )}
         <div className="muted" style={{ marginTop: 4 }}>Máy chỉ bắn quái đến từ cạnh của nó. ⚠️ = hướng đó sức máy thấp: đặt thêm máy hoặc nâng cấp. Máy cần đạn/nhiên liệu/điện!</div>
         <div className="row" style={{ marginTop: 8 }}>
-          <button className="btn primary grow" disabled={free === undefined} onClick={() => free !== undefined && onBuild(free)}>➕ Đặt máy ({g.machines.list.length}/{g.machines.slots})</button>
-          {slotCost !== null && <span className="small muted grow" style={{ alignSelf: 'center' }}>🔓 Chạm ô 🔒 trên rào để mở{slotCost > 0 ? ` · 🪙 ${fmt(slotCost)}` : ' (miễn phí)'}</span>}
+          <button className={`btn primary grow ${guideTarget === 'slot' ? 'guide-pulse' : ''}`} disabled={free === undefined} onClick={() => free !== undefined && onBuild(free)}>➕ Đặt máy ({g.machines.list.length}/{g.machines.slots})</button>
+          {slotCost !== null && <span className="small muted grow" style={{ alignSelf: 'center' }}>🔓 Ô 🔒 mở thêm 🪙 {fmt(slotCost)}</span>}
+        </div>
+        <div className="slot-map">
+          {SIDES.map((sd, side) => (
+            <div key={side} className="slot-row">
+              <span className="small muted">{sd.icon} {sd.name}</span>
+              {[0, 1, 2].map((k) => {
+                const slot = side * BALANCE.machines.sideSlots + k;
+                const m = g.machines.list.find((x) => x.slot === slot);
+                const open = g.machines.open.includes(slot);
+                return (
+                  <button
+                    key={slot}
+                    className={`slot-chip ${m ? 'used' : open ? 'open' : 'locked'} ${open && !m && guideTarget === 'slot' ? 'guide-pulse' : ''}`}
+                    onClick={() => (open && !m ? onBuild(slot) : !open ? onBuild(slot) : undefined)}
+                  >
+                    {m ? MACHINES[m.kind].icon : open ? '✅ Trống' : '🔒'}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+          <div className="small muted">✅ = ô đã mở, sẵn sàng đặt máy ({openEmpty} ô trống). Cả 3 ô miễn phí đã mở sẵn cho bạn.</div>
         </div>
       </div>
       <div className="card" style={{ padding: '4px 12px', marginTop: 10 }}>
@@ -192,7 +220,7 @@ function Machines({ onBuild }: { onBuild: (slot: number) => void }) {
                 {!max && !m.upgrade && (
                   <>
                     <CostList cost={up} have={g.resources} />
-                    <button className="btn gold sm" style={{ marginTop: 4 }} disabled={g.gold < gold || !hasResources(g.resources, up)} onClick={() => act.upgradeMachine(m.id)}>
+                    <button className={`btn gold sm ${guideTarget === 'upgrade' && m.level < 2 ? 'guide-pulse' : ''}`} style={{ marginTop: 4 }} disabled={g.gold < gold || !hasResources(g.resources, up)} onClick={() => act.upgradeMachine(m.id)}>
                       ⬆️ Nâng cấp 🪙 {fmt(gold)} · ⏱ {mmss(upgradeSec(m.level) * 1000)}
                     </button>
                   </>
@@ -256,7 +284,10 @@ function Workshop() {
 export function BaseScreen() {
   const g = useGame((s) => s);
   const act = useActions();
-  const [sub, setSub] = useState<'farm' | 'work' | 'mach'>('farm');
+  const sub = useUiStore((s) => s.baseSub);
+  const setSub = useUiStore((s) => s.setBaseSub);
+  const guideSub = useGame((s) => guideOf(s).sub);
+  const guideTarget = useGame((s) => guideOf(s).target);
   const [buildSlot, setBuildSlot] = useState<number | null>(null);
   const need = foodNeedOf(g.day);
   const short = g.resources.food < need;
@@ -264,7 +295,8 @@ export function BaseScreen() {
 
   return (
     <div className="base-layout">
-      <BaseCanvas onSlot={(i) => { setBuildSlot(i); }} />
+      <ObjectiveTracker />
+      <BaseCanvas guideSlot={guideTarget === 'slot'} onSlot={(i) => { setBuildSlot(i); }} />
       {buildSlot !== null && <BuildModal slot={buildSlot} onClose={() => setBuildSlot(null)} />}
       <div className="base-panel">
       <button className="btn block" style={{ marginBottom: 10 }} onClick={() => useUiStore.getState().setTab('map')}>🗺️ Quay lại bản đồ</button>
@@ -297,8 +329,8 @@ export function BaseScreen() {
       </div>
 
       <div className="seg">
-        <button className={sub === 'farm' ? 'on' : ''} onClick={() => setSub('farm')}>🌱 Nông trại</button>
-        <button className={sub === 'mach' ? 'on' : ''} onClick={() => setSub('mach')}>⚙️ Máy móc</button>
+        <button className={`${sub === 'farm' ? 'on' : ''} ${guideSub === 'farm' && sub !== 'farm' ? 'guide-pulse' : ''}`} onClick={() => setSub('farm')}>🌱 Nông trại</button>
+        <button className={`${sub === 'mach' ? 'on' : ''} ${guideSub === 'mach' && sub !== 'mach' ? 'guide-pulse' : ''}`} onClick={() => setSub('mach')}>⚙️ Máy móc</button>
         <button className={sub === 'work' ? 'on' : ''} onClick={() => setSub('work')}>🔨 Xưởng</button>
       </div>
       {sub === 'farm' ? <Farm /> : sub === 'mach' ? <Machines onBuild={setBuildSlot} /> : <Workshop />}

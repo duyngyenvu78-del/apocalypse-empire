@@ -13,6 +13,7 @@ import { applyAdReward, adsLeft } from '@/systems/ads';
 import { craft } from '@/systems/crafting';
 import { buyCosmetic, equipCosmetic } from '@/systems/cosmetics';
 import { claimQuest, trackQuests } from '@/systems/quests';
+import { claimObjective } from '@/systems/onboarding';
 import { buyOffer, equip, sellResource, sellWeapon } from '@/systems/economy';
 import * as exp from '@/systems/expedition';
 import { buyPlot, harvest, plant } from '@/systems/farming';
@@ -60,6 +61,8 @@ interface GameActions {
   buyCosmetic: (id: string) => void;
   equipCosmetic: (id: string) => void;
   claimQuest: (id: string) => void;
+  claimObjective: () => void;
+  dismissOnboarding: () => void;
   buildMachine: (kind: MachineKind, slot: number) => void;
   openSlot: (slot: number) => void;
   upgradeMachine: (id: string) => void;
@@ -197,6 +200,8 @@ export const useGameStore = create<GameStore>()(
         buyCosmetic: (id) => void apply((g) => buyCosmetic(g, id)),
         equipCosmetic: (id) => void apply((g) => equipCosmetic(g, id)),
         claimQuest: (id) => void (apply((g) => claimQuest(g, id)) && playSfx('gold')),
+        claimObjective: () => void (apply(claimObjective) && playSfx('gold')),
+        dismissOnboarding: () => set({ game: { ...get().game, onboarding: { ...get().game.onboarding, dismissed: true } } }),
         buildMachine: (k, slot) => void apply((g) => mach.buildMachine(g, k, slot)),
         openSlot: (slot) => void apply((g) => mach.openSlot(g, slot)),
         upgradeMachine: (id) => void apply((g) => mach.startUpgrade(g, id)),

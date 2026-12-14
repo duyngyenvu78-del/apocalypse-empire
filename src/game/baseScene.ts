@@ -72,6 +72,8 @@ export class BaseScene {
   onSlot: ((slot: number) => void) | null = null;
   /** Ô đang chọn (hiện vòng tầm bắn) + callback để UI hiện thông tin máy. */
   selSlot: number | null = null;
+  /** Mục tiêu người mới: nhấp nháy các ô đã mở còn trống. */
+  guideSlot = false;
   onSelect: ((slot: number | null) => void) | null = null;
   private firedAt = new Map<string, number>();
   private lastSfx = 0;
@@ -499,10 +501,16 @@ export class BaseScene {
         continue;
       }
       if (!v) {
-        ctx.strokeStyle = '#e8ece688'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
+        // Ô đã mở, còn trống: viền xanh + nền sáng để không bị nhầm với ô khóa.
+        ctx.fillStyle = '#5fa55a33'; ctx.fillRect(x - 11, y - 11, 22, 22);
+        ctx.strokeStyle = '#8fd48a'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
         ctx.strokeRect(x - 11, y - 11, 22, 22); ctx.setLineDash([]);
+        if (this.guideSlot) {
+          ctx.strokeStyle = `rgba(255,230,120,${0.35 + 0.45 * Math.abs(Math.sin(this.t * 3))})`; ctx.lineWidth = 2.5;
+          ctx.strokeRect(x - 15, y - 15, 30, 30);
+        }
         if (this.selSlot === i) { ctx.strokeStyle = '#ffe678'; ctx.lineWidth = 2; ctx.strokeRect(x - 14, y - 14, 28, 28); }
-        ctx.fillStyle = '#e8ece6aa'; ctx.font = '700 14px system-ui'; ctx.fillText('+', x, y + 1);
+        ctx.fillStyle = '#b8f0b2'; ctx.font = '700 14px system-ui'; ctx.fillText('+', x, y + 1);
         continue;
       }
       const d = MACHINES[v.m.kind];

@@ -61,7 +61,7 @@ export function startTrip(s: GameState, poi: Poi, now = Date.now()): Result {
   const cost = tripEnergy(poi);
   if (s.energy < cost) return fail(`Cần ${cost} ⚡ năng lượng.`);
   const sec = tripSec(poi, poiInMyTerritory(s, poi));
-  return ok({ ...s, energy: s.energy - cost, world: { ...s.world, report: null, march: { poiId: poi.id, startedAt: now, endsAt: now + sec * 1000 } } });
+  return ok({ ...s, energy: s.energy - cost, stats: { ...s.stats, trips: s.stats.trips + 1 }, world: { ...s.world, report: null, march: { poiId: poi.id, startedAt: now, endsAt: now + sec * 1000 } } });
 }
 
 /** Đến nơi: giao tranh + nhặt đồ + có thể mất máu (không bao giờ chết, còn tối thiểu 1 máu). */

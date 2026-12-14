@@ -240,3 +240,21 @@ button.plot { color: inherit; }
 .day-splash-text { font-size: 56px; font-weight: 900; letter-spacing: .12em; color: #fff; text-shadow: 0 0 24px var(--accent); animation: splash-text 2.2s ease-in-out forwards; }
 @keyframes splash-bg { 0% { opacity: 0; } 25% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes splash-text { 0% { opacity: 0; transform: scale(.85); } 30% { opacity: 1; transform: scale(1); } 100% { opacity: 1; transform: scale(1.06); } }
+
+/* ---- Mục tiêu người mới & chỉ dẫn nhấp nháy ---- */
+.objective { display: flex; align-items: center; gap: 8px; background: linear-gradient(90deg, #1f2c1c, var(--panel)); border: 1px solid var(--ok); border-radius: var(--radius); padding: 8px 10px; flex-shrink: 0; }
+.objective.ready { border-color: var(--gold); box-shadow: 0 0 10px #e0b23c44; }
+.objective .obj-text { flex: 1 1 auto; min-width: 0; font-size: 13px; line-height: 1.3; }
+.objective .obj-step { color: var(--ok); font-weight: 800; }
+.objective .obj-reward { font-size: 12px; font-weight: 700; white-space: nowrap; color: var(--gold); }
+.objective .btn { flex-shrink: 0; white-space: nowrap; }
+.slot-map { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+.slot-row { display: flex; align-items: center; gap: 6px; }
+.slot-row > span { width: 62px; }
+.slot-chip { flex: 1; min-height: 34px; border-radius: 8px; font-size: 13px; font-weight: 700; color: inherit; background: var(--bg-2); border: 1px solid var(--line); }
+.slot-chip.open { border: 1.5px dashed #8fd48a; background: #5fa55a22; color: #b8f0b2; }
+.slot-chip.used { background: var(--panel-2); border-color: var(--line); }
+.slot-chip.locked { opacity: .6; }
+.guide-pulse { animation: guide-pulse 1.1s ease-in-out infinite; position: relative; z-index: 1; }
+@keyframes guide-pulse { 0%, 100% { box-shadow: 0 0 0 0 #ffe67800; outline: 2px solid #ffe67855; } 50% { box-shadow: 0 0 10px 3px #ffe678aa; outline: 2px solid #ffe678; } }
+@media (prefers-reduced-motion: reduce) { .guide-pulse { animation: none; outline: 2px solid #ffe678; } }
