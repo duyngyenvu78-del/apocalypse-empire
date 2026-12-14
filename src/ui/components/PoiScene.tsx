@@ -7,24 +7,33 @@ import { type Prop, SCENE_COLS as C, SCENE_LAYOUTS, SCENE_ROWS as R } from '@/da
 import { getWeapon } from '@/data/weapons';
 import { POI_KIND, type Poi } from '@/data/worldMap';
 import type { Friend } from '@/services/remote/types';
-import { useGame } from '@/store/gameStore';
+import { showRewardedAd } from '@/services';
+import { useActions, useGame } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
 import { guardiansOf } from '@/systems/worldmap';
 
-interface Item { icon: string; text: string }
-interface Spot { prop: Prop; items: Item[]; done: boolean }
+interface Item { icon: string; text: string; res?: string; n?: number; gold?: number }
+interface Spot { prop: Prop; items: Item[]; done: boolean; wave: number }
 interface Fighter {
   name: string; pal: ReturnType<typeof characterOf>; me: boolean; idx: number;
   x: number; y: number; vx: number; vy: number; kx: number; ky: number;
   aim: number; atk: number; moving: boolean; dirX: number; dirY: number;
 }
-interface Mon { icon: string; x: number; y: number; hp: number; lost: boolean; path: [number, number][]; repath: number; dead: number; hit: number; kx: number; ky: number; atkcd: number }
+type MonKind = 'norm' | 'fast' | 'tank' | 'boss';
+interface Mon { icon: string; kind: MonKind; max: number; spd: number; dmg: number; size: number; x: number; y: number; hp: number; path: [number, number][]; repath: number; dead: number; hit: number; kx: number; ky: number; atkcd: number }
 interface Pop { x: number; y: number; text: string; color: string; t: number; big?: boolean }
 interface Fx { k: 'slash' | 'tracer' | 'spark'; x: number; y: number; x2: number; y2: number; a: number; t: number; life: number }
 type WType = 'knife' | 'club' | 'sword' | 'gun';
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 const COOLDOWN: Record<WType, number> = { knife: 0.26, club: 0.5, sword: 0.4, gun: 0.3 };
+const MON_BASE: Record<MonKind, { hits: number; spd: number; dmg: number; size: number }> = {
+  norm: { hits: 3, spd: 1.75, dmg: 9, size: 1 },
+  fast: { hits: 2, spd: 3.0, dmg: 7, size: 0.85 },
+  tank: { hits: 7, spd: 1.3, dmg: 14, size: 1.25 },
+  boss: { hits: 28, spd: 1.55, dmg: 28, size: 1.9 },
+};
+const MAX_HP = 100;
 const PACKS = ['#5a6b3a', '#7a4a2a', '#3a5a7a', '#6a3a5a'];
 
 /** Cảnh "Bên trong địa điểm": tự điều khiển nhân vật (WASD / chuột / cảm ứng), chiến đấu bằng tay, rồi lục đồ ở kệ/tủ. */
@@ -34,30 +43,40 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
   const cos = useGame((g) => g.cosmetics.equipped);
   const weapon = useGame((g) => getWeapon(g.equipped));
   const toast = useUiStore((s) => s.toast);
+  const { forfeitLoot } = useActions();
   const layout = SCENE_LAYOUTS[poi.kind];
   const box = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
   const [phase, setPhase] = useState<'fight' | 'loot'>('fight');
   const [left, setLeft] = useState(0);
-  const [alive, setAlive] = useState(report.fights);
-  const api = useRef<{ collect: (i: number | 'all') => void }>({ collect: () => {} });
+  const total = poi.level <= 1 ? 3 : poi.level <= 3 ? 4 : 5;
+  const [wave, setWave] = useState(1);
+  const [alive, setAlive] = useState(0);
+  const [hp, setHp] = useState(MAX_HP);
+  const [dead, setDead] = useState(false);
+  const [banner, setBanner] = useState('');
+  const [adBusy, setAdBusy] = useState(false);
+  const [healUses, setHealUses] = useState(0);
+  const [reviveUsed, setReviveUsed] = useState(false);
+  const [carried, setCarried] = useState<Item[]>([]);
+  const api = useRef<{ collect: (i: number | 'all') => void; heal: (f: number) => void; revive: (f: number) => void; freeze: (b: boolean) => void }>({ collect: () => {}, heal: () => {}, revive: () => {}, freeze: () => {} });
   const inp = useRef({ fire: false });
   const coarse = useMemo(() => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches, []);
   const wRef = useRef(weapon);
   wRef.current = weapon;
 
   const spots = useMemo<Spot[]>(() => {
-    const items: Item[] = Object.entries(report.loot).map(([id, n]) => ({ icon: RESOURCES[id as keyof typeof RESOURCES].icon, text: `+${n} ${RESOURCES[id as keyof typeof RESOURCES].name}` }));
-    if (report.gold > 0) items.push({ icon: '🪙', text: `+${report.gold} Xu` });
+    const items: Item[] = Object.entries(report.loot).map(([id, n]) => ({ icon: RESOURCES[id as keyof typeof RESOURCES].icon, text: `+${n} ${RESOURCES[id as keyof typeof RESOURCES].name}`, res: id, n: n as number }));
+    if (report.gold > 0) items.push({ icon: '🪙', text: `+${report.gold} Xu`, gold: report.gold });
     for (const id of report.weapons) items.push({ icon: getWeapon(id).icon, text: getWeapon(id).name });
     let h = 11;
     for (const ch of poi.id) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
     const rng = seededRng(h);
     const props = layout.props.filter((p) => p.loot).map((p) => ({ p, k: rng() })).sort((a, b) => a.k - b.k).map((o) => o.p);
-    const out: Spot[] = props.slice(0, Math.min(items.length, props.length)).map((prop) => ({ prop, items: [], done: false }));
+    const out: Spot[] = props.slice(0, Math.min(items.length, props.length)).map((prop, i) => ({ prop, items: [], done: false, wave: i % total }));
     items.forEach((it, i) => out[i % Math.max(1, out.length)]?.items.push(it));
     return out;
-  }, [poi.id, report, layout]);
+  }, [poi.id, report, layout, total]);
   const spotsRef = useRef(spots);
   spotsRef.current = spots;
   useEffect(() => setLeft(spots.filter((s) => !s.done).length), [spots]);
@@ -133,12 +152,32 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
     { const q = [14 * C + 5]; reach.add(q[0]!); for (let i = 0; i < q.length; i++) { const k = q[i]!; for (const [dx, dy] of DIRS) { const nx = (k % C) + dx, ny = Math.floor(k / C) + dy; if (free(nx, ny) && !reach.has(ny * C + nx)) { reach.add(ny * C + nx); q.push(ny * C + nx); } } } }
     const cand = [...reach].filter((k) => Math.floor(k / C) <= 9);
     const guards = guardiansOf(poi, day).flatMap((g) => Array<string>(g.count).fill(g.icon));
-    const lostN = report.fights - report.wins;
-    const mons: Mon[] = Array.from({ length: report.fights }, (_, i) => {
-      const k = cand.splice(Math.floor(rng() * cand.length), 1)[0] ?? 3 * C + 5;
-      return { icon: guards[i] ?? '🧟', x: (k % C) + 0.5, y: Math.floor(k / C) + 0.5, hp: 1, lost: i >= report.fights - lostN, path: [], repath: rng(), dead: 0, hit: 0, kx: 0, ky: 0, atkcd: 0.5 + rng() };
-    });
-    const dmgEach = lostN > 0 ? Math.max(1, Math.round(report.hpLost / lostN)) : 0;
+    const mons: Mon[] = [];
+    let cleared = 0, waveIdx = 0, nextAt = 0.6, hpNow = MAX_HP, invul = 0, frozen = false, isDead = false;
+    const squadMul = Math.max(0.45, 1 - 0.14 * squad.length);
+    const lvl = poi.level - 1;
+    const spawnWave = (wi: number) => {
+      const last = wi === total - 1;
+      let n = wi === 0 ? 4 + Math.floor(rng() * 2) : 6 + Math.floor(rng() * 4);
+      if (last) n = Math.max(5, n - 2);
+      const kinds: MonKind[] = [];
+      for (let i = 0; i < n; i++) kinds.push(wi === 0 ? 'norm' : rng() < 0.4 ? 'fast' : rng() < 0.45 ? 'tank' : 'norm');
+      if (last) kinds.push('boss');
+      const me = fighters[0]!;
+      const far = cand.filter((k) => Math.hypot((k % C) + 0.5 - me.x, Math.floor(k / C) + 0.5 - me.y) > 4.5);
+      const pool = far.length ? far : cand;
+      const grow = 1 + 0.14 * wi + 0.08 * lvl;
+      for (const kind of kinds) {
+        const b = MON_BASE[kind], k = pool[Math.floor(rng() * pool.length)] ?? 3 * C + 5;
+        const max = Math.max(1, Math.round(b.hits * (1 + 0.15 * wi + 0.1 * lvl) * 10) / 10);
+        mons.push({ icon: kind === 'boss' ? '👹' : kind === 'fast' ? '🐺' : kind === 'tank' ? '🧌' : (guards[Math.floor(rng() * Math.max(1, guards.length))] ?? '🧟'), kind, max, hp: max, spd: b.spd * (1 + 0.05 * wi), dmg: b.dmg * grow, size: b.size, x: (k % C) + 0.5, y: Math.floor(k / C) + 0.5, path: [], repath: rng(), dead: 0, hit: 0, kx: 0, ky: 0, atkcd: 0.8 + rng() });
+      }
+      setWave(wi + 1); setAlive(kinds.length);
+      setBanner(last ? `⚠️ Ải ${wi + 1}/${total} — MINI-BOSS xuất hiện!` : `Ải ${wi + 1}/${total} — ${kinds.length} quái`);
+      window.setTimeout(() => setBanner(''), 2000);
+    };
+    const lootable = (sp: Spot) => sp.wave < cleared;
+    const syncCarried = () => setCarried(spotsRef.current.filter((x) => x.done).flatMap((x) => x.items));
     const pops: Pop[] = [];
     const fx: Fx[] = [];
     const trail: { t: number; x: number; y: number }[] = [];
@@ -176,14 +215,22 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       const idxs = i === 'all' ? sp.map((_, k) => k) : [i];
       let n = 0;
       for (const k of idxs) {
-        const s = sp[k]; if (!s || s.done) continue;
+        const s = sp[k]; if (!s || s.done || !lootable(s)) continue;
         s.done = true; n++;
         const cx = s.prop.x + s.prop.w / 2, cy = s.prop.y + s.prop.h / 2;
         s.items.forEach((it, j) => pops.push({ x: cx, y: cy - j * 0.55, text: `${it.icon} ${it.text}`, color: '#ffe27a', t: -j * 0.18 }));
       }
-      if (n) { setLeft(sp.filter((s) => !s.done).length); beep('triangle', 520, 900, 0.12, 0.08); }
+      if (n) { setLeft(sp.filter((s) => !s.done).length); syncCarried(); beep('triangle', 520, 900, 0.12, 0.08); }
     };
     api.current.collect = (i) => collect(i);
+    api.current.freeze = (b) => { frozen = b; };
+    api.current.heal = (f) => { hpNow = Math.min(MAX_HP, hpNow + MAX_HP * f); setHp(Math.round(hpNow)); pops.push({ x: fighters[0]!.x, y: fighters[0]!.y - 0.9, text: '❤️ Hồi máu!', color: '#7ff59a', t: 0, big: true }); };
+    api.current.revive = (f) => {
+      const me = fighters[0]!;
+      hpNow = MAX_HP * f; invul = time + 2.5; isDead = false; frozen = false; setHp(Math.round(hpNow)); setDead(false);
+      for (const m of mons) { if (m.dead) continue; const d = Math.hypot(m.x - me.x, m.y - me.y) || 1; if (d < 3) { m.kx = ((m.x - me.x) / d) * 9; m.ky = ((m.y - me.y) / d) * 9; } }
+      pops.push({ x: me.x, y: me.y - 0.9, text: '✨ Hồi sinh!', color: '#7ff59a', t: 0, big: true });
+    };
 
     const aliveMons = () => mons.filter((m) => m.dead === 0);
     const nearestMon = (x: number, y: number, maxD: number) => {
@@ -197,8 +244,9 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       const wp = wRef.current;
       const crit = f.me ? rng() < Math.max(0.08, wp.critRate) : rng() < 0.06;
       const num = Math.max(1, Math.round((f.me ? wp.atk : wp.atk * 0.55) * (0.85 + rng() * 0.3) * (crit ? 2 : 1)));
-      m.hp -= (1 / (m.lost ? 5 : 3)) * power * (crit ? 1.7 : 1);
-      m.hit = 0.2; m.kx = dx * kb; m.ky = dy * kb; m.path = []; m.repath = 0.35;
+      m.hp -= power * (crit ? 1.7 : 1);
+      const boss = m.kind === 'boss', heavy = m.kind === 'tank';
+      m.hit = boss ? 0.08 : 0.2; const kk = boss ? 0.15 : heavy ? 0.5 : 1; m.kx = dx * kb * kk; m.ky = dy * kb * kk; if (!boss) { m.path = []; m.repath = 0.35; }
       pops.push({ x: m.x + (rng() - 0.5) * 0.4, y: m.y - 0.7, text: `${num}`, color: crit ? '#ff9a3a' : '#ffffff', t: 0, big: crit });
       fx.push({ k: 'spark', x: m.x, y: m.y - 0.2, x2: 0, y2: 0, a: 0, t: 0, life: 0.22 });
       beep('square', crit ? 260 : 180, 70, 0.09, f.me ? 0.09 : 0.03);
@@ -246,8 +294,16 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
     };
 
     const step = (dt: number) => {
+      if (frozen || isDead) return;
       time += dt; shake = Math.max(0, shake - dt);
-      if (ph === 'fight' && aliveMons().length === 0) { ph = 'loot'; setPhase('loot'); }
+      if (ph === 'fight') {
+        if (waveIdx > 0 && cleared < waveIdx && aliveMons().length === 0) {
+          cleared = waveIdx; setLeft(spotsRef.current.filter((x) => !x.done).length);
+          if (cleared >= total) { ph = 'loot'; setPhase('loot'); setBanner('✅ Đã dọn sạch! Đồ đã được cất an toàn'); window.setTimeout(() => setBanner(''), 2600); beep('triangle', 440, 1200, 0.3, 0.1); }
+          else { nextAt = time + 2.4; setBanner(`Ải ${cleared}/${total} xong! Lục kệ sáng rồi chuẩn bị...`); window.setTimeout(() => setBanner(''), 2200); }
+        }
+        if (waveIdx === cleared && cleared < total && time >= nextAt) { spawnWave(waveIdx); waveIdx++; }
+      }
       const me = fighters[0]!;
 
       // --- Nhân vật chính: điều khiển trực tiếp ---
@@ -303,21 +359,26 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
         let tgt: Fighter | undefined, bd = 99;
         for (const f of fighters) { const d = Math.hypot(f.x - m.x, f.y - m.y); if (d < bd) { bd = d; tgt = f; } }
         if (!tgt) continue;
-        if (m.hit <= 0 && bd < 7 && bd > 0.9) {
+        const reachD = 0.9 * (m.size > 1 ? 1.25 : 1);
+        if ((m.hit <= 0 || m.kind === 'boss') && bd < 9 && bd > reachD) {
           if (m.repath <= 0 || m.path.length === 0) {
             const tx = tile(tgt.x, C), ty = tile(tgt.y, R);
             m.path = bfs(tile(m.x, C), tile(m.y, R), (x, y) => x === tx && y === ty);
             m.repath = 0.5;
           }
-          move(m, 1.75, dt);
+          move(m, m.spd * (m.hit > 0 ? 0.4 : 1), dt);
         }
-        if (bd <= 1.0 && m.atkcd <= 0) {
-          m.atkcd = 1.15;
+        if (bd <= reachD + 0.1 && m.atkcd <= 0) {
+          m.atkcd = m.kind === 'boss' ? 1.3 : m.kind === 'fast' ? 0.85 : 1.1;
           const dx = (tgt.x - m.x) / (bd || 1), dy = (tgt.y - m.y) / (bd || 1);
-          tgt.kx = dx * 4.5; tgt.ky = dy * 4.5; beep('sawtooth', 150, 60, 0.12, tgt.me ? 0.08 : 0.025);
+          if (tgt.me && time < invul) continue;
+          tgt.kx = dx * (m.kind === 'boss' ? 8 : 4.5); tgt.ky = dy * (m.kind === 'boss' ? 8 : 4.5); beep('sawtooth', 150, 60, 0.12, tgt.me ? 0.08 : 0.025);
           if (tgt.me) {
-            shake = Math.max(shake, m.lost ? 0.25 : 0.1);
-            pops.push({ x: tgt.x, y: tgt.y - 0.9, text: m.lost && dmgEach > 0 ? `❤️ -${Math.max(1, Math.round(dmgEach / 2))}` : '💢', color: '#ff6a5a', t: 0 });
+            const dmg = Math.max(1, Math.round(m.dmg * squadMul));
+            hpNow = Math.max(0, hpNow - dmg); invul = time + 0.4; setHp(Math.round(hpNow));
+            shake = Math.max(shake, m.kind === 'boss' ? 0.3 : 0.12);
+            pops.push({ x: tgt.x, y: tgt.y - 0.9, text: `❤️ -${dmg}`, color: '#ff6a5a', t: 0, big: dmg >= 18 });
+            if (hpNow <= 0) { isDead = true; setDead(true); beep('sawtooth', 120, 30, 0.6, 0.12); }
           }
         }
       }
@@ -340,8 +401,8 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       }
 
       // --- Lục đồ: đi sát kệ/tủ phát sáng là tự nhặt ---
-      if (ph === 'loot') spotsRef.current.forEach((sp, i) => {
-        if (sp.done) return;
+      spotsRef.current.forEach((sp, i) => {
+        if (sp.done || !lootable(sp)) return;
         const dx = Math.max(sp.prop.x - me.x, 0, me.x - (sp.prop.x + sp.prop.w)), dy = Math.max(sp.prop.y - me.y, 0, me.y - (sp.prop.y + sp.prop.h));
         if (Math.hypot(dx, dy) < 0.8) collect(i);
       });
@@ -639,16 +700,16 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       // đồ vật + người + quái (sắp xếp theo y để che khuất đúng)
       const spotOf = new Map(spotsRef.current.map((sp, i) => [sp.prop, i]));
       const items: { y: number; f: () => void }[] = [];
-      for (const p of layout.props) items.push({ y: p.y + p.h - 0.01, f: () => { const i = spotOf.get(p); drawProp(p, s, ox, oy, i !== undefined && ph === 'loot' && !spotsRef.current[i]!.done ? 1 : 0); } });
+      for (const p of layout.props) items.push({ y: p.y + p.h - 0.01, f: () => { const i = spotOf.get(p); drawProp(p, s, ox, oy, i !== undefined && lootable(spotsRef.current[i]!) && !spotsRef.current[i]!.done ? 1 : 0); } });
       for (const f of fighters) items.push({ y: f.y, f: () => drawPerson(f, s, ox, oy) });
       for (const m of mons) items.push({ y: m.y, f: () => {
         const px = ox + m.x * s, py = oy + m.y * s, a = m.dead ? Math.max(0, 1 - m.dead / 0.8) : 1; if (a <= 0) return;
         ctx.globalAlpha = a; ell(px + s * 0.05, py + s * 0.32, s * 0.34, s * 0.12, 'rgba(0,0,0,.4)');
         const jig = m.hit > 0 ? (Math.random() - 0.5) * 5 : 0, ey = py - s * 0.1 + Math.sin(time * 6 + m.x) * 2;
-        ctx.font = `${Math.round(s * 0.85)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(m.icon, px + jig, ey);
-        if (m.hit > 0) { ctx.fillStyle = `rgba(255,30,20,${Math.min(0.6, m.hit * 4)})`; ctx.beginPath(); ctx.arc(px + jig, ey, s * 0.4, 0, 7); ctx.fill(); }
-        if (!m.dead) { rect(px - s * 0.35, py - s * 0.68, s * 0.7, 4, '#000a'); rect(px - s * 0.35, py - s * 0.68, s * 0.7 * Math.max(0, m.hp), 4, '#e0574a'); }
+        ctx.font = `${Math.round(s * 0.85 * m.size)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(m.icon, px + jig, ey - (m.size - 1) * s * 0.2);
+        if (m.hit > 0) { ctx.fillStyle = `rgba(255,30,20,${Math.min(0.6, m.hit * 4)})`; ctx.beginPath(); ctx.arc(px + jig, ey, s * 0.4 * m.size, 0, 7); ctx.fill(); }
+        if (!m.dead) { const bw = s * 0.7 * m.size, by = py - s * (0.68 + (m.size - 1) * 0.45), bh = m.kind === 'boss' ? 7 : 4; rect(px - bw / 2, by, bw, bh, '#000a'); rect(px - bw / 2, by, bw * Math.max(0, m.hp / m.max), bh, m.kind === 'boss' ? '#d63cff' : m.kind === 'tank' ? '#e0a03a' : '#e0574a'); }
         ctx.globalAlpha = 1;
       } });
       items.sort((a, b) => a.y - b.y).forEach((o) => o.f());
@@ -672,8 +733,8 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
         }
       }
       // biểu tượng nhặt đồ nổi trên kệ
-      if (ph === 'loot') for (const sp of spotsRef.current) {
-        if (sp.done) continue;
+      for (const sp of spotsRef.current) {
+        if (sp.done || !lootable(sp)) continue;
         const cx = ox + (sp.prop.x + sp.prop.w / 2) * s, cy = oy + sp.prop.y * s - s * 0.1 + Math.sin(time * 4 + sp.prop.x) * 3;
         ctx.fillStyle = 'rgba(10,14,10,.85)'; ctx.beginPath(); ctx.arc(cx, cy, s * 0.36, 0, 7); ctx.fill(); ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 2; ctx.stroke();
         ctx.font = `${Math.round(s * 0.4)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
@@ -709,7 +770,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
     const spotAt = (tx: number, ty: number) => {
       let best = -1, bd = 1.0;
       spotsRef.current.forEach((sp, i) => {
-        if (sp.done) return;
+        if (sp.done || !lootable(sp)) return;
         const dx = Math.max(sp.prop.x - tx, 0, tx - (sp.prop.x + sp.prop.w)), dy = Math.max(sp.prop.y - 0.6 - ty, 0, ty - (sp.prop.y + sp.prop.h));
         const d = Math.hypot(dx, dy); if (d < bd) { bd = d; best = i; }
       });
@@ -718,7 +779,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
     const down = (e: PointerEvent) => {
       const { px, py } = local(e), { tx, ty } = toTile(px, py);
       beep('sine', 1, 1, 0.01, 0.0001); // mở khóa AudioContext sau thao tác đầu tiên
-      if (ph === 'loot') { const i = spotAt(tx, ty); if (i >= 0) { collect(i); return; } }
+      { const i = spotAt(tx, ty); if (i >= 0) { collect(i); return; } }
       if (e.pointerType === 'mouse') {
         if (e.button !== 0) return;
         touchMode = false; mouse.down = true; mouse.has = true; mouse.x = tx; mouse.y = ty; mouse.px = px; mouse.py = py;
@@ -770,30 +831,69 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const secured = phase === 'loot';
+  const forfeit = () => {
+    const loot: Record<string, number> = {};
+    let gold = 0;
+    for (const it of carried) { if (it.res && it.n) loot[it.res] = (loot[it.res] ?? 0) + it.n; if (it.gold) gold += it.gold; }
+    if (Object.keys(loot).length || gold) forfeitLoot(loot, gold);
+  };
   const leave = () => {
-    const n = spotsRef.current.filter((s) => !s.done).length;
-    if (n > 0) toast('Đồ chưa nhặt đã được tự động bỏ vào kho');
+    if (!secured && carried.length > 0 && !window.confirm(`Rời đi khi chưa dọn hết ải sẽ mất ${carried.length} món đồ vừa lục. Vẫn rời?`)) return;
+    if (!secured) forfeit();
+    else if (spotsRef.current.some((s) => !s.done)) toast('Đồ chưa nhặt đã được tự động bỏ vào kho');
     onLeave();
+  };
+  const giveUp = () => { forfeit(); toast(carried.length ? `Bạn đã mất ${carried.length} món đồ` : 'Bạn rút lui tay trắng', 'error'); onLeave(); };
+  const watch = async (kind: 'heal' | 'revive') => {
+    if (adBusy) return;
+    setAdBusy(true); api.current.freeze(true);
+    try {
+      const ok = await showRewardedAd('heal');
+      if (!ok) { toast('Bạn cần xem đủ quảng cáo để nhận thưởng.', 'error'); return; }
+      if (kind === 'heal') { setHealUses((n) => n + 1); api.current.heal(0.5); }
+      else { setReviveUsed(true); api.current.revive(0.7); }
+    } finally { setAdBusy(false); if (kind === 'heal' || !dead) api.current.freeze(false); }
   };
   const def = POI_KIND[poi.kind];
   const fireOn = () => { inp.current.fire = true; };
   const fireOff = () => { inp.current.fire = false; };
+  const pct = Math.max(0, Math.min(100, hp));
   return (
     <div className="scene">
       <div className="scene-top">
         <b>{poi.icon ?? def.icon} {poi.name}</b>
         <span className="muted small">
           {phase === 'fight'
-            ? `⚔️ Còn ${alive} quái · ${weapon.icon} ${weapon.name} · ${coarse ? 'kéo bên trái để đi, nút bên phải để đánh' : 'WASD/↑↓←→ di chuyển · chuột ngắm · click/Space để đánh'}`
-            : spots.length ? `🔦 Đi sát hoặc bấm vào ô phát sáng để lục đồ (${left} còn lại)` : 'Không còn gì để nhặt'}
+            ? `⚔️ Ải ${wave}/${total} · Còn ${alive} quái · ${weapon.icon} ${weapon.name} · ${coarse ? 'kéo bên trái để đi, nút bên phải để đánh' : 'WASD di chuyển · chuột ngắm · click/Space để đánh'}`
+            : spots.length ? `🔦 Đã dọn ${total}/${total} ải · đi sát ô phát sáng để lục đồ (${left} còn lại)` : 'Không còn gì để nhặt'}
         </span>
       </div>
       <div className="scene-view" ref={box}>
         <canvas ref={cv} />
-        {coarse && (
+        <div className="scene-hud">
+          <div className="scene-wave">{phase === 'fight' ? `Ải ${wave}/${total} · Còn ${alive} quái` : `✅ ${total}/${total} ải`}</div>
+          <div className={`scene-hp${pct < 35 ? ' low' : ''}`}><i style={{ width: `${pct}%` }} /><span>❤️ {pct}/{MAX_HP}</span></div>
+          {carried.length > 0 && !secured && <div className="scene-bag">🎒 {carried.length} món chưa an toàn</div>}
+          {pct < 35 && pct > 0 && healUses < 2 && !dead && phase === 'fight' && (
+            <button className="scene-ad" disabled={adBusy} onClick={() => void watch('heal')}>📺 Xem QC: Hồi 50% máu ({2 - healUses})</button>
+          )}
+        </div>
+        {banner && <div className="scene-banner">{banner}</div>}
+        {coarse && !dead && (
           <button className="scene-fire" aria-label="Đánh" onPointerDown={(e) => { e.preventDefault(); fireOn(); }} onPointerUp={fireOff} onPointerLeave={fireOff} onPointerCancel={fireOff} onContextMenu={(e) => e.preventDefault()}>
             {weapon.icon}
           </button>
+        )}
+        {dead && (
+          <div className="scene-dead">
+            <div className="scene-dead-box">
+              <h3>💀 Bạn đã gục!</h3>
+              <p>{carried.length ? `Sẽ mất ${carried.length} món đồ vừa lục nếu rút lui.` : 'Chưa lục được món nào — rút lui là tay trắng.'}</p>
+              <button className="btn primary" disabled={adBusy || reviveUsed} onClick={() => void watch('revive')}>{reviveUsed ? 'Đã hồi sinh 1 lần' : '📺 Xem QC để Hồi sinh ngay (70% máu)'}</button>
+              <button className="btn" onClick={giveUp}>Chấp nhận mất đồ &amp; Rời đi</button>
+            </div>
+          </div>
         )}
       </div>
       <div className="scene-bar">

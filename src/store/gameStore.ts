@@ -41,6 +41,8 @@ interface GameActions {
   /** Cảnh canvas: trả năng lượng khi bắt đầu đánh quái ban ngày. */
   engage: () => boolean;
   killReward: (r: { kind: string; amount: number }) => void;
+  /** Trừ lại đồ đã lục khi gục/rút lui giữa chừng trong cảnh địa điểm. */
+  forfeitLoot: (loot: Record<string, number>, gold: number) => void;
   hitNight: (dmg: number, side?: number) => void;
   healAtBase: () => void;
   buy: (offer: ShopOffer) => void;
@@ -179,6 +181,12 @@ export const useGameStore = create<GameStore>()(
           const res = r.kind === 'gold' ? g.resources : addResources(g.resources, { [r.kind]: r.amount });
           const n = { ...g, gold: g.gold + (r.kind === 'gold' ? r.amount : 0), resources: res, stats: { ...g.stats, kills: g.stats.kills + 1 } };
           set({ game: trackQuests(g, n) });
+        },
+        forfeitLoot: (loot, gold) => {
+          const g = get().game;
+          const res = { ...g.resources } as Record<string, number>;
+          for (const [k, n] of Object.entries(loot)) res[k] = Math.max(0, (res[k] ?? 0) - n);
+          set({ game: { ...g, gold: Math.max(0, g.gold - gold), resources: res as typeof g.resources } });
         },
         hitNight: (dmg, side) => set({ game: hitNight(get().game, dmg, side) }),
 

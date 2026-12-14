@@ -287,4 +287,19 @@ button.plot { color: inherit; }
 .scene-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; }
 .scene-fire { position: absolute; right: 18px; bottom: 22px; width: 84px; height: 84px; border-radius: 50%; border: 3px solid rgba(255,226,122,.9); background: rgba(200,60,40,.55); color: #fff; font-size: 34px; touch-action: none; user-select: none; -webkit-user-select: none; z-index: 2; }
 .scene-fire:active { background: rgba(240,90,60,.85); transform: scale(.94); }
+.scene-hud { position: absolute; top: 8px; left: 8px; display: flex; flex-direction: column; gap: 6px; z-index: 3; align-items: flex-start; pointer-events: none; }
+.scene-hud button { pointer-events: auto; }
+.scene-wave { background: rgba(10,14,10,.8); border: 1px solid rgba(255,226,122,.6); border-radius: 8px; padding: 3px 10px; font-weight: 700; font-size: 13px; color: #ffe27a; }
+.scene-hp { position: relative; width: 170px; height: 20px; border-radius: 10px; background: rgba(0,0,0,.65); border: 1px solid rgba(255,255,255,.35); overflow: hidden; }
+.scene-hp i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#5fe07a,#2f9e4c); transition: width .15s; }
+.scene-hp.low i { background: linear-gradient(#ff6a5a,#c0302a); }
+.scene-hp span { position: relative; font-size: 12px; font-weight: 700; line-height: 20px; padding-left: 8px; color: #fff; text-shadow: 0 1px 2px #000; }
+.scene-bag { font-size: 12px; background: rgba(10,14,10,.8); border-radius: 8px; padding: 2px 8px; color: #ffd25a; }
+.scene-ad { background: linear-gradient(#ffb02e,#e07a10); color: #fff; font-weight: 800; border: 2px solid #fff3; border-radius: 12px; padding: 8px 12px; font-size: 13px; animation: scenePulse 1s infinite; }
+@keyframes scenePulse { 50% { transform: scale(1.06); box-shadow: 0 0 14px #ffb02e; } }
+.scene-banner { position: absolute; top: 36%; left: 50%; transform: translateX(-50%); z-index: 3; background: rgba(0,0,0,.72); border: 2px solid #ffe27a; color: #ffe27a; font-weight: 800; font-size: 18px; padding: 10px 20px; border-radius: 12px; pointer-events: none; text-align: center; }
+.scene-dead { position: absolute; inset: 0; z-index: 5; background: rgba(60,0,0,.65); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.scene-dead-box { background: #14181a; border: 2px solid #c0302a; border-radius: 14px; padding: 18px; max-width: 340px; display: flex; flex-direction: column; gap: 10px; text-align: center; }
+.scene-dead-box h3 { margin: 0; color: #ff6a5a; }
+.scene-dead-box p { margin: 0; }
 .scene-bar { display: flex; gap: 8px; padding: 8px; background: rgba(15,20,15,.96); border-top: 1px solid var(--line); }
