@@ -59,9 +59,12 @@ export function MapScreen() {
     const v = view.current;
     let w = 1, h = 1, raf = 0;
     const fit = () => {
-      const r = box.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-      w = r.width; h = r.height;
-      canvas.width = Math.max(1, Math.round(w * dpr)); canvas.height = Math.max(1, Math.round(h * dpr));
+      const r = box.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // Chặn cứng: không bao giờ để canvas vượt 4096px mỗi chiều, và chỉ đặt lại khi kích thước thật sự đổi.
+      w = Math.min(r.width, 4096 / dpr); h = Math.min(r.height, 4096 / dpr);
+      const cw = Math.max(1, Math.round(w * dpr)), ch = Math.max(1, Math.round(h * dpr));
+      if (canvas.width !== cw) canvas.width = cw;
+      if (canvas.height !== ch) canvas.height = ch;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     fit();
