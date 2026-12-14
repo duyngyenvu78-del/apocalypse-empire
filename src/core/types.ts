@@ -112,7 +112,38 @@ export interface Machine {
 
 export interface Plot {
   cropId: CropId | null;
+  /** Không còn dùng để tính độ lớn (giữ cho save cũ). */
   plantedDay: number;
+  /** Số giây ban ngày cây đã lớn (chỉ tăng khi đồng hồ game ở ban ngày). */
+  grown: number;
+}
+
+/** Diễn biến một đêm đang chạy (mô phỏng ở stepClock, không phụ thuộc canvas). */
+export interface NightState {
+  /** Ngày sinh tồn lúc đêm bắt đầu (để tính độ mạnh quái). */
+  day: number;
+  total: number;
+  spawned: number;
+  killed: number;
+  /** Máu còn lại của con quái đang bị đánh (dư sát thương cộng dồn). */
+  frontHp: number;
+  fenceLost: number;
+  breached: boolean;
+  goldLost: number;
+  foodLost: number;
+  /** Đang có quái đập rào. */
+  attacking: boolean;
+}
+
+/** Đồng hồ ngày-đêm của game (giây). Người chơi không điều khiển được. */
+export interface CycleState {
+  /** Vị trí trong chu kỳ: 0 = bình minh, [0, daySec) sáng, [daySec, daySec+nightSec) đêm. */
+  t: number;
+  night: NightState | null;
+  /** Đã cảnh báo "Đêm đang đến!" trong chu kỳ này. */
+  warned: boolean;
+  /** Giây tích lũy cho hồi năng lượng. */
+  energyAcc: number;
 }
 
 export interface Enemy {
@@ -214,7 +245,12 @@ export interface TerritoryState {
 
 export interface GameState {
   version: number;
+  /** Ngày thật (giờ địa phương, YYYY-MM-DD) của lần cập nhật "ngày sinh tồn" gần nhất. '' = chưa khởi tạo. */
+  dayKey: string;
+  /** Thứ Hai (YYYY-MM-DD) của tuần thật hiện tại. */
+  weekKey: string;
   profile: { playerId: string; name: string };
+  /** Ngày sinh tồn: +1 mỗi ngày thật mới khi mở game. Quái mạnh lên theo số này. */
   day: number;
   bestDay: number;
   energy: number;
@@ -227,6 +263,8 @@ export interface GameState {
   equipped: string;
   plots: Plot[];
   adsToday: Partial<Record<AdPlacement, number>>;
+  /** dayKey của `adsToday`; khác hôm nay = đã hết hạn (coi như 0 lượt). */
+  adsDate: string;
   /** Rương sinh tồn miễn phí: theo ngày thực, có thời gian hồi. */
   freeChest: { date: string; count: number; readyAt: number };
   stats: { kills: number; expeditions: number; deaths: number };
@@ -235,6 +273,9 @@ export interface GameState {
   /** Nhiệm vụ hằng ngày: `date` là ngày địa phương (YYYY-MM-DD), qua ngày thì làm mới. */
   quests: { date: string; progress: Record<string, number>; claimed: string[] };
   machines: { slots: number; list: Machine[] };
+  /** Máu hàng rào căn cứ. */
+  fenceHp: number;
+  cycle: CycleState;
   world: WorldState;
   territory: TerritoryState;
   /** Chuyến đi đang diễn ra (null khi ở căn cứ). */

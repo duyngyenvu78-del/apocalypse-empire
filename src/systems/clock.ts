@@ -1,0 +1,267 @@
+import { BALANCE, atkScale, fenceMaxOf, foodNeedOf, hpScale, maxHpOf, nightCount, rewardScale } from '@/core/balance';
+import { fail, ok, type Result } from '@/core/result';
+import { clampHp } from '@/core/stateUtils';
+import type { CycleState, GameState, NightState } from '@/core/types';
+import { MACHINES, machineDamage } from '@/data/machines';
+import { machineViews } from './machines';
+
+/* ============================ NGÀY SINH TỒN = NGÀY THẬT ============================
+ * Chỉ +1 khi mở game vào một ngày thật LỚN HƠN ngày đã lưu (đổi giờ lùi / múi giờ không gây +1 hay lặp thưởng).
+ * Nghỉ nhiều ngày vẫn chỉ +1. Mọi thứ "hằng ngày/tuần" (nhiệm vụ, rương, lượt quảng cáo) reset theo dayKey/weekKey.
+ */
+const pad = (n: number): string => String(n).padStart(2, '0');
+const fmtKey = (d: Date): string => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+/** Ngày địa phương dạng YYYY-MM-DD (so sánh chuỗi = so sánh thời gian). */
+export const dayKeyOf = (now = Date.now()): string => fmtKey(new Date(now));
+
+/** Thứ Hai của tuần chứa `now` (giờ địa phương), YYYY-MM-DD. */
+export function weekKeyOf(now = Date.now()): string {
+  const d = new Date(now);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return fmtKey(d);
+}
+
+/** Lượt quảng cáo đã dùng hôm nay (hết hạn theo dayKey thì coi là 0). */
+export const adsUsedToday = (s: GameState, now = Date.now()): GameState['adsToday'] => (s.adsDate === dayKeyOf(now) ? s.adsToday : {});
+
+export interface DailyResult { state: GameState; /** Ngày thật mới → hiện màn "NGÀY X". */ isNew: boolean }
+
+export function checkDailyReset(s: GameState, now = Date.now()): DailyResult {
+  const key = dayKeyOf(now);
+  if (!s.dayKey) return { state: { ...s, dayKey: key, adsDate: key }, isNew: true }; // game mới: mở đầu Ngày 1
+  if (key <= s.dayKey) return { state: s, isNew: false };
+  const day = s.day + 1;
+  return {
+    isNew: true,
+    state: {
+      ...s, day, bestDay: Math.max(s.bestDay, day), dayKey: key,
+      adsToday: {}, adsDate: key,
+      energy: Math.max(s.energy, BALANCE.energyPerDay),
+      fenceHp: Math.min(fenceMaxOf(day), s.fenceHp),
+    },
+  };
+}
+
+export function checkWeeklyReset(s: GameState, now = Date.now()): { state: GameState; isNew: boolean } {
+  const key = weekKeyOf(now);
+  if (!s.weekKey) return { state: { ...s, weekKey: key }, isNew: false };
+  if (key <= s.weekKey) return { state: s, isNew: false };
+  return { state: { ...s, weekKey: key }, isNew: true }; // chỗ gắn thêm thứ chỉ reset theo tuần
+}
+
+/* ============================ CHU KỲ NGÀY-ĐÊM (đồng hồ game) ============================ */
+const C = BALANCE.cycle;
+export const CYCLE_SEC = C.daySec + C.nightSec;
+export const isNightAt = (t: number): boolean => t >= C.daySec;
+
+export const initialCycle = (): CycleState => ({ t: 0, night: null, warned: false, energyAcc: 0 });
+
+const ramp = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+/** Độ sáng 0.12 (đêm) … 1 (ban ngày) theo vị trí chu kỳ; liên tục tại chỗ nối chu kỳ. */
+export function lightAt(t: number): number {
+  const tw = C.twilightSec, N = 0.12;
+  const duskA = ramp((t - (C.daySec - tw)) / (2 * tw));
+  const dawnA = t < C.daySec + C.nightSec / 2 ? ramp((t + tw) / (2 * tw)) : ramp((t - (CYCLE_SEC - tw)) / (2 * tw));
+  return N + (1 - N) * (t < C.daySec + C.nightSec / 2 ? dawnA * (1 - duskA) : dawnA);
+}
+
+export interface NightReport {
+  day: number;
+  lines: string[];
+  starved: boolean;
+  /** Máu hồi do nghỉ đêm (để nhân đôi bằng quảng cáo). */
+  restHeal: number;
+}
+export type ClockEvent = 'dusk' | 'nightStart' | 'breach' | 'nightEnd';
+export interface ClockResult { state: GameState; events: ClockEvent[]; report?: NightReport }
+
+const monsterHp = (day: number): number => BALANCE.night.monsterHp * hpScale(day);
+
+/** Cộng sát thương vào đàn quái hiện tại, trả về số con bị hạ. Dư sát thương dồn sang con kế. */
+function strike(nt: NightState, dmg: number): NightState {
+  const mHp = monsterHp(nt.day);
+  let { frontHp, killed } = nt;
+  frontHp -= dmg;
+  while (frontHp <= 0 && killed < nt.spawned) { killed++; frontHp += mHp; }
+  if (killed >= nt.spawned) frontHp = mHp;
+  return { ...nt, frontHp, killed };
+}
+export const nightActive = (nt: NightState | null): number => (nt ? nt.spawned - nt.killed : 0);
+
+/** Người chơi chạm quái ban đêm (canvas gọi). */
+export function hitNight(s: GameState, dmg: number): GameState {
+  const nt = s.cycle.night;
+  if (!nt || nightActive(nt) <= 0) return s;
+  return { ...s, cycle: { ...s.cycle, night: strike(nt, dmg) } };
+}
+
+/** Số quái đã xuất hiện theo thời gian đêm (đợt). `lag` = giây di chuyển tới rào. */
+function spawnedBy(nt: NightState, elapsed: number, lag = 0): number {
+  const n = BALANCE.night, e = elapsed - lag;
+  if (e < 0 || nt.total <= 0) return 0;
+  const waveGap = (C.nightSec * n.spanPct) / n.waves;
+  const due = Math.min(n.waves, Math.floor(e / waveGap) + 1);
+  return Math.min(nt.total, Math.ceil((nt.total * due) / n.waves));
+}
+
+/** Mô phỏng `seg` giây ban đêm: máy móc bắn, quái đập rào, thủng rào thì mất lương/xu. */
+function nightStep(g: GameState, seg: number, elapsed: number, events: ClockEvent[]): GameState {
+  let nt = g.cycle.night;
+  if (!nt) return g;
+  const n = BALANCE.night;
+  nt = { ...nt, spawned: Math.max(nt.spawned, spawnedBy(nt, elapsed)) };
+  const active = nt.spawned - nt.killed;
+  const reached = Math.max(0, Math.min(active, spawnedBy(nt, elapsed, 7) - nt.killed));
+  let list = g.machines.list, dmg = 0;
+  if (active > 0) {
+    const views = machineViews(g);
+    list = list.map((m) => {
+      const d = MACHINES[m.kind], v = views.find((x) => x.m.id === m.id);
+      if (!v || v.status !== 'ok') return m;
+      if (d.fx === 'power') return views.some((x) => x.powered) ? { ...m, supply: Math.max(0, m.supply - seg / d.interval) } : m;
+      if (d.damage <= 0) return m;
+      const close = d.fx === 'bolt' || reached > 0; // bẫy gai / phun lửa chỉ trúng quái đang ở sát rào
+      const useSec = d.supply ? Math.min(seg, (m.supply * d.interval)) : seg;
+      if (close) dmg += (machineDamage(d, m.level) / d.interval) * useSec * (d.fx === 'bolt' ? 1 : Math.min(active, n.aoeFactor));
+      return d.supply && close ? { ...m, supply: Math.max(0, m.supply - useSec / d.interval) } : m;
+    });
+    nt = strike(nt, dmg);
+  }
+  let hp = g.fenceHp, gold = g.gold, food = g.resources.food;
+  const alive = Math.max(0, Math.min(reached, nt.spawned - nt.killed));
+  nt = { ...nt, attacking: alive > 0 };
+  if (alive > 0) {
+    const loss = Math.min(hp, alive * n.monsterFenceDps * atkScale(nt.day) * seg);
+    hp -= loss;
+    nt = { ...nt, fenceLost: nt.fenceLost + loss };
+    if (hp <= 0.01 && !nt.breached) {
+      const goldLost = Math.round(gold * n.breachGoldPct), foodLost = Math.round(food * n.breachFoodPct);
+      gold -= goldLost; food -= foodLost;
+      hp = Math.round(fenceMaxOf(nt.day) * BALANCE.fence.minAfterBreach);
+      // Quái cướp xong bỏ đi: đêm này không bị đập thêm, game tiếp tục.
+      nt = { ...nt, breached: true, goldLost, foodLost, total: nt.killed, spawned: nt.killed, attacking: false };
+      events.push('breach');
+    }
+  }
+  return { ...g, gold, fenceHp: hp, resources: { ...g.resources, food }, machines: { ...g.machines, list }, cycle: { ...g.cycle, night: nt } };
+}
+
+function startNight(g: GameState): GameState {
+  const total = nightCount(g.day);
+  const night: NightState = { day: g.day, total, spawned: 0, killed: 0, frontHp: monsterHp(g.day), fenceLost: 0, breached: false, goldLost: 0, foodLost: 0, attacking: false };
+  return { ...g, cycle: { ...g.cycle, night } };
+}
+
+/** Hết đêm: ăn lương thực, hồi máu, thưởng nhỏ, tổng kết. */
+function endNight(g: GameState): { state: GameState; report: NightReport } {
+  const nt = g.cycle.night;
+  const day = nt?.day ?? g.day, kills = nt?.killed ?? 0;
+  const lines: string[] = [];
+  const need = foodNeedOf(day), max = maxHpOf(day);
+  let hp = g.hp, food = g.resources.food, restHeal = 0, starved = false;
+  lines.push(nightCount(day) > 0 ? `🧟 Hạ ${kills} quái.` : '🌙 Đêm yên tĩnh, không có quái tấn công.');
+  if (nt && nt.fenceLost >= 1) lines.push(`🧱 Rào hư ${Math.round(nt.fenceLost)} máu (còn ${Math.round(g.fenceHp)}/${fenceMaxOf(g.day)}).`);
+  if (nt?.breached) lines.push(`💥 Rào bị phá! Mất ${nt.foodLost} 🥫 và ${nt.goldLost} 🪙. Hãy sửa rào và nâng cấp máy.`);
+  if (food >= need) {
+    food -= need;
+    restHeal = Math.round(max * BALANCE.nightRestHealPct);
+    hp += restHeal;
+    lines.push(`🥫 Ăn ${need} lương thực.`, `😴 Nghỉ ngơi hồi ${restHeal} máu.`);
+  } else {
+    starved = true;
+    const loss = Math.round(max * BALANCE.starvationDamagePct);
+    hp = Math.max(1, hp - loss);
+    food = 0;
+    lines.push(`⚠️ Không đủ lương thực (cần ${need})! Bạn đói, mất ${loss} máu.`);
+  }
+  const reward = Math.round(((nt?.breached ? 0 : BALANCE.night.rewardGoldBase) + kills * BALANCE.night.rewardGoldPerKill) * rewardScale(day));
+  if (reward > 0) lines.push(`🎁 Thưởng sống sót: +${reward} 🪙.`);
+  const next: GameState = {
+    ...g, gold: g.gold + reward, resources: { ...g.resources, food },
+    stats: { ...g.stats, kills: g.stats.kills + kills },
+    cycle: { ...g.cycle, night: null },
+  };
+  next.hp = clampHp(next, hp);
+  return { state: next, report: { day, lines, starved, restHeal } };
+}
+
+/** Cho đồng hồ chạy `segIn` giây (đã chia theo mốc sáng/đêm, không vượt qua mốc nào). */
+function advance(g: GameState, seg: number, events: ClockEvent[]): GameState {
+  const t0 = g.cycle.t, t1 = t0 + seg;
+  let cyc: CycleState = { ...g.cycle, t: t1 };
+  let energy = g.energy, acc = cyc.energyAcc;
+  if (energy < BALANCE.energy.max) {
+    acc += seg;
+    while (acc >= BALANCE.energy.regenSec && energy < BALANCE.energy.max) { acc -= BALANCE.energy.regenSec; energy++; }
+    if (energy >= BALANCE.energy.max) acc = 0;
+  } else acc = 0;
+  cyc = { ...cyc, energyAcc: acc };
+  let out: GameState = { ...g, energy, cycle: cyc };
+  if (t0 < C.daySec) {
+    // Ban ngày: cây lớn, rào tự sửa chậm.
+    out = {
+      ...out,
+      plots: out.plots.some((p) => p.cropId) ? out.plots.map((p) => (p.cropId ? { ...p, grown: p.grown + seg } : p)) : out.plots,
+      fenceHp: Math.min(fenceMaxOf(out.day), out.fenceHp + BALANCE.fence.dayRegenPerSec * seg),
+    };
+    if (!cyc.warned && t1 >= C.daySec - C.duskWarnSec) { out = { ...out, cycle: { ...out.cycle, warned: true } }; events.push('dusk'); }
+  } else out = nightStep(out, seg, (t0 + t1) / 2 - C.daySec, events);
+  return out;
+}
+
+/** Một nhịp đồng hồ game. Thuần hàm: gọi lặp với dt nhỏ (≤ maxTickSec). */
+export function stepClock(s: GameState, dtIn: number): ClockResult {
+  let dt = Math.max(0, Math.min(dtIn, C.maxTickSec));
+  const events: ClockEvent[] = [];
+  let g = s, report: NightReport | undefined;
+  while (dt > 1e-6) {
+    const t = g.cycle.t;
+    const boundary = t < C.daySec ? C.daySec : CYCLE_SEC;
+    const seg = Math.min(dt, boundary - t);
+    g = advance(g, seg, events);
+    dt -= seg;
+    const nt = g.cycle.t;
+    if (nt >= CYCLE_SEC - 1e-6) {
+      const r = endNight(g);
+      g = { ...r.state, cycle: { ...r.state.cycle, t: 0, warned: false } };
+      report = r.report;
+      events.push('nightEnd');
+    } else if (nt >= C.daySec - 1e-6 && !g.cycle.night && t < C.daySec) {
+      g = startNight({ ...g, cycle: { ...g.cycle, t: C.daySec } });
+      events.push('nightStart');
+    }
+  }
+  return { state: g, events, report };
+}
+
+/** Mở game giữa đêm: tua nốt phần đêm còn lại (chỉ máy móc phòng thủ) để không né được đêm bằng cách thoát game. */
+export function settleOpenedGame(s: GameState): ClockResult {
+  const events: ClockEvent[] = [];
+  if (s.cycle.t < C.daySec) return { state: s, events };
+  let g = s.cycle.night ? s : startNight(s), report: NightReport | undefined;
+  for (let i = 0; i < CYCLE_SEC && !report; i++) {
+    const r = stepClock(g, 1);
+    g = r.state; report = r.report; events.push(...r.events);
+  }
+  return { state: g, events, report };
+}
+
+export const fenceMax = (s: GameState): number => fenceMaxOf(s.day);
+export const repairCost = (s: GameState): number => Math.ceil((fenceMax(s) - s.fenceHp) * BALANCE.fence.repairGoldPerHp);
+
+/** Sửa hàng rào bằng xu (sửa tối đa trong khả năng chi trả). */
+export function repairFence(s: GameState): Result {
+  const gap = fenceMax(s) - s.fenceHp;
+  if (gap < 1) return fail('Rào còn nguyên.');
+  const per = BALANCE.fence.repairGoldPerHp;
+  const hp = Math.min(gap, Math.floor(s.gold / per));
+  if (hp < 1) return fail('Không đủ Xu để sửa rào.');
+  return ok({ ...s, gold: s.gold - Math.ceil(hp * per), fenceHp: Math.min(fenceMax(s), s.fenceHp + hp) }, `🧱 Sửa rào +${Math.round(hp)} máu.`);
+}
+
+/** Tiêu năng lượng khi bắt đầu đánh một con quái ban ngày. */
+export function spendEnergy(s: GameState, n: number): Result {
+  if (s.energy < n) return fail('Hết năng lượng! Năng lượng tự hồi dần theo thời gian.');
+  return ok({ ...s, energy: s.energy - n });
+}

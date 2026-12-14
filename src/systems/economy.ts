@@ -26,7 +26,7 @@ export function buyOffer(s: GameState, offer: ShopOffer): Result {
       next = { ...next, gold: next.gold + r.amount };
       break;
     case 'energy':
-      next = { ...next, energy: Math.max(next.energy, BALANCE.energyPerDay) };
+      next = { ...next, energy: Math.max(next.energy, BALANCE.energy.max) };
       break;
     case 'fullHeal':
       next = { ...next, hp: maxHpOf(next.day) };

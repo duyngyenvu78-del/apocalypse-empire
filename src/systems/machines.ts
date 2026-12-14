@@ -1,10 +1,11 @@
-import { BALANCE, machineMult, nightWave, upgradeSec } from '@/core/balance';
+import { BALANCE, machineMult, upgradeSec } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { addResources, hasResources } from '@/core/stateUtils';
 import type { GameState, Machine, MachineKind } from '@/core/types';
 import { MACHINES, machineUpgradeCost, machineUpgradeGold } from '@/data/machines';
 import { AD_DEFS } from '@/data/shop';
 import { RESOURCES } from '@/data/resources';
+import { adsUsedToday, dayKeyOf } from './clock';
 
 export type MachineStatus = 'ok' | 'empty' | 'nopower' | 'upgrading';
 export const STATUS_LABEL: Record<MachineStatus, string> = { ok: 'Hoạt động', empty: 'Hết nhiên liệu/đạn', nopower: 'Mất điện', upgrading: 'Đang nâng cấp' };
@@ -68,7 +69,7 @@ export function startUpgrade(s: GameState, id: string, now = Date.now()): Result
 export function canSpeedUp(s: GameState, id: string): string | null {
   const m = s.machines.list.find((x) => x.id === id);
   if (!m?.upgrade) return 'Máy không đang nâng cấp.';
-  if ((s.adsToday.speedUp ?? 0) >= (AD_DEFS.speedUp.dailyLimit ?? 0)) return 'Hết lượt rút ngắn hôm nay.';
+  if ((adsUsedToday(s).speedUp ?? 0) >= (AD_DEFS.speedUp.dailyLimit ?? 0)) return 'Hết lượt rút ngắn hôm nay.';
   return null;
 }
 
@@ -78,7 +79,8 @@ export function speedUp(s: GameState, id: string, now = Date.now()): Result {
   const m = s.machines.list.find((x) => x.id === id)!;
   const left = m.upgrade!.endsAt - now;
   const cut = Math.max(BALANCE.machines.adCutMinSec * 1000, left * BALANCE.machines.adCutPct);
-  const base = { ...s, adsToday: { ...s.adsToday, speedUp: (s.adsToday.speedUp ?? 0) + 1 } };
+  const used = adsUsedToday(s, now);
+  const base = { ...s, adsDate: dayKeyOf(now), adsToday: { ...used, speedUp: (used.speedUp ?? 0) + 1 } };
   return ok(patch(base, id, { upgrade: { ...m.upgrade!, endsAt: m.upgrade!.endsAt - cut } }), `⏩ Giảm ${Math.round(Math.min(cut, left) / 1000)} giây.`);
 }
 
@@ -108,23 +110,3 @@ export function consumeSupply(s: GameState, usage: Record<string, number>): Game
 /** Sức mạnh phòng thủ hiện tại (chỉ máy đang hoạt động). */
 export const defensePower = (s: GameState): number =>
   machineViews(s).reduce((a, v) => a + (v.status === 'ok' ? MACHINES[v.m.kind].nightPower * machineMult(v.m.level) : 0), 0);
-
-/** Đêm quái tấn công: phòng thủ thiếu thì mất máu + xu; máy hoạt động tiêu hao tiếp tế. */
-export function resolveNight(s: GameState, maxHp: number): { state: GameState; lines: string[] } {
-  const wave = nightWave(s.day);
-  if (wave <= 0) return { state: s, lines: ['🌙 Đêm yên tĩnh.'] };
-  const def = defensePower(s);
-  const views = machineViews(s);
-  const list = s.machines.list.map((m) => {
-    const sup = MACHINES[m.kind].supply;
-    const v = views.find((x) => x.m.id === m.id)!;
-    return sup && v.status === 'ok' ? { ...m, supply: Math.max(0, m.supply - Math.ceil(sup.cap * BALANCE.machines.nightSupplyUsePct)) } : m;
-  });
-  let out = setList(s, list);
-  const deficit = Math.max(0, 1 - def / wave);
-  if (deficit <= 0) return { state: out, lines: [`🛡️ Máy móc chặn đứng đợt tấn công (phòng thủ ${Math.round(def)}/${Math.round(wave)}).`] };
-  const hpLoss = Math.round(maxHp * BALANCE.machines.deficitHpPct * deficit);
-  const goldLoss = Math.round(s.gold * BALANCE.machines.deficitGoldPct * deficit);
-  out = { ...out, hp: Math.max(1, out.hp - hpLoss), gold: out.gold - goldLoss };
-  return { state: out, lines: [`💥 Phòng thủ yếu (${Math.round(def)}/${Math.round(wave)})! Quái tràn vào: -${hpLoss} ❤️, -${goldLoss} 🪙. Hãy nâng cấp/tiếp tế máy.`] };
-}

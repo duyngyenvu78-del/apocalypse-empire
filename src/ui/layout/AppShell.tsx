@@ -1,7 +1,8 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { isMuted, playSfx, setMuted, subscribeMuted } from '@/audio/audio';
-import { foodNeedOf, maxHpOf } from '@/core/balance';
-import { useGame } from '@/store/gameStore';
+import { BALANCE, foodNeedOf, maxHpOf } from '@/core/balance';
+import { isNightAt } from '@/systems/clock';
+import { useActions, useGame } from '@/store/gameStore';
 import { type TabId, useUiStore } from '@/store/uiStore';
 import { AdOverlay } from '../components/AdOverlay';
 import { ProgressBar } from '../components/ProgressBar';
@@ -17,6 +18,7 @@ import { QuestsScreen, useClaimableQuests } from '../screens/QuestsScreen';
 import { SocialScreen } from '../screens/SocialScreen';
 import { Avatar } from '../components/Avatar';
 import { NightReportModal } from '../components/NightReportModal';
+import { DaySplash } from '../components/DaySplash';
 
 const TABS: { id: TabId; icon: string; label: string }[] = [
   { id: 'base', icon: '🏚️', label: 'Căn cứ' },
@@ -32,6 +34,9 @@ function TopBar() {
   const muted = useSyncExternalStore(subscribeMuted, isMuted);
   const max = maxHpOf(g.day);
   const need = foodNeedOf(g.day);
+  const C = BALANCE.cycle, t = g.cycle.t, night = isNightAt(t);
+  const phaseLeft = Math.max(0, Math.ceil((night ? C.daySec + C.nightSec - t : C.daySec - t)));
+  const dusk = !night && C.daySec - t <= C.duskWarnSec;
   return (
     <header className="topbar">
       <div className="topbar-row">
@@ -44,6 +49,7 @@ function TopBar() {
         </div>
       </div>
       <div className="chips">
+        <span className={`chip ${dusk ? 'warn' : ''}`}>{night ? '🌙' : '☀️'} {Math.floor(phaseLeft / 60)}:{String(phaseLeft % 60).padStart(2, '0')}</span>
         <span className="chip">⚡ {g.energy}</span>
         <span className="chip" style={{ color: 'var(--gold)' }}>🪙 {fmt(g.gold)}</span>
         <span className="chip" style={{ color: 'var(--gem)' }}>💎 {fmt(g.gems)}</span>
@@ -52,6 +58,11 @@ function TopBar() {
           {muted ? '🔇' : '🔊'}
         </button>
       </div>
+      <div className={`cycle-bar ${night ? 'night' : ''}`}>
+        <i style={{ width: `${(night ? (t - C.daySec) / C.nightSec : t / C.daySec) * 100}%` }} />
+      </div>
+      {dusk && <div className="alert-line">🚨 Đêm đang đến!</div>}
+      {g.cycle.night?.attacking && <div className="alert-line">🧱 Rào đang bị tấn công!</div>}
     </header>
   );
 }
@@ -61,6 +72,21 @@ export function AppShell() {
   const setTab = useUiStore((s) => s.setTab);
   const inRun = useGame((g) => g.run !== null);
   const claimable = useClaimableQuests();
+  const act = useActions();
+
+  // Đồng hồ ngày-đêm: chỉ chạy khi game đang hiển thị; mở game / quay lại tab thì chốt ngày thật.
+  useEffect(() => {
+    act.openGame();
+    let last = performance.now();
+    const id = setInterval(() => {
+      const now = performance.now(), dt = (now - last) / 1000;
+      last = now;
+      if (!document.hidden) act.tick(dt);
+    }, 1000);
+    const onVis = () => { last = performance.now(); if (!document.hidden) act.checkDays(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVis); };
+  }, [act]);
 
   return (
     <div
@@ -95,6 +121,7 @@ export function AppShell() {
         </>
       )}
       <NightReportModal />
+      <DaySplash />
       <Toasts />
       <AdOverlay />
     </div>

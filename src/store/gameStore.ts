@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { Result } from '@/core/result';
-import { SAVE_VERSION, createInitialState, migrateGame, toLeaderboardEntry } from '@/core/stateUtils';
+import { BALANCE } from '@/core/balance';
+import { SAVE_VERSION, addResources, createInitialState, migrateGame, toLeaderboardEntry } from '@/core/stateUtils';
 import type { AdPlacement, CropId, GameState, LocationId, MachineKind, ResourceId } from '@/core/types';
 import type { ShopOffer } from '@/data/shop';
 import { playSfx } from '@/audio/audio';
@@ -17,9 +18,10 @@ import * as exp from '@/systems/expedition';
 import { buyPlot, harvest, plant } from '@/systems/farming';
 import * as mach from '@/systems/machines';
 import * as wm from '@/systems/worldmap';
-import { checkWeeklyReset, needsWeeklyReset, supplyPoint, weekEndsAt } from '@/systems/territory';
+import { checkWeeklyReset as settleTerritoryWeek, needsWeeklyReset, supplyPoint, weekEndsAt } from '@/systems/territory';
+import { checkDailyReset, checkWeeklyReset, hitNight, repairFence, settleOpenedGame, spendEnergy, stepClock, type ClockEvent, type NightReport } from '@/systems/clock';
 import type { Poi } from '@/data/worldMap';
-import { doubleRest, endDay, useMedicineAtBase } from '@/systems/survival';
+import { doubleRest, useMedicineAtBase } from '@/systems/survival';
 import { useUiStore } from './uiStore';
 
 interface GameActions {
@@ -27,7 +29,17 @@ interface GameActions {
   harvest: (plot: number) => void;
   buyPlot: () => void;
   craft: (recipeId: string) => void;
-  endDay: () => void;
+  /** Nhịp đồng hồ ngày-đêm (giây thực đã trôi khi game đang hiển thị). */
+  tick: (dt: number) => void;
+  /** Mở game: chốt ngày/tuần thật, tua nốt đêm dang dở. */
+  openGame: () => void;
+  /** Quay lại tab: chỉ kiểm tra ngày/tuần thật (đồng hồ không chạy khi ẩn). */
+  checkDays: () => void;
+  repairFence: () => void;
+  /** Cảnh canvas: trả năng lượng khi bắt đầu đánh quái ban ngày. */
+  engage: () => boolean;
+  killReward: (r: { kind: string; amount: number }) => void;
+  hitNight: (dmg: number) => void;
   healAtBase: () => void;
   buy: (offer: ShopOffer) => void;
   equip: (weaponId: string) => void;
@@ -87,6 +99,18 @@ export const useGameStore = create<GameStore>()(
         return true;
       };
 
+      const handleClockEvents = (events: ClockEvent[], report?: NightReport) => {
+        const ui = useUiStore.getState();
+        if (events.includes('dusk')) { ui.toast('🚨 Đêm đang đến! Củng cố hàng rào!', 'error'); playSfx('siren'); }
+        if (events.includes('nightStart')) playSfx('roar');
+        if (events.includes('breach')) ui.toast('💥 Rào bị phá! Quái cướp lương thực và xu.', 'error');
+        if (report) {
+          playSfx('newDay');
+          ui.showNightReport(report);
+          void leaderboardService.submitScore(toLeaderboardEntry(get().game));
+        }
+      };
+
       const actions: GameActions = {
         plant: (i, c) => void (apply((g) => plant(g, i, c)) && playSfx('plant')),
         harvest: (i) => void apply((g) => harvest(g, i)),
@@ -111,14 +135,41 @@ export const useGameStore = create<GameStore>()(
         retreat: () => void apply(exp.retreat),
         closeRun: () => void apply(exp.closeRun),
 
-        endDay: () => {
-          const res = endDay(get().game);
-          if ('error' in res) return useUiStore.getState().toast(res.error, 'error');
-          set({ game: trackQuests(get().game, res.state) });
-          playSfx('newDay');
-          useUiStore.getState().showNightReport(res.report);
-          void leaderboardService.submitScore(toLeaderboardEntry(res.state));
+        tick: (dt) => {
+          const before = get().game;
+          const r = stepClock(before, dt);
+          const g = mach.settleMachines(r.state);
+          set({ game: r.report ? trackQuests(before, g) : g });
+          handleClockEvents(r.events, r.report);
         },
+        openGame: () => {
+          actions.checkDays();
+          const r = settleOpenedGame(get().game);
+          if (r.state !== get().game) set({ game: trackQuests(get().game, r.state) });
+          handleClockEvents(r.events.filter((e) => e === 'nightEnd'), r.report);
+          void actions.syncTerritory();
+        },
+        checkDays: () => {
+          const now = Date.now(), before = get().game;
+          const d = checkDailyReset(before, now);
+          const w = checkWeeklyReset(d.state, now);
+          if (w.state !== before) set({ game: trackQuests(before, w.state) });
+          if (d.isNew) { playSfx('newDay'); useUiStore.getState().showDaySplash(w.state.day); }
+        },
+        repairFence: () => void apply(repairFence),
+        engage: () => {
+          const r = spendEnergy(get().game, BALANCE.dayMonsters.energyPerEngage);
+          if (!r.ok) { useUiStore.getState().toast(r.error, 'error'); return false; }
+          set({ game: r.state });
+          return true;
+        },
+        killReward: (r) => {
+          const g = get().game;
+          const res = r.kind === 'gold' ? g.resources : addResources(g.resources, { [r.kind]: r.amount });
+          const n = { ...g, gold: g.gold + (r.kind === 'gold' ? r.amount : 0), resources: res, stats: { ...g.stats, kills: g.stats.kills + 1 } };
+          set({ game: trackQuests(g, n) });
+        },
+        hitNight: (dmg) => set({ game: hitNight(get().game, dmg) }),
 
         watchAd: async (placement) => {
           const g = get().game;
@@ -171,7 +222,7 @@ export const useGameStore = create<GameStore>()(
           if (!needsWeeklyReset(get().game, now)) return;
           const wk = get().game.territory.weekId;
           const board = wk > 0 ? await territoryService.board(wk, weekEndsAt(wk)) : {};
-          const n = checkWeeklyReset(get().game, now, board);
+          const n = settleTerritoryWeek(get().game, now, board);
           set({ game: n });
           if (n.territory.last?.weekId === wk) useUiStore.getState().toast(n.territory.last.message);
         },

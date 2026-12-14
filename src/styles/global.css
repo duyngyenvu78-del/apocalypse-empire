@@ -229,3 +229,14 @@ button.plot { color: inherit; }
 .wm-sheet { position: absolute; left: 8px; right: 8px; bottom: 8px; background: rgba(15,20,15,.96); border: 1px solid var(--line); border-radius: 14px; padding: 12px; max-height: 70%; overflow-y: auto; }
 .wm-sheet p { margin: 6px 0; }
 .wm-march { bottom: auto; top: 56px; padding: 8px 12px; text-align: center; }
+
+/* Chu kỳ ngày-đêm, cảnh báo, màn "NGÀY X" */
+.cycle-bar { height: 4px; margin-top: 6px; border-radius: 2px; background: #ffffff14; overflow: hidden; }
+.cycle-bar i { display: block; height: 100%; background: linear-gradient(90deg, #f7c948, #ffe27a); transition: width 1s linear; }
+.cycle-bar.night i { background: linear-gradient(90deg, #4a5fc1, #8fa4ff); }
+.alert-line { margin-top: 6px; padding: 3px 8px; border-radius: 6px; background: #b3261e; color: #fff; font-weight: 800; font-size: 13px; text-align: center; animation: alert-blink 1s ease-in-out infinite; }
+@keyframes alert-blink { 50% { opacity: .55; } }
+.day-splash { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: #000c; animation: splash-bg 2.2s ease-in-out forwards; cursor: pointer; }
+.day-splash-text { font-size: 56px; font-weight: 900; letter-spacing: .12em; color: #fff; text-shadow: 0 0 24px var(--accent); animation: splash-text 2.2s ease-in-out forwards; }
+@keyframes splash-bg { 0% { opacity: 0; } 25% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes splash-text { 0% { opacity: 0; transform: scale(.85); } 30% { opacity: 1; transform: scale(1); } 100% { opacity: 1; transform: scale(1.06); } }

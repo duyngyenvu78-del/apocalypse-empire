@@ -2,12 +2,10 @@ import { QUESTS, type QuestDef, type QuestMetric } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { addResources } from '@/core/stateUtils';
 import type { GameState } from '@/core/types';
+import { dayKeyOf } from './clock';
 
-/** Ngày địa phương (YYYY-MM-DD): nhiệm vụ làm mới lúc 0h theo giờ máy người chơi. */
-export const questDayKey = (now = Date.now()): string => {
-  const d = new Date(now);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+/** Nhiệm vụ làm mới theo dayKey thật (ngày địa phương, 0h giờ máy người chơi). */
+export const questDayKey = dayKeyOf;
 
 /** Trạng thái nhiệm vụ của hôm nay (qua ngày → trống). */
 export function questsToday(s: GameState, now = Date.now()): GameState['quests'] {

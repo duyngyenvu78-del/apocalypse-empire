@@ -6,6 +6,7 @@ import { BaseScene } from '@/game/baseScene';
 import { useActions, useGame } from '@/store/gameStore';
 import { plotStatus } from '@/systems/farming';
 import { STATUS_LABEL, machineViews } from '@/systems/machines';
+import { fenceMax, isNightAt, nightActive } from '@/systems/clock';
 
 /** Bản đồ căn cứ vẽ bằng Canvas. Bấm (Pointer Events) vào quái để tấn công. */
 export function BaseCanvas({ onSlot }: { onSlot?: (slot: number) => void }) {
@@ -14,6 +15,11 @@ export function BaseCanvas({ onSlot }: { onSlot?: (slot: number) => void }) {
   const scene = useRef<BaseScene | null>(null);
   const plots = useGame((g) => g.plots);
   const day = useGame((g) => g.day);
+  const cycleT = useGame((g) => g.cycle.t);
+  const active = useGame((g) => nightActive(g.cycle.night));
+  const attacking = useGame((g) => !!g.cycle.night?.attacking);
+  const fenceHp = useGame((g) => g.fenceHp);
+  const fenceCap = useGame(fenceMax);
   const equipped = useGame((g) => g.equipped);
   const look = useGame((g) => g.cosmetics.equipped);
   const machines = useGame((g) => g.machines);
@@ -22,9 +28,17 @@ export function BaseCanvas({ onSlot }: { onSlot?: (slot: number) => void }) {
 
   if (!scene.current) scene.current = new BaseScene();
   // Dữ liệu game đưa vào cảnh mỗi lần render; không cần khởi động lại vòng lặp.
-  scene.current.plots = plots.map((p) => plotStatus(p, day).status);
+  scene.current.plots = plots.map((p) => plotStatus(p).status);
   scene.current.weapon = getWeapon(equipped);
   scene.current.day = day;
+  scene.current.setClock(cycleT);
+  scene.current.nightActive = active;
+  scene.current.attacking = attacking;
+  scene.current.fenceHp = fenceHp;
+  scene.current.fenceMax = fenceCap;
+  scene.current.onKill = act.killReward;
+  scene.current.onEngage = act.engage;
+  scene.current.onNightHit = act.hitNight;
   scene.current.slots = machines.slots;
   scene.current.machines = machineViews({ machines } as GameState);
   scene.current.onSlot = onSlot ?? null;
@@ -90,7 +104,7 @@ export function BaseCanvas({ onSlot }: { onSlot?: (slot: number) => void }) {
     <div className="base-canvas" ref={wrap}>
       {info}
       <canvas ref={cv} onPointerDown={onPointerDown} />
-      <div className="canvas-hint">Chạm zombie để tấn công · chạm ô + để đặt máy</div>
+      <div className="canvas-hint">{isNightAt(cycleT) ? '🌙 Đêm: chạm quái để đánh · máy móc tự bắn' : '☀️ Chạm zombie để đánh (tốn ⚡1) · chạm ô + để đặt máy'}</div>
     </div>
   );
 }

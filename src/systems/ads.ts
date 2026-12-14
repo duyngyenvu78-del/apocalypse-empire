@@ -8,7 +8,9 @@ import { AD_DEFS, CHEST_TIER_WEIGHTS, CRITICAL_HP_PCT, FREE_CHEST } from '@/data
 import { DEFAULT_FREE_CHEST } from '@/core/stateUtils';
 import { WEAPONS } from '@/data/weapons';
 
-const todayKey = (now: number): string => new Date(now).toISOString().slice(0, 10);
+import { adsUsedToday, dayKeyOf } from './clock';
+
+const todayKey = dayKeyOf;
 
 /** Trạng thái Rương sinh tồn: lượt còn lại hôm nay và thời gian chờ (ms). */
 export function chestStatus(s: GameState, now = Date.now()): { left: number; waitMs: number } {
@@ -23,7 +25,7 @@ export const adGoldReward = (day: number): number => Math.round((100 * rewardSca
 
 export function adsLeft(s: GameState, placement: AdPlacement): number {
   const limit = AD_DEFS[placement].dailyLimit;
-  return limit === undefined ? Infinity : Math.max(0, limit - (s.adsToday[placement] ?? 0));
+  return limit === undefined ? Infinity : Math.max(0, limit - (adsUsedToday(s)[placement] ?? 0));
 }
 
 /** Nhận thưởng sau khi người chơi xem xong quảng cáo (không gồm doubleLoot – xem expedition.doubleReward). */
@@ -35,8 +37,9 @@ export function applyAdReward(s: GameState, placement: Exclude<AdPlacement, 'dou
     if (left <= 0) return fail('Hết lượt mở rương hôm nay.');
     if (waitMs > 0) return fail('Rương đang hồi, hãy chờ thêm.');
   }
-  const used = { ...s.adsToday, [placement]: (s.adsToday[placement] ?? 0) + 1 };
-  const base: GameState = { ...s, adsToday: used };
+  const prevAds = adsUsedToday(s, now);
+  const used = { ...prevAds, [placement]: (prevAds[placement] ?? 0) + 1 };
+  const base: GameState = { ...s, adsToday: used, adsDate: todayKey(now) };
 
   switch (placement) {
     case 'gold': {

@@ -1,10 +1,11 @@
-import { BALANCE, maxHpOf } from './balance';
+import { BALANCE, fenceMaxOf, maxHpOf } from './balance';
 import type { GameState, Resources, ResourceId } from './types';
 import { DEFAULT_COSMETICS } from '@/data/cosmetics';
 import { STARTER_WEAPON_ID } from '@/data/weapons';
 import { RESOURCE_IDS } from '@/data/resources';
 import { initialTerritory } from '@/systems/territory';
 import { initialWorld } from '@/systems/worldmap';
+import { dayKeyOf, initialCycle, weekKeyOf } from '@/systems/clock';
 import type { LeaderboardEntry } from '@/services/remote/types';
 
 /**
@@ -15,9 +16,11 @@ import type { LeaderboardEntry } from '@/services/remote/types';
  *  4 – thêm world (bản đồ thế giới: sương mù, chuyến đi).
  *  5 – bản đồ 60x60 có khu vực: sương mù/chuyến đi cũ bị reset; thêm poi, contrib, zones.
  *  6 – thêm territory (đóng góp tuần cho điểm chiến lược); save cũ lấy mặc định.
+ *  7 – ngày sinh tồn = ngày thật (dayKey/weekKey/adsDate), chu kỳ ngày-đêm (cycle), rào (fenceHp), cây lớn theo giây (plots.grown).
+ *      Save cũ: giữ `day` làm điểm bắt đầu, đặt dayKey/weekKey hôm nay, reset trạng thái nhận hôm nay.
  * Đổi cấu trúc save: tăng số này và bổ sung bước vào migrateGame().
  */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 export const DEFAULT_FREE_CHEST = { date: '', count: 0, readyAt: 0 };
 
@@ -28,6 +31,8 @@ export function createInitialState(): GameState {
   const s = BALANCE.start;
   return {
     version: SAVE_VERSION,
+    dayKey: '', // '' = chưa khởi tạo: checkDailyReset đặt dayKey hôm nay và chiếu "NGÀY 1"
+    weekKey: weekKeyOf(),
     profile: { playerId: crypto.randomUUID(), name: 'Người sống sót' },
     day: 1,
     bestDay: 1,
@@ -38,8 +43,9 @@ export function createInitialState(): GameState {
     resources: { ...emptyResources(), food: s.food, medicine: s.medicine, ammo: s.ammo },
     weapons: { [STARTER_WEAPON_ID]: 1 },
     equipped: STARTER_WEAPON_ID,
-    plots: Array.from({ length: BALANCE.plots.initial }, () => ({ cropId: null, plantedDay: 0 })),
+    plots: Array.from({ length: BALANCE.plots.initial }, () => ({ cropId: null, plantedDay: 0, grown: 0 })),
     adsToday: {},
+    adsDate: dayKeyOf(),
     freeChest: { ...DEFAULT_FREE_CHEST },
     stats: { kills: 0, expeditions: 0, deaths: 0 },
     cosmetics: {
@@ -48,6 +54,8 @@ export function createInitialState(): GameState {
     },
     quests: { date: '', progress: {}, claimed: [] },
     machines: { slots: BALANCE.machines.slotsInitial, list: [] },
+    fenceHp: fenceMaxOf(1),
+    cycle: initialCycle(),
     world: initialWorld(),
     territory: initialTerritory(),
     run: null,
@@ -62,14 +70,26 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
   const d = createInitialState();
   if (!old) return d;
   const owned = new Set([...d.cosmetics.owned, ...(old.cosmetics?.owned ?? [])]);
+  const v = old.version ?? 0, today = dayKeyOf();
+  // v<7: `day` cũ làm điểm bắt đầu ngày sinh tồn; reset mọi trạng thái "đã nhận hôm nay" theo ngày thật.
+  const legacy: Partial<GameState> = v < 7
+    ? {
+        dayKey: today, weekKey: weekKeyOf(), adsToday: {}, adsDate: today, freeChest: { date: today, count: 0, readyAt: 0 },
+        quests: { date: today, progress: {}, claimed: [] },
+      }
+    : {};
   return {
     ...d,
     ...old,
+    ...legacy,
     version: SAVE_VERSION,
     resources: { ...d.resources, ...old.resources }, // tài nguyên mới (mảnh ghép) = 0
     stats: { ...d.stats, ...old.stats },
     cosmetics: { owned: [...owned], equipped: { ...d.cosmetics.equipped, ...old.cosmetics?.equipped } },
-    quests: { ...d.quests, ...old.quests },
+    quests: legacy.quests ?? { ...d.quests, ...old.quests },
+    plots: (old.plots ?? d.plots).map((p) => ({ ...p, grown: p.grown ?? (p.cropId && v < 7 ? Math.max(0, (old.day ?? 1) - (p.plantedDay ?? 0)) * BALANCE.cycle.growSecPerDay : 0) })),
+    fenceHp: Math.min(old.fenceHp ?? fenceMaxOf(old.day ?? 1), fenceMaxOf(old.day ?? 1)),
+    cycle: { ...d.cycle, ...old.cycle },
     machines: { ...d.machines, ...old.machines },
     // Save cũ dùng lưới 36x36 nên chỉ số ô không còn đúng: bắt đầu lại sương mù.
     territory: { ...d.territory, ...old.territory },

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { BALANCE, foodNeedOf, maxHpOf, nightWave } from '@/core/balance';
+import { BALANCE, foodNeedOf, maxHpOf, nightCount } from '@/core/balance';
+import { adsUsedToday, fenceMax, isNightAt, repairCost } from '@/systems/clock';
 import { MACHINES, MACHINE_LIST, machineUpgradeCost, machineUpgradeGold } from '@/data/machines';
 import { STATUS_LABEL, defensePower, machineViews, nextSlotCost } from '@/systems/machines';
 import { AD_DEFS } from '@/data/shop';
@@ -20,7 +21,6 @@ import { upgradeSec } from '@/core/balance';
 
 function Farm() {
   const plots = useGame((g) => g.plots);
-  const day = useGame((g) => g.day);
   const gold = useGame((g) => g.gold);
   const state = useGame((g) => g);
   const act = useActions();
@@ -31,7 +31,7 @@ function Farm() {
     <>
       <div className="plots">
         {plots.map((p, i) => {
-          const st = plotStatus(p, day);
+          const st = plotStatus(p);
           if (st.status === 'empty')
             return (
               <button key={i} className="plot" onClick={() => setPicking(i)}>
@@ -51,7 +51,7 @@ function Farm() {
             <div key={i} className="plot">
               <span className="big" style={{ opacity: 0.6 }}>🌱</span>
               <span className="small">{crop.name}</span>
-              <span className="small muted">còn {st.daysLeft} ngày</span>
+              <span className="small muted">còn {mmss(st.secLeft * 1000)}</span>
             </div>
           );
         })}
@@ -63,7 +63,7 @@ function Farm() {
           </button>
         )}
       </div>
-      <p className="muted" style={{ marginTop: 8 }}>Cây lớn lên khi bạn kết thúc ngày. Thu hoạch xong ô đất trống lại.</p>
+      <p className="muted" style={{ marginTop: 8 }}>Cây chỉ lớn vào ban ngày của đồng hồ game (☀️). Thu hoạch xong ô đất trống lại.</p>
 
       {picking !== null && (
         <Modal title="Chọn hạt giống" onClose={() => setPicking(null)}>
@@ -73,7 +73,7 @@ function Farm() {
               <div className="grow">
                 <b>{c.name}</b>
                 <div className="muted">
-                  {c.growDays} ngày → {Object.entries(c.yield).map(([id, n]) => `${RESOURCES[id as keyof typeof RESOURCES].icon}${n}`).join(' ')}
+                  {Math.round(c.growDays * BALANCE.cycle.growSecPerDay / 60 * 10) / 10} phút ban ngày → {Object.entries(c.yield).map(([id, n]) => `${RESOURCES[id as keyof typeof RESOURCES].icon}${n}`).join(' ')}
                 </div>
               </div>
               <button
@@ -126,14 +126,14 @@ function Machines({ onBuild }: { onBuild: (slot: number) => void }) {
   const views = machineViews(g);
   const free = Array.from({ length: g.machines.slots }, (_, i) => i).find((i) => !g.machines.list.some((m) => m.slot === i));
   const slotCost = nextSlotCost(g);
-  const wave = nightWave(g.day), def = defensePower(g);
-  const speedLeft = (AD_DEFS.speedUp.dailyLimit ?? 0) - (g.adsToday.speedUp ?? 0);
+  const wave = nightCount(g.day), def = defensePower(g);
+  const speedLeft = (AD_DEFS.speedUp.dailyLimit ?? 0) - (adsUsedToday(g).speedUp ?? 0);
 
   return (
     <>
       <div className="card">
-        <b>Phòng thủ đêm: {Math.round(def)} / {Math.round(wave)}</b>
-        <div className="muted">{wave <= 0 ? `Ngày 1-${BALANCE.machines.graceDays} chưa bị tấn công.` : def >= wave ? '🛡️ Đủ sức chặn đợt tấn công đêm nay.' : '⚠️ Chưa đủ! Nâng cấp, tiếp tế hoặc xây thêm máy.'}</div>
+        <b>Đêm nay: {wave} quái · sức máy {Math.round(def)}</b>
+        <div className="muted">{wave <= 0 ? `Ngày sinh tồn 1-${BALANCE.night.graceDays} chưa bị tấn công đêm.` : 'Quái kéo thành đợt, đập rào. Máy móc và bạn (chạm quái) cùng chống đỡ. Máy cần đạn/nhiên liệu/điện!'}</div>
         <div className="row" style={{ marginTop: 8 }}>
           <button className="btn primary grow" disabled={free === undefined} onClick={() => free !== undefined && onBuild(free)}>➕ Đặt máy ({g.machines.list.length}/{g.machines.slots})</button>
           {slotCost !== null && <button className="btn grow" disabled={g.gold < slotCost} onClick={act.buySlot}>🔓 Mở ô 🪙 {fmt(slotCost)}</button>}
@@ -244,7 +244,10 @@ export function BaseScreen() {
           <div>
             <b>Sinh tồn · Kỷ lục Ngày {g.bestDay}</b>
             <div className="muted">
-              Cuối ngày cần ăn <b>{need}</b> 🥫 (có {g.resources.food}). Trang bị: {weapon.icon} {weapon.name}
+              Hết mỗi đêm cần ăn <b>{need}</b> 🥫 (có {g.resources.food}). Trang bị: {weapon.icon} {weapon.name}
+            </div>
+            <div className="small" style={{ marginTop: 4, color: g.fenceHp < fenceMax(g) * 0.4 ? 'var(--warn)' : undefined }}>
+              🧱 Rào {Math.round(g.fenceHp)}/{fenceMax(g)} · {isNightAt(g.cycle.t) ? '🌙 đang đêm' : '☀️ ban ngày (rào tự sửa chậm)'}
             </div>
             {short && <div className="small" style={{ color: 'var(--warn)' }}>⚠️ Thiếu thực phẩm – bạn sẽ bị đói!</div>}
           </div>
@@ -253,7 +256,9 @@ export function BaseScreen() {
           <button className="btn grow" disabled={g.resources.medicine < 1 || g.hp >= maxHpOf(g.day)} onClick={act.healAtBase}>
             💊 Dùng thuốc ({g.resources.medicine})
           </button>
-          <button className="btn primary grow" onClick={act.endDay}>🌙 Kết thúc ngày</button>
+          <button className="btn primary grow" disabled={g.fenceHp >= fenceMax(g) - 1 || g.gold < 1} onClick={act.repairFence}>
+            🧱 Sửa rào (🪙 {fmt(Math.min(repairCost(g), g.gold))})
+          </button>
         </div>
         {isCritical(g) && (
           <button className="btn ad block" style={{ marginTop: 8 }} disabled={adsLeft(g, 'heal') <= 0} onClick={() => void act.watchAd('heal')}>

@@ -1,5 +1,5 @@
 /** Âm thanh tổng hợp hoàn toàn bằng Web Audio API (không dùng file ngoài). */
-export type Sfx = 'click' | 'slash' | 'shoot' | 'roar' | 'pickup' | 'gold' | 'plant' | 'chest' | 'newDay';
+export type Sfx = 'click' | 'slash' | 'shoot' | 'roar' | 'pickup' | 'gold' | 'plant' | 'chest' | 'newDay' | 'siren';
 
 const MUTE_KEY = 'apocalypse-empire:muted';
 let ctx: AudioContext | null = null;
@@ -105,6 +105,9 @@ const SOUNDS: Record<Sfx, (c: AudioContext) => void> = {
   chest: (c) => {
     tone(c, { type: 'sawtooth', from: 120, to: 90, dur: 0.18, vol: 0.1 });
     [523, 659, 784, 1046].forEach((f, i) => tone(c, { type: 'triangle', from: f, dur: 0.2, vol: 0.12, delay: 0.15 + i * 0.08 }));
+  },
+  siren: (c) => {
+    for (let i = 0; i < 3; i++) tone(c, { type: 'sawtooth', from: 440, to: 740, dur: 0.45, vol: 0.09, delay: i * 0.5 });
   },
   newDay: (c) => {
     [392, 523, 659, 784].forEach((f, i) => tone(c, { type: 'sine', from: f, dur: 0.35, vol: 0.12, delay: i * 0.14 }));

@@ -6,7 +6,55 @@ import type { ResourceId, WeaponTier } from './types';
  */
 export const BALANCE = {
   start: { gold: 100, gems: 10, food: 12, medicine: 2, ammo: 30 },
-  energyPerDay: 3,
+  energyPerDay: 3, // năng lượng khi bắt đầu / khi sang ngày sinh tồn mới (tối thiểu)
+  energy: { max: 5, regenSec: 75 }, // tự hồi 1 điểm mỗi regenSec giây (chỉ khi game mở), tối đa max
+
+  /** Chu kỳ ngày-đêm của đồng hồ game (giây). Không liên quan "ngày sinh tồn" (ngày thật). */
+  cycle: {
+    daySec: 180, // ~3 phút sáng
+    nightSec: 120, // ~2 phút đêm
+    twilightSec: 18, // nửa độ dài chuyển sáng↔tối
+    duskWarnSec: 12, // báo "Đêm đang đến!" trước khi tối
+    nightDarkness: 0.72, // độ tối tối đa của lớp phủ ban đêm
+    maxTickSec: 1.5, // mỗi lần cập nhật đồng hồ chạy tối đa bấy nhiêu giây (chặn nhảy thời gian)
+    growSecPerDay: 90, // 1 "growDays" của cây = bấy nhiêu giây ban ngày
+  },
+
+  /** Quái ban ngày: ít, chậm, đánh tốn năng lượng, có thưởng. */
+  dayMonsters: {
+    limitBase: 2, extraEveryDays: 10, maxExtra: 2,
+    speedMult: 0.6,
+    respawnSec: 14,
+    energyPerEngage: 1, // 1 năng lượng cho mỗi con (lần đánh đầu tiên)
+    rewards: [ // weight; gold = amount × rewardScale(day)
+      { kind: 'gold', icon: '🪙', amount: 10, weight: 5 },
+      { kind: 'food', icon: '🥫', amount: 1, weight: 3 },
+      { kind: 'scrap', icon: '🔩', amount: 2, weight: 3 },
+      { kind: 'ammo', icon: '🟡', amount: 3, weight: 2 },
+      { kind: 'medicine', icon: '💊', amount: 1, weight: 1 },
+    ] as const,
+  },
+
+  /** Rào căn cứ & đợt tấn công ban đêm (mô phỏng ở đồng hồ game, chạy ở mọi tab). */
+  fence: {
+    maxBase: 300, maxPerDay: 6,
+    dayRegenPerSec: 0.5, // rào tự sửa chậm ban ngày
+    repairGoldPerHp: 0.5, // sửa tay bằng xu
+    minAfterBreach: 0.15, // rào bị phá: còn lại % máu tối đa (hỏng nặng)
+  },
+  night: {
+    waves: 3, // số đợt
+    spanPct: 0.7, // các đợt dàn trong % đầu của đêm
+    countBase: 5, countPerDay: 1.1, // số quái = base + perDay × (ngày − graceDays), bắt đầu sau graceDays
+    graceDays: 2, // ngày đầu không bị tấn công đêm
+    monsterHp: 45, // × hpScale(ngày)
+    monsterFenceDps: 3, // sát thương/giây lên rào mỗi con × atkScale(ngày)
+    aoeFactor: 2.5, // bẫy gai/phun lửa trúng nhiều con
+    breachFoodPct: 0.25, breachGoldPct: 0.15, // thua: mất % lương/xu
+    rewardGoldPerKill: 5, rewardGoldBase: 20, // thưởng nhỏ cuối đêm × rewardScale
+    maxVisual: 12, // số quái vẽ tối đa trên canvas
+    speedMult: 1.3, // quái đêm chạy nhanh hơn một chút
+  },
   plots: { initial: 3, max: 6, unlockCost: [250, 600, 1200] },
 
   /** Người chơi */
@@ -67,25 +115,17 @@ export const BALANCE = {
     upgradeSecGrowth: 1.55,
     adCutPct: 0.5, // mỗi lần xem quảng cáo giảm 50% thời gian còn lại
     adCutMinSec: 60,
-    nightSupplyUsePct: 0.4, // mỗi đêm máy hoạt động tiêu hao 40% sức chứa
-    graceDays: 2, // ngày đầu không bị tấn công đêm
-    waveBase: 8,
-    waveLinear: 0.25,
-    waveQuad: 0.004,
-    deficitHpPct: 0.6, // mất tối đa % máu tối đa khi phòng thủ = 0
-    deficitGoldPct: 0.3,
-    extraMonsterEveryDays: 5, // thêm 1 quái lảng vảng mỗi N ngày
-    maxExtraMonsters: 6,
   },
 } as const;
 
 /** Sức mạnh một máy theo cấp (dùng cho phòng thủ đêm & sát thương). */
 export const machineMult = (level: number): number => BALANCE.machines.powerGrowth ** (level - 1);
-/** Sức mạnh đợt tấn công ban đêm theo ngày. */
-export const nightWave = (day: number): number => {
-  const m = BALANCE.machines, d = day - 1;
-  return day <= m.graceDays ? 0 : m.waveBase * (1 + m.waveLinear * d + m.waveQuad * d * d);
+/** Số quái của đêm theo ngày sinh tồn (0 trong những ngày đầu). */
+export const nightCount = (day: number): number => {
+  const n = BALANCE.night;
+  return day <= n.graceDays ? 0 : Math.round(n.countBase + n.countPerDay * (day - n.graceDays));
 };
+export const fenceMaxOf = (day: number): number => BALANCE.fence.maxBase + BALANCE.fence.maxPerDay * (day - 1);
 export const upgradeGold = (base: number, level: number): number => Math.round(base * BALANCE.machines.upgradeGoldGrowth ** (level - 1));
 export const upgradeSec = (level: number): number => Math.round(BALANCE.machines.upgradeSecBase * BALANCE.machines.upgradeSecGrowth ** (level - 1));
 

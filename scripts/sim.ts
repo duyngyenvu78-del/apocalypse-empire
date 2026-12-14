@@ -6,7 +6,8 @@ import { createInitialState } from '../src/core/stateUtils';
 import { seededRng } from '../src/core/rng';
 import type { GameState, LocationId, ResourceId } from '../src/core/types';
 import { attack, closeRun, flee, proceed, retreat, startExpedition, useMedicine } from '../src/systems/expedition';
-import { endDay, useMedicineAtBase } from '../src/systems/survival';
+import { useMedicineAtBase } from '../src/systems/survival';
+import { CYCLE_SEC, checkDailyReset, stepClock } from '../src/systems/clock';
 import { plant, harvest, plotStatus } from '../src/systems/farming';
 import { sellResource, equip, buyOffer } from '../src/systems/economy';
 import { GOLD_OFFERS } from '../src/data/shop';
@@ -15,13 +16,14 @@ import { maxHpOf } from '../src/core/balance';
 
 const runs = Number(process.argv[2] ?? 20);
 const MAX_DAYS = 80;
+let simNow = Date.UTC(2030, 0, 1, 12);
 
 function must(r: ReturnType<typeof attack>, s: GameState): GameState { return r.ok ? r.state : s; }
 const power = (id: string) => { const w = WEAPONS.find((x) => x.id === id)!; return w.atk * (1 + w.critRate * 0.75) * (w.usesAmmo ? 1 : 1); };
 
 function playDay(s: GameState, rng: () => number): GameState {
   // farm
-  s.plots.forEach((p, i) => { if (plotStatus(p, s.day).status === 'ready') s = must(harvest(s, i), s); });
+  s.plots.forEach((p, i) => { if (plotStatus(p).status === 'ready') s = must(harvest(s, i), s); });
   s.plots.forEach((p, i) => { if (!p.cropId && s.gold > 60) s = must(plant(s, i, 'potato'), s); });
   // mua vũ khí tốt nhất có thể (ưu tiên mạnh nhất mua được, giữ lại 40 vàng)
   const canAmmo = s.resources.ammo >= 8 || s.gold >= 400;
@@ -66,8 +68,10 @@ function playDay(s: GameState, rng: () => number): GameState {
     if (id !== 'scrap' && id !== 'wood' && id !== 'cloth' && extra > 0) s = must(sellResource(s, id, extra), s);
     else if (extra > 0) s = must(sellResource(s, id, extra), s);
   });
-  const e = endDay(s);
-  return 'error' in e ? s : e.state;
+  // Một ngày sinh tồn = mở game ngày thật kế tiếp; giữa chừng đồng hồ chạy trọn 1 chu kỳ ngày-đêm.
+  for (let i = 0; i < CYCLE_SEC; i++) s = stepClock(s, 1).state;
+  simNow += 86_400_000;
+  return checkDailyReset(s, simNow).state;
 }
 
 const reached: Record<string, number[]> = {};

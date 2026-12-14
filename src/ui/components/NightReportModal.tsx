@@ -10,7 +10,7 @@ export function NightReportModal() {
   const [doubled, setDoubled] = useState(false);
   if (!report) return null;
   return (
-    <Modal title={`🌙 Đêm qua đi — Ngày ${report.newDay}`} onClose={() => close(null)}>
+    <Modal title={`🌅 Hết đêm — Ngày ${report.day}`} onClose={() => close(null)}>
       {report.lines.map((l, i) => (
         <p key={i} style={{ margin: '6px 0' }}>{l}</p>
       ))}
