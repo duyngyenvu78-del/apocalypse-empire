@@ -174,13 +174,19 @@ button.plot { color: inherit; }
 .seg button { min-height: 44px; }
 .plot { min-height: 64px; }
 
-/* Màn ngang (máy tính / điện thoại xoay ngang): canvas bên trái, bảng điều khiển bên phải */
-@media (orientation: landscape) and (min-width: 700px) {
-  .app { max-width: 1100px; max-height: none; }
+/* Màn rộng (>=700px): khung app mở rộng tối đa 1100px */
+@media (min-width: 700px) {
+  .app { width: 100%; max-width: 1100px; max-height: none; }
   .content > :not(.base-layout) { max-width: 640px; margin-left: auto; margin-right: auto; }
+}
+/* Màn dọc: Canvas trên, điều khiển dưới, rộng 100% */
+.base-layout { width: 100%; }
+.base-canvas { width: 100%; }
+/* Màn ngang rộng: canvas bên trái, bảng điều khiển bên phải */
+@media (orientation: landscape) and (min-width: 700px) {
   .base-layout { flex-direction: row; align-items: stretch; height: 100%; }
-  .base-canvas { flex: 1.4; height: auto; min-height: 0; }
-  .base-panel { flex: 1; min-width: 320px; overflow-y: auto; overscroll-behavior: contain; }
+  .base-canvas { flex: 1.4 1 0; width: auto; min-width: 0; height: auto; min-height: 0; }
+  .base-panel { flex: 1 1 0; min-width: 320px; overflow-y: auto; overscroll-behavior: contain; }
   .base-panel::-webkit-scrollbar { width: 0; }
   .content:has(.base-layout) { overflow: hidden; }
 }
