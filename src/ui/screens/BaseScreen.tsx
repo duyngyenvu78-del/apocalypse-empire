@@ -294,8 +294,9 @@ export function BaseScreen() {
   const weapon = getWeapon(g.equipped);
 
   return (
+    <>
+    <ObjectiveTracker />
     <div className="base-layout">
-      <ObjectiveTracker />
       <BaseCanvas guideSlot={guideTarget === 'slot'} onSlot={(i) => { setBuildSlot(i); }} />
       {buildSlot !== null && <BuildModal slot={buildSlot} onClose={() => setBuildSlot(null)} />}
       <div className="base-panel">
@@ -336,5 +337,6 @@ export function BaseScreen() {
       {sub === 'farm' ? <Farm /> : sub === 'mach' ? <Machines onBuild={setBuildSlot} /> : <Workshop />}
       </div>
     </div>
+    </>
   );
 }
