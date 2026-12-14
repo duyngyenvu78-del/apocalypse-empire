@@ -5,9 +5,12 @@ import { ZONES } from '@/core/balance';
 import { POI_KIND, type Poi, TERRAIN, TERRITORIES, TERRITORY_MAP, WORLD, ZONE_MAP, idx, zoneAt } from '@/data/worldMap';
 import { TERRITORY } from '@/core/balance';
 import { PoiInterior } from '@/ui/components/PoiInterior';
+import { PoiScene } from '@/ui/components/PoiScene';
+import { SquadPicker } from '@/ui/components/SquadPicker';
+import type { Friend } from '@/services/remote/types';
 import { StrategicSheet, TerritoryPanel } from '@/ui/components/TerritoryPanel';
 import { inMyTerritory, myAllianceName } from '@/systems/territory';
-import { worldMapService } from '@/services';
+import { chatService, worldMapService } from '@/services';
 import { useActions, useGame } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
 import { dangerOf, isExplored, skullsOf, stockOf, tripEnergy, tripSec } from '@/systems/worldmap';
@@ -18,7 +21,7 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, 
 
 interface View { cx: number; cy: number; zoom: number; vx: number; vy: number }
 const MIN_ZOOM = 8, MAX_ZOOM = 90, MINI = 112;
-interface Live { pois: readonly Poi[]; world: WorldState; selId: string | null; myAlliance: string | null; myName: string; onHome: () => void; onSelect: (id: string | null) => void }
+interface Live { squadSize: number; pois: readonly Poi[]; world: WorldState; selId: string | null; myAlliance: string | null; myName: string; onHome: () => void; onSelect: (id: string | null) => void }
 
 /** Bản đồ thế giới 2D vẽ bằng Canvas: kéo để di chuyển, chụm/lăn chuột để zoom, bấm để chọn. */
 export function MapScreen() {
@@ -37,7 +40,7 @@ export function MapScreen() {
   const mini = useRef<HTMLCanvasElement>(null);
   const view = useRef<View>({ cx: WORLD.home.x + 0.5, cy: WORLD.home.y + 0.5, zoom: 38, vx: 0, vy: 0 });
   const live = useRef<Live>(null!);
-  live.current = { pois, world, selId, myAlliance: terr.allianceId, myName: myAllianceName(terr), onHome: () => setTab('base'), onSelect: setSelId };
+  live.current = { squadSize: 1 + (world.march?.squad?.length ?? 0), pois, world, selId, myAlliance: terr.allianceId, myName: myAllianceName(terr), onHome: () => setTab('base'), onSelect: setSelId };
 
   useEffect(() => {
     let alive = true;
@@ -55,6 +58,16 @@ export function MapScreen() {
   const arrived = !!march && !!target && now >= march.endsAt;
   const [peek, setPeek] = useState<Poi | null>(null);
   const [hideArrival, setHideArrival] = useState(false);
+  const [scene, setScene] = useState<{ poi: Poi; squad: Friend[] } | null>(null);
+  const [pick, setPick] = useState<Poi | null>(null);
+  const allianceId = terr.allianceId;
+  const enter = (p: Poi) => {
+    const ids = march?.squad ?? [];
+    void (ids.length && allianceId ? chatService.allianceRoster(allianceId) : Promise.resolve([] as Friend[])).then((r) => {
+      act.finishTrip(p);
+      setScene({ poi: p, squad: r.filter((m) => ids.includes(m.id)) });
+    });
+  };
   useEffect(() => { if (!march) setHideArrival(false); }, [march]);
 
   useEffect(() => {
@@ -166,18 +179,19 @@ export function MapScreen() {
         const f = Math.max(0, Math.min(1, (Date.now() - m.startedAt) / (m.endsAt - m.startedAt)));
         ctx.setLineDash([6, 6]); ctx.strokeStyle = 'rgba(232,201,96,.7)'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.setLineDash([]);
-        // Đoàn hành quân: solo 1 người, có liên minh thì cử 2 người nối đuôi nhau dọc đường đi.
-        const size = L.myAlliance ? 2 : 1, len = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / len, uy = (by - ay) / len;
+        // Đoàn hành quân: solo hoặc cùng đồng đội liên minh đã rủ, nối đuôi nhau dọc đường đi.
+        const size = L.squadSize, len = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / len, uy = (by - ay) / len;
         const gap = Math.max(12, z * 0.4), s = Math.max(5, Math.min(9, z * 0.2));
         for (let i = size - 1; i >= 0; i--) {
           const back = i * gap, cx = ax + (bx - ax) * f - ux * back, cy = ay + (by - ay) * f - uy * back + Math.sin(t / 110 + i * 2) * 1.2;
-          ctx.fillStyle = i === 0 ? '#ffd25a' : '#8fd4ff'; ctx.strokeStyle = 'rgba(5,7,10,.9)'; ctx.lineWidth = 1.5;
+          const col = i === 0 ? '#ffd25a' : ['#8fd4ff', '#9be58a', '#f2a0d8', '#ffb070'][(i - 1) % 4]!;
+          ctx.fillStyle = col; ctx.strokeStyle = 'rgba(5,7,10,.9)'; ctx.lineWidth = 1.5;
           ctx.beginPath(); ctx.arc(cx, cy - s * 1.1, s * 0.6, 0, 7); ctx.fill(); ctx.stroke(); // đầu
           ctx.beginPath(); ctx.moveTo(cx, cy - s * 0.5); ctx.lineTo(cx, cy + s * 0.7); ctx.moveTo(cx - s * 0.7, cy); ctx.lineTo(cx + s * 0.7, cy);
           ctx.moveTo(cx, cy + s * 0.7); ctx.lineTo(cx - s * 0.5, cy + s * 1.6); ctx.moveTo(cx, cy + s * 0.7); ctx.lineTo(cx + s * 0.5, cy + s * 1.6);
-          ctx.strokeStyle = i === 0 ? '#ffd25a' : '#8fd4ff'; ctx.lineWidth = 2; ctx.stroke(); // thân + tay chân
+          ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke(); // thân + tay chân
         }
-        const lx = ax + (bx - ax) * f, ly = ay + (by - ay) * f - s * 3.2, label = size > 1 ? `${L.myName} · ${size} người` : '1 người';
+        const lx = ax + (bx - ax) * f, ly = ay + (by - ay) * f - s * 3.2, label = size > 1 ? `${size} người` : 'Solo';
         ctx.font = 'bold 11px system-ui, sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,10,.9)'; ctx.fillStyle = '#ffd25a';
         ctx.strokeText(label, lx, ly); ctx.fillText(label, lx, ly);
       }
@@ -288,7 +302,7 @@ export function MapScreen() {
       )}
       {arrived && target && (hideArrival
         ? <div className="wm-sheet wm-march">📍 Đã tới <b>{target.name}</b> <button className="btn primary sm" onClick={() => setHideArrival(false)}>Vào trong</button></div>
-        : <PoiInterior poi={target} arrived onEnter={() => act.finishTrip(target)} onClose={() => setHideArrival(true)} />)}
+        : <PoiInterior poi={target} arrived onEnter={() => enter(target)} onClose={() => setHideArrival(true)} />)}
       {peek && <PoiInterior poi={peek} onClose={() => setPeek(null)} />}
 
       {panel && !sel && !report && !march && (
@@ -303,9 +317,12 @@ export function MapScreen() {
       )}
       {sel && !report && !march && (sel.kind === 'strategic'
         ? <StrategicSheet poi={sel} explored={isExplored(world, sel.x, sel.y)} onClose={() => setSelId(null)} />
-        : <PoiSheet poi={sel} day={day} energy={energy} world={world} now={now} boost={inMyTerritory(sel.x, sel.y, terr.allianceId)} onGo={() => act.startTrip(sel)} onPeek={() => setPeek(sel)} onClose={() => setSelId(null)} />)}
+        : <PoiSheet poi={sel} day={day} energy={energy} world={world} now={now} boost={inMyTerritory(sel.x, sel.y, terr.allianceId)} onGo={() => setPick(sel)} onPeek={() => setPeek(sel)} onClose={() => setSelId(null)} />)}
 
-      {report && (
+      {scene && report && <PoiScene poi={scene.poi} report={report} squad={scene.squad} onLeave={() => { setScene(null); act.dismissReport(); }} />}
+      {pick && <SquadPicker poi={pick} onCancel={() => setPick(null)} onGo={(ids) => { act.startTrip(pick, ids); setPick(null); setSelId(null); }} />}
+
+      {report && !scene && (
         <div className="wm-sheet">
           <div className="row between"><b>{report.icon} {report.poiName}</b><span className="muted">{report.zoneName ?? 'Kết quả'}</span></div>
           <p>⚔️ Giao tranh: thắng {report.wins}/{report.fights}</p>
@@ -353,7 +370,7 @@ function PoiSheet({ poi, day, energy, world, now, boost, onGo, onPeek, onClose }
             <div className="small" style={{ color: 'var(--warn)' }}>🔒 Mở khóa ở Ngày {def.minDay}</div>
           ) : (
             <button className="btn primary block" disabled={empty || energy < cost || !isExplored(world, poi.x, poi.y)} onClick={onGo}>
-              {empty ? 'Đã cạn' : energy < cost ? 'Hết năng lượng' : `Xuất phát  ⚡−${cost}`}
+              {empty ? 'Đã cạn' : energy < cost ? 'Hết năng lượng' : `Chọn đoàn & xuất phát  ⚡−${cost}`}
             </button>
           )}
         </>

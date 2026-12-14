@@ -326,7 +326,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
 
   const leave = () => {
     const n = spotsRef.current.filter((s) => !s.done).length;
-    if (n > 0) toast('Đồ chưa nhặt đã được tự động bỏ vào kho', 'info');
+    if (n > 0) toast('Đồ chưa nhặt đã được tự động bỏ vào kho');
     onLeave();
   };
   const def = POI_KIND[poi.kind];

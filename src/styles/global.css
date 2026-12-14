@@ -279,3 +279,10 @@ button.plot { color: inherit; }
   .base-panel { flex: 0 0 clamp(320px, 32vw, 460px); min-width: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
   .base-panel::-webkit-scrollbar { width: 0; }
 }
+
+/* Cảnh bên trong địa điểm */
+.scene { position: absolute; inset: 0; z-index: 60; display: flex; flex-direction: column; background: #05070a; }
+.scene-top { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; background: rgba(15,20,15,.96); border-bottom: 1px solid var(--line); }
+.scene-view { position: relative; flex: 1; min-height: 0; }
+.scene-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: manipulation; cursor: pointer; }
+.scene-bar { display: flex; gap: 8px; padding: 8px; background: rgba(15,20,15,.96); border-top: 1px solid var(--line); }
