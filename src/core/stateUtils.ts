@@ -5,6 +5,8 @@ import { RESOURCE_IDS } from '@/data/resources';
 
 export const SAVE_VERSION = 1;
 
+export const DEFAULT_FREE_CHEST = { date: '', count: 0, readyAt: 0 };
+
 export const emptyResources = (): Resources =>
   Object.fromEntries(RESOURCE_IDS.map((id) => [id, 0])) as Resources;
 
@@ -24,6 +26,7 @@ export function createInitialState(): GameState {
     equipped: STARTER_WEAPON_ID,
     plots: Array.from({ length: BALANCE.plots.initial }, () => ({ cropId: null, plantedDay: 0 })),
     adsToday: {},
+    freeChest: { ...DEFAULT_FREE_CHEST },
     stats: { kills: 0, expeditions: 0, deaths: 0 },
     run: null,
   };

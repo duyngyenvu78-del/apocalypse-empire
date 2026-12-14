@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { AD_DEFS, GEM_OFFERS, GOLD_OFFERS, SHOP_AD_LIST, type ShopOffer } from '@/data/shop';
+import { useEffect, useState } from 'react';
+import { AD_DEFS, FREE_CHEST, GEM_OFFERS, GOLD_OFFERS, type ShopOffer } from '@/data/shop';
 import { useActions, useGame } from '@/store/gameStore';
-import { adGoldReward, adsLeft } from '@/systems/ads';
+import { chestStatus } from '@/systems/ads';
 import { fmt } from '../format';
 
 function OfferRow({ o }: { o: ShopOffer }) {
@@ -27,25 +27,28 @@ function OfferRow({ o }: { o: ShopOffer }) {
 function AdsTab() {
   const g = useGame((s) => s);
   const act = useActions();
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const def = AD_DEFS.chest;
+  const { left, waitMs } = chestStatus(g, now);
+  const wait = Math.ceil(waitMs / 1000);
   return (
     <>
-      <p className="muted">Quảng cáo đang ở chế độ mô phỏng (chờ 3 giây). Giới hạn làm mới mỗi ngày sinh tồn.</p>
+      <p className="muted">Quảng cáo đang ở chế độ mô phỏng (xem đủ 3 giây mới nhận thưởng).</p>
       <div className="card" style={{ padding: '4px 12px' }}>
-        {SHOP_AD_LIST.map((id) => {
-          const def = AD_DEFS[id];
-          const left = adsLeft(g, id);
-          const desc = id === 'gold' ? `+${adGoldReward(g.day)} 🪙 (tăng theo ngày)` : def.desc;
-          return (
-            <div className="item" key={id}>
-              <div className="icon-lg">{def.icon}</div>
-              <div className="grow">
-                <b>{def.title}</b>
-                <div className="muted">{desc} · còn {left}/{def.dailyLimit}</div>
-              </div>
-              <button className="btn ad sm" disabled={left <= 0} onClick={() => void act.watchAd(id)}>📺 Xem</button>
-            </div>
-          );
-        })}
+        <div className="item">
+          <div className="icon-lg">{def.icon}</div>
+          <div className="grow">
+            <b>{def.title}</b>
+            <div className="muted">{def.desc} · còn {left}/{FREE_CHEST.dailyLimit} lượt hôm nay</div>
+          </div>
+          <button className="btn ad sm" disabled={left <= 0 || wait > 0} onClick={() => void act.watchAd('chest')}>
+            {left <= 0 ? 'Hết lượt' : wait > 0 ? `⏳ ${Math.floor(wait / 60)}:${String(wait % 60).padStart(2, '0')}` : '📺 Mở'}
+          </button>
+        </div>
       </div>
     </>
   );
@@ -58,7 +61,7 @@ export function ShopScreen() {
       <div className="seg">
         <button className={tab === 'gold' ? 'on' : ''} onClick={() => setTab('gold')}>🪙 Vàng</button>
         <button className={tab === 'gems' ? 'on' : ''} onClick={() => setTab('gems')}>💎 Kim cương</button>
-        <button className={tab === 'ads' ? 'on' : ''} onClick={() => setTab('ads')}>📺 Miễn phí</button>
+        <button className={tab === 'ads' ? 'on' : ''} onClick={() => setTab('ads')}>🎁 Rương miễn phí</button>
       </div>
       {tab === 'ads' ? (
         <AdsTab />

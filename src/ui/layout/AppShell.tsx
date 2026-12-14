@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react';
+import { isMuted, playSfx, setMuted, subscribeMuted } from '@/audio/audio';
 import { foodNeedOf, maxHpOf } from '@/core/balance';
 import { useGame } from '@/store/gameStore';
 import { type TabId, useUiStore } from '@/store/uiStore';
@@ -21,6 +23,7 @@ const TABS: { id: TabId; icon: string; label: string }[] = [
 
 function TopBar() {
   const g = useGame((s) => s);
+  const muted = useSyncExternalStore(subscribeMuted, isMuted);
   const max = maxHpOf(g.day);
   const need = foodNeedOf(g.day);
   return (
@@ -36,6 +39,9 @@ function TopBar() {
         <span className="chip" style={{ color: 'var(--gold)' }}>🪙 {fmt(g.gold)}</span>
         <span className="chip" style={{ color: 'var(--gem)' }}>💎 {fmt(g.gems)}</span>
         <span className={`chip ${g.resources.food < need ? 'warn' : ''}`}>🥫 {g.resources.food}/{need}</span>
+        <button className="chip" style={{ marginLeft: 'auto', cursor: 'pointer' }} aria-label="Bật/tắt âm thanh" onClick={() => setMuted(!muted)}>
+          {muted ? '🔇' : '🔊'}
+        </button>
       </div>
     </header>
   );
@@ -47,7 +53,12 @@ export function AppShell() {
   const inRun = useGame((g) => g.run !== null);
 
   return (
-    <div className="app">
+    <div
+      className="app"
+      onClickCapture={(e) => {
+        if ((e.target as HTMLElement).closest('button')) playSfx('click');
+      }}
+    >
       <TopBar />
       {inRun ? (
         <ExpeditionScreen />

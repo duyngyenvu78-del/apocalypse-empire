@@ -1,4 +1,6 @@
 import { maxHpOf } from '@/core/balance';
+import { CRITICAL_HP_PCT } from '@/data/shop';
+import { adsLeft } from '@/systems/ads';
 import { SPECIAL_INFO } from '@/data/monsters';
 import { LOCATIONS } from '@/data/locations';
 import { getWeapon } from '@/data/weapons';
@@ -20,6 +22,7 @@ export function ExpeditionScreen() {
   const medicine = useGame((g) => g.resources.medicine);
   const ammo = useGame((g) => g.resources.ammo);
   const equipped = useGame((g) => g.equipped);
+  const healLeft = useGame((g) => adsLeft(g, 'heal'));
   const act = useActions();
   const loc = LOCATIONS[run.locationId];
   const max = maxHpOf(day);
@@ -112,6 +115,11 @@ export function ExpeditionScreen() {
           <button className="btn danger" onClick={act.attack}>⚔️ Tấn công</button>
           <button className="btn" disabled={medicine < 1 || hp >= max} onClick={act.useMedicine}>💊 Thuốc ({medicine})</button>
           <button className="btn ghost" onClick={act.flee}>🏃 Bỏ chạy</button>
+          {hp <= max * CRITICAL_HP_PCT && healLeft > 0 && (
+            <button className="btn ad" style={{ gridColumn: '1 / -1' }} onClick={() => void act.watchAd('heal')}>
+              📺 Nguy kịch – xem quảng cáo hồi 50% máu
+            </button>
+          )}
         </div>
       ) : (
         <div className="actions two">

@@ -4,14 +4,16 @@ import type { Result } from '@/core/result';
 import { SAVE_VERSION, createInitialState } from '@/core/stateUtils';
 import type { AdPlacement, CropId, GameState, LocationId, ResourceId } from '@/core/types';
 import type { ShopOffer } from '@/data/shop';
-import { adService, leaderboardService, saveStorage } from '@/services';
+import { playSfx } from '@/audio/audio';
+import { getWeapon } from '@/data/weapons';
+import { leaderboardService, saveStorage, showRewardedAd } from '@/services';
 import { SAVE_KEY } from '@/services/storage/localStorageAdapter';
 import { applyAdReward, adsLeft } from '@/systems/ads';
 import { craft } from '@/systems/crafting';
 import { buyOffer, equip, sellResource, sellWeapon } from '@/systems/economy';
 import * as exp from '@/systems/expedition';
 import { buyPlot, harvest, plant } from '@/systems/farming';
-import { endDay, useMedicineAtBase } from '@/systems/survival';
+import { doubleRest, endDay, useMedicineAtBase } from '@/systems/survival';
 import { useUiStore } from './uiStore';
 
 interface GameActions {
@@ -33,6 +35,7 @@ interface GameActions {
   retreat: () => void;
   closeRun: () => void;
   watchAd: (placement: AdPlacement) => Promise<void>;
+  doubleRest: (restHeal: number) => Promise<boolean>;
   resetSave: () => void;
 }
 
@@ -52,13 +55,17 @@ export const useGameStore = create<GameStore>()(
           ui.toast(r.error, 'error');
           return false;
         }
+        const before = get().game;
         set({ game: r.state });
+        const lootSum = (g: GameState) => (g.run ? Object.values(g.run.loot).reduce((a, b) => a + (b ?? 0), 0) + g.run.gold : 0);
+        if (r.state.gold > before.gold || lootSum(r.state) > lootSum(before)) playSfx(r.state.gold > before.gold ? 'gold' : 'pickup');
+        if (r.state.run?.enemy && r.state.run.enemy.defId !== before.run?.enemy?.defId) playSfx('roar');
         if (r.message) ui.toast(r.message);
         return true;
       };
 
       const actions: GameActions = {
-        plant: (i, c) => void apply((g) => plant(g, i, c)),
+        plant: (i, c) => void (apply((g) => plant(g, i, c)) && playSfx('plant')),
         harvest: (i) => void apply((g) => harvest(g, i)),
         buyPlot: () => void apply(buyPlot),
         craft: (id) => void apply((g) => craft(g, id)),
@@ -68,7 +75,10 @@ export const useGameStore = create<GameStore>()(
         sellWeapon: (id) => void apply((g) => sellWeapon(g, id)),
         sellResource: (id, n) => void apply((g) => sellResource(g, id, n)),
         startExpedition: (loc) => void apply((g) => exp.startExpedition(g, loc)),
-        attack: () => void apply((g) => exp.attack(g)),
+        attack: () => {
+          playSfx(getWeapon(get().game.equipped).usesAmmo ? 'shoot' : 'slash');
+          apply((g) => exp.attack(g));
+        },
         useMedicine: () => void apply((g) => exp.useMedicine(g)),
         flee: () => void apply((g) => exp.flee(g)),
         proceed: () => void apply((g) => exp.proceed(g)),
@@ -79,6 +89,7 @@ export const useGameStore = create<GameStore>()(
           const res = endDay(get().game);
           if ('error' in res) return useUiStore.getState().toast(res.error, 'error');
           set({ game: res.state });
+          playSfx('newDay');
           useUiStore.getState().showNightReport(res.report);
           const g = res.state;
           void leaderboardService.submitScore({
@@ -93,13 +104,24 @@ export const useGameStore = create<GameStore>()(
         watchAd: async (placement) => {
           const g = get().game;
           const ui = useUiStore.getState();
-          if (placement !== 'doubleLoot' && adsLeft(g, placement) <= 0) {
-            return ui.toast('Hết lượt xem hôm nay. Quay lại vào ngày mai!', 'error');
+          if (placement === 'doubleLoot') {
+            if (!(await showRewardedAd(placement))) return ui.toast('Bạn cần xem đủ quảng cáo để nhận thưởng.', 'error');
+            return void apply(exp.doubleReward);
           }
-          const { completed } = await adService.show(placement);
-          if (!completed) return ui.toast('Bạn cần xem hết quảng cáo để nhận thưởng.', 'error');
-          if (placement === 'doubleLoot') apply(exp.doubleReward);
-          else apply((s) => applyAdReward(s, placement));
+          if (placement === 'doubleRest') return;
+          if (adsLeft(g, placement) <= 0) return ui.toast('Hết lượt xem hôm nay. Quay lại vào ngày mai!', 'error');
+          // Kiểm tra điều kiện TRƯỚC khi chiếu quảng cáo, tránh bắt người chơi xem rồi không nhận được gì.
+          if (applyAdReward(g, placement).ok === false) return void apply((s) => applyAdReward(s, placement));
+          if (!(await showRewardedAd(placement))) return ui.toast('Bạn cần xem đủ quảng cáo để nhận thưởng.', 'error');
+          if (apply((s) => applyAdReward(s, placement)) && placement === 'chest') playSfx('chest');
+        },
+
+        doubleRest: async (restHeal) => {
+          if (!(await showRewardedAd('doubleRest'))) {
+            useUiStore.getState().toast('Bạn cần xem đủ quảng cáo để nhận thưởng.', 'error');
+            return false;
+          }
+          return apply((s) => doubleRest(s, restHeal));
         },
 
         resetSave: () => set({ game: createInitialState() }),
@@ -114,6 +136,11 @@ export const useGameStore = create<GameStore>()(
       partialize: (s) => ({ game: s.game }),
       // Khi đổi cấu trúc save: tăng SAVE_VERSION và vá dữ liệu cũ ở đây.
       migrate: (persisted) => persisted as GameStore,
+      // Save cũ thiếu trường mới → lấy giá trị mặc định từ state khởi tạo.
+      merge: (persisted, current) => {
+        const p = (persisted as Partial<GameStore> | undefined)?.game;
+        return { ...current, game: p ? { ...current.game, ...p } : current.game };
+      },
     },
   ),
 );

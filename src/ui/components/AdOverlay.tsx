@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AD_DEFS } from '@/data/shop';
 import { adService } from '@/services';
 
-/** Màn quảng cáo mô phỏng: đếm ngược rồi cho nhận thưởng. Đóng sớm = không có thưởng. */
+/** Màn quảng cáo mô phỏng: đếm ngược rồi cho nhận thưởng. Bỏ qua sớm = không có thưởng. */
 export function AdOverlay() {
   const req = useSyncExternalStore(adService.subscribe, adService.getSnapshot);
   const [left, setLeft] = useState(0);
@@ -19,7 +19,7 @@ export function AdOverlay() {
   return (
     <div className="ad-screen">
       <button className="btn ghost sm ad-x" onClick={() => req.resolve({ completed: false })}>
-        ✕ Đóng
+        ✕ Bỏ qua
       </button>
       <div className="muted">QUẢNG CÁO (MÔ PHỎNG)</div>
       <div className="ad-fake">📺</div>

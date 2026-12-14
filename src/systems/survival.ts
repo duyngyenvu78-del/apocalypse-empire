@@ -7,6 +7,8 @@ export interface NightReport {
   newDay: number;
   lines: string[];
   starved: boolean;
+  /** Máu hồi do nghỉ đêm (để nhân đôi bằng quảng cáo). */
+  restHeal: number;
 }
 
 /** Kết thúc ngày: ăn uống, nghỉ ngơi, cây trồng lớn (tính theo `day`), sang ngày mới. */
@@ -17,12 +19,14 @@ export function endDay(s: GameState): { state: GameState; report: NightReport } 
   let hp = s.hp;
   let food = s.resources.food;
   let starved = false;
+  let restHeal = 0;
 
   if (food >= need) {
     food -= need;
     lines.push(`🥫 Bạn ăn ${need} thực phẩm.`);
     const heal = Math.round(maxHpOf(s.day) * BALANCE.nightRestHealPct);
     hp += heal;
+    restHeal = heal;
     lines.push(`😴 Nghỉ ngơi hồi ${heal} máu.`);
   } else {
     starved = true;
@@ -40,13 +44,14 @@ export function endDay(s: GameState): { state: GameState; report: NightReport } 
     energy: BALANCE.energyPerDay,
     resources: { ...s.resources, food },
     adsToday: {},
+    freeChest: s.freeChest,
   };
   next.hp = clampHp(next, hp);
 
   const ready = next.plots.filter((p) => p.cropId).length;
   if (ready) lines.push(`🌱 Cây trồng tiếp tục lớn.`);
   lines.push(`☀️ Ngày ${day} bắt đầu. Quái vật mạnh lên...`);
-  return { state: next, report: { newDay: day, lines, starved } };
+  return { state: next, report: { newDay: day, lines, starved, restHeal } };
 }
 
 export function useMedicineAtBase(s: GameState): Result {
@@ -59,4 +64,10 @@ export function useMedicineAtBase(s: GameState): Result {
     { ...s, hp: clampHp(s, s.hp + heal), resources: { ...s.resources, medicine: s.resources.medicine - 1 } },
     `💊 Hồi +${heal} máu.`,
   );
+}
+
+/** Nhân đôi lượng máu hồi khi nghỉ đêm (sau quảng cáo). */
+export function doubleRest(s: GameState, restHeal: number): Result {
+  if (restHeal <= 0) return fail('Không có gì để nhân đôi.');
+  return ok({ ...s, hp: clampHp(s, s.hp + restHeal) }, `✨ Hồi thêm ${restHeal} máu!`);
 }

@@ -4,8 +4,20 @@ import { weightedPick, type Rng } from '@/core/rng';
 import { addResources, addWeapon } from '@/core/stateUtils';
 import type { AdPlacement, GameState } from '@/core/types';
 import { maxHpOf } from '@/core/balance';
-import { AD_DEFS, CHEST_TIER_WEIGHTS } from '@/data/shop';
+import { AD_DEFS, CHEST_TIER_WEIGHTS, CRITICAL_HP_PCT, FREE_CHEST } from '@/data/shop';
+import { DEFAULT_FREE_CHEST } from '@/core/stateUtils';
 import { WEAPONS } from '@/data/weapons';
+
+const todayKey = (now: number): string => new Date(now).toISOString().slice(0, 10);
+
+/** Trạng thái Rương sinh tồn: lượt còn lại hôm nay và thời gian chờ (ms). */
+export function chestStatus(s: GameState, now = Date.now()): { left: number; waitMs: number } {
+  const c = s.freeChest ?? DEFAULT_FREE_CHEST;
+  const count = c.date === todayKey(now) ? c.count : 0;
+  return { left: Math.max(0, FREE_CHEST.dailyLimit - count), waitMs: Math.max(0, c.readyAt - now) };
+}
+
+export const isCritical = (s: GameState): boolean => s.hp <= maxHpOf(s.day) * CRITICAL_HP_PCT;
 
 export const adGoldReward = (day: number): number => Math.round((100 * rewardScale(day)) / 10) * 10;
 
@@ -15,8 +27,14 @@ export function adsLeft(s: GameState, placement: AdPlacement): number {
 }
 
 /** Nhận thưởng sau khi người chơi xem xong quảng cáo (không gồm doubleLoot – xem expedition.doubleReward). */
-export function applyAdReward(s: GameState, placement: Exclude<AdPlacement, 'doubleLoot'>, rng: Rng = Math.random): Result {
+export function applyAdReward(s: GameState, placement: Exclude<AdPlacement, 'doubleLoot' | 'doubleRest'>, rng: Rng = Math.random, now = Date.now()): Result {
   if (adsLeft(s, placement) <= 0) return fail('Hết lượt xem hôm nay. Quay lại vào ngày mai!');
+  if (placement === 'heal' && !isCritical(s)) return fail('Chỉ dùng được khi máu nguy kịch.');
+  if (placement === 'chest') {
+    const { left, waitMs } = chestStatus(s, now);
+    if (left <= 0) return fail('Hết lượt mở rương hôm nay.');
+    if (waitMs > 0) return fail('Rương đang hồi, hãy chờ thêm.');
+  }
   const used = { ...s.adsToday, [placement]: (s.adsToday[placement] ?? 0) + 1 };
   const base: GameState = { ...s, adsToday: used };
 
@@ -30,13 +48,19 @@ export function applyAdReward(s: GameState, placement: Exclude<AdPlacement, 'dou
     case 'energy':
       return ok({ ...base, energy: base.energy + 1 }, '+1 ⚡');
     case 'heal':
-      return ok({ ...base, hp: maxHpOf(base.day) }, '❤️ Hồi đầy máu');
+      // Đang trong chuyến đi: hồi 50%; ở căn cứ: hồi đầy.
+      return s.run
+        ? ok({ ...base, hp: Math.min(maxHpOf(base.day), base.hp + Math.round(maxHpOf(base.day) * 0.5)) }, '❤️ Hồi 50% máu')
+        : ok({ ...base, hp: maxHpOf(base.day) }, '❤️ Hồi đầy máu');
     case 'chest': {
       const tier = weightedPick(rng, Object.keys(CHEST_TIER_WEIGHTS) as (keyof typeof CHEST_TIER_WEIGHTS)[], (t) => CHEST_TIER_WEIGHTS[t]);
       const pool = WEAPONS.filter((w) => w.tier === tier);
       const w = pool[Math.floor(rng() * pool.length)];
+      const prev = s.freeChest ?? DEFAULT_FREE_CHEST;
+      const date = todayKey(now);
+      const freeChest = { date, count: (prev.date === date ? prev.count : 0) + 1, readyAt: now + FREE_CHEST.cooldownMs };
       return ok(
-        { ...base, weapons: addWeapon(base.weapons, w.id), resources: addResources(base.resources, { ammo: 5, medicine: 1 }) },
+        { ...base, freeChest, weapons: addWeapon(base.weapons, w.id), resources: addResources(base.resources, { ammo: 5, medicine: 1 }) },
         `🎁 ${w.name} (${tier === 'rare' ? 'Hiếm' : tier}) + 5 đạn + 1 thuốc`,
       );
     }

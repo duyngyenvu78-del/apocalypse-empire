@@ -81,12 +81,16 @@ export const AD_DEFS: Record<AdPlacement, AdDef> = {
   gold: { id: 'gold', title: 'Nhận Vàng', desc: 'Xem quảng cáo nhận Vàng (tăng theo ngày)', icon: '🪙', dailyLimit: 5 },
   gems: { id: 'gems', title: 'Nhận Kim cương', desc: '+3 💎', icon: '💎', dailyLimit: 3 },
   energy: { id: 'energy', title: 'Thêm thể lực', desc: '+1 ⚡ thể lực', icon: '⚡', dailyLimit: 2 },
-  chest: { id: 'chest', title: 'Rương may mắn', desc: 'Ngẫu nhiên vũ khí hoặc vật phẩm', icon: '🎁', dailyLimit: 2 },
-  heal: { id: 'heal', title: 'Băng bó miễn phí', desc: 'Hồi đầy máu', icon: '❤️', dailyLimit: 3 },
+  chest: { id: 'chest', title: 'Rương sinh tồn', desc: 'Ngẫu nhiên vũ khí hoặc vật phẩm', icon: '🎁' },
+  heal: { id: 'heal', title: 'Băng bó khẩn cấp', desc: 'Hồi máu khi nguy kịch', icon: '❤️', dailyLimit: 3 },
   doubleLoot: { id: 'doubleLoot', title: 'Nhân đôi chiến lợi phẩm', desc: 'Nhân đôi thưởng chuyến đi', icon: '✨' },
+  doubleRest: { id: 'doubleRest', title: 'Nhân đôi hồi phục', desc: 'Nhân đôi lượng máu hồi khi nghỉ đêm', icon: '✨' },
 };
 
-export const SHOP_AD_LIST: AdPlacement[] = ['gold', 'gems', 'energy', 'chest', 'heal'];
+/** Rương sinh tồn miễn phí: thời gian hồi + giới hạn lượt/ngày (theo ngày thực). */
+export const FREE_CHEST = { cooldownMs: 3 * 60 * 1000, dailyLimit: 5 } as const;
+/** Máu dưới ngưỡng này (tỉ lệ) là nguy kịch, được xem quảng cáo hồi máu. */
+export const CRITICAL_HP_PCT = 0.3;
 
 /** Tỉ lệ rớt tier của Rương may mắn. */
 export const CHEST_TIER_WEIGHTS = { basic: 55, intermediate: 32, advanced: 11, rare: 2 } as const;

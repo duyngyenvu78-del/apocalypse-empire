@@ -9,7 +9,7 @@ export type WeaponTier = 'basic' | 'intermediate' | 'advanced' | 'rare';
 export type LocationId = 'supermarket' | 'store' | 'hospital';
 export type CropId = 'potato' | 'corn' | 'tomato' | 'herb';
 export type MonsterSpecial = 'swift' | 'armored' | 'regen' | 'toxic';
-export type AdPlacement = 'gold' | 'gems' | 'energy' | 'chest' | 'heal' | 'doubleLoot';
+export type AdPlacement = 'gold' | 'gems' | 'energy' | 'chest' | 'heal' | 'doubleLoot' | 'doubleRest';
 
 /* ---------- Định nghĩa tĩnh (data/) ---------- */
 
@@ -171,6 +171,8 @@ export interface GameState {
   equipped: string;
   plots: Plot[];
   adsToday: Partial<Record<AdPlacement, number>>;
+  /** Rương sinh tồn miễn phí: theo ngày thực, có thời gian hồi. */
+  freeChest: { date: string; count: number; readyAt: number };
   stats: { kills: number; expeditions: number; deaths: number };
   /** Chuyến đi đang diễn ra (null khi ở căn cứ). */
   run: Run | null;

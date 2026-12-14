@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { foodNeedOf, maxHpOf } from '@/core/balance';
+import { AD_DEFS } from '@/data/shop';
+import { adsLeft, isCritical } from '@/systems/ads';
 import { CROP_LIST, CROPS } from '@/data/crops';
 import { RECIPES } from '@/data/recipes';
 import { RESOURCES } from '@/data/resources';
@@ -156,6 +158,11 @@ export function BaseScreen() {
           </button>
           <button className="btn primary grow" onClick={act.endDay}>🌙 Kết thúc ngày</button>
         </div>
+        {isCritical(g) && (
+          <button className="btn ad block" style={{ marginTop: 8 }} disabled={adsLeft(g, 'heal') <= 0} onClick={() => void act.watchAd('heal')}>
+            📺 Máu nguy kịch – xem quảng cáo hồi đầy máu ({adsLeft(g, 'heal')}/{AD_DEFS.heal.dailyLimit})
+          </button>
+        )}
       </div>
 
       <div className="seg">
