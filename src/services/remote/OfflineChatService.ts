@@ -34,6 +34,10 @@ const FRIEND_REPLIES = [
   'Đang bận đi dọn tổ, lát nói chuyện tiếp', 'Cảm ơn bạn!', 'Mình cũng đang nghĩ vậy 👍',
 ];
 
+const INVITE_REPLIES = [
+  'Mình nhận kèo! Đợi mình chuẩn bị đạn 🔫', 'Ok đi cùng, cho mình 1 phút nhé', 'Được đó, chia đồ công bằng nha 😎',
+  'Mình đang rảnh, xuất phát luôn!', 'Để mình mang thêm thuốc, đi thôi 💊', 'Nghe hấp dẫn đấy, tính mình một suất',
+];
 interface Sender { id: string; name: string; frameId: string; characterId: string; level: number }
 const bots = (): Sender[] => {
   const h = mockHoursElapsed();
@@ -102,6 +106,14 @@ export class OfflineChatService implements ChatService {
       level: me.level, role: channel === 'alliance' ? me.role ?? 'Thành viên' : undefined, text, ts: Date.now(),
     };
     this.append(m);
+    if (channel === 'alliance' && text.startsWith(CHAT.invitePrefix)) {
+      // Thành viên bot nhận kèo sau vài giây.
+      const crew = allianceMembers(threadId).slice(0, 1 + Math.floor(Math.random() * 3));
+      crew.forEach((b, i) => setTimeout(() => this.append({
+        id: newId(), channel, threadId, senderId: b.id, senderName: b.name, frameId: b.frameId, characterId: b.characterId,
+        level: b.level, role: b.role, text: pick(INVITE_REPLIES), ts: Date.now(),
+      }), rnd(2000, 4000) + i * 1800));
+    }
     if (channel === 'friend') {
       const f = friendList().find((x) => x.id === threadId);
       if (f?.online) {

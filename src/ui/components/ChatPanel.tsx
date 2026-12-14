@@ -3,6 +3,7 @@ import { CHAT } from '@/core/balance';
 import { chatService } from '@/services';
 import type { ChatChannel, ChatIdentity, ChatMessage, Friend } from '@/services/remote/types';
 import { useGame } from '@/store/gameStore';
+import { useUiStore } from '@/store/uiStore';
 import { Avatar } from './Avatar';
 
 const hhmm = (ts: number) => new Date(ts).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
@@ -124,6 +125,8 @@ function FriendChat({ me }: { me: ChatIdentity }) {
 /** Khung chat 3 kênh. `compact` = bản nổi gọn ở góc màn hình. */
 export function ChatPanel({ compact = false }: { compact?: boolean }) {
   const [ch, setCh] = useState<ChatChannel>('world');
+  const target = useUiStore((s) => s.chatTarget);
+  useEffect(() => { if (target.n > 0) setCh(target.channel); }, [target]);
   const playerId = useGame((g) => g.profile.playerId);
   const name = useGame((g) => g.profile.name);
   const frame = useGame((g) => g.cosmetics.equipped.frame);

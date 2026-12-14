@@ -87,8 +87,8 @@ export const BALANCE = {
   world: {
     energyCost: 1, // năng lượng cơ bản mỗi chuyến
     farDistance: 16, // cứ mỗi N ô khoảng cách thì +1 năng lượng
-    secPerCell: 3, // giây đi bộ mỗi ô
-    minSec: 8,
+    secPerCell: 1.7, // giây đi bộ mỗi ô (≈57% so với bản cũ 3s/ô)
+    minSec: 5,
     revealHome: 9, // bán kính sương mù mở ban đầu quanh nhà
     revealPoi: 3, // bán kính mở thêm quanh điểm đã đến
     dangerPerDay: 0.08, // độ nguy hiểm tăng 8%/ngày sinh tồn
@@ -256,6 +256,7 @@ export const CHAT = {
   keep: 80, // số tin giữ lại mỗi phòng
   botEveryMs: [7000, 16000] as [number, number], // bot tự nhắn mỗi ~7–16 giây khi đang mở chat
   replyMs: [1500, 4000] as [number, number], // bạn bè trả lời tin nhắn 1-1
+  invitePrefix: '⚔️ Rủ đánh', // tin bắt đầu bằng tiền tố này là lời rủ đánh: bot liên minh sẽ phản hồi
   allianceRoles: ['Chỉ huy', 'Phó chỉ huy', 'Thành viên'] as const,
 };
 

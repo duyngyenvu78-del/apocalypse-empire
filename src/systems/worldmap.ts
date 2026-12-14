@@ -1,6 +1,7 @@
 import { BALANCE, TERRITORY, rewardScale } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
-import { chance, randInt, type Rng, weightedPick } from '@/core/rng';
+import { chance, randInt, type Rng, seededRng, weightedPick } from '@/core/rng';
+import { MONSTERS } from '@/data/monsters';
 import { addResources, addWeapon, maxHp } from '@/core/stateUtils';
 import type { GameState, WorldReport, WorldState } from '@/core/types';
 import { getWeapon } from '@/data/weapons';
@@ -45,6 +46,22 @@ export const tripSec = (p: Poi, mine = false): number => Math.max(W.minSec, Math
 export const tripEnergy = (p: Poi): number => W.energyCost + Math.floor(distanceOf(p) / W.farDistance);
 export const dangerOf = (p: Poi, day: number): number => POI_KIND[p.kind].danger * zoneAt(p.x, p.y).danger * (1 + W.dangerPerDay * (day - 1));
 export const skullsOf = (danger: number): number => Math.max(1, Math.min(5, Math.round(danger * 1.3)));
+export interface Guardian { id: string; name: string; icon: string; count: number }
+/** Quái canh giữ điểm: cố định theo điểm (seed theo id), chỉ gồm loại đã xuất hiện ở ngày hiện tại. Tổng số = số trận giao tranh. */
+export function guardiansOf(p: Poi, day: number): Guardian[] {
+  const total = fightsOf(dangerOf(p, day));
+  let h = 7;
+  for (const ch of p.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const rng = seededRng(h);
+  const pool = MONSTERS.filter((m) => m.minDay <= day);
+  const by = new Map<string, Guardian>();
+  for (let i = 0; i < total; i++) {
+    const m = weightedPick(rng, pool, (x) => x.weight);
+    const g = by.get(m.id);
+    if (g) g.count++; else by.set(m.id, { id: m.id, name: m.name, icon: m.icon, count: 1 });
+  }
+  return [...by.values()];
+}
 export const isExplored = (w: WorldState, x: number, y: number): boolean => w.explored.includes(idx(x, y));
 
 /** Số trận giao tranh dự kiến theo độ nguy hiểm. */

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { NightReport } from '@/systems/clock';
+import type { ChatChannel } from '@/services/remote/types';
 
 export type TabId = 'base' | 'map' | 'quests' | 'inventory' | 'shop' | 'social' | 'profile';
 export interface Toast {
@@ -19,6 +20,9 @@ interface UiStore {
   /** Khung chat nổi (nút góc màn hình). */
   chatOpen: boolean;
   setChatOpen: (o: boolean) => void;
+  /** Kênh chat muốn mở sẵn (n tăng mỗi lần yêu cầu để ChatPanel đổi kênh dù cùng giá trị). */
+  chatTarget: { channel: ChatChannel; n: number };
+  openChat: (channel: ChatChannel) => void;
   setTab: (t: TabId) => void;
   setBaseSub: (s: 'farm' | 'work' | 'mach') => void;
   toast: (text: string, kind?: Toast['kind']) => void;
@@ -38,6 +42,8 @@ export const useUiStore = create<UiStore>((set, get) => ({
   daySplash: null,
   chatOpen: false,
   setChatOpen: (chatOpen) => set({ chatOpen }),
+  chatTarget: { channel: 'world', n: 0 },
+  openChat: (channel) => set({ chatOpen: true, chatTarget: { channel, n: get().chatTarget.n + 1 } }),
   setTab: (tab) => set({ tab }),
   setBaseSub: (baseSub) => set({ baseSub }),
   toast: (text, kind = 'ok') => {
