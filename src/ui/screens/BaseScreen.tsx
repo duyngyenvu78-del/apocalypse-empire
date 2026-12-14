@@ -7,6 +7,7 @@ import { getWeapon } from '@/data/weapons';
 import { useActions, useGame } from '@/store/gameStore';
 import { nextPlotCost, plotStatus } from '@/systems/farming';
 import { hasResources } from '@/core/stateUtils';
+import { BaseCanvas } from '../components/BaseCanvas';
 import { CostList } from '../components/CostList';
 import { Modal } from '../components/Modal';
 import { fmt } from '../format';
@@ -136,14 +137,9 @@ export function BaseScreen() {
   const weapon = getWeapon(g.equipped);
 
   return (
-    <>
-      <div className="camp">
-        <span className="moon">🌙</span>
-        <span>🏚️</span>
-        <span className="fire">🔥</span>
-        <span>⛺</span>
-      </div>
-
+    <div className="base-layout">
+      <BaseCanvas />
+      <div className="base-panel">
       <div className="card">
         <div className="row between">
           <div>
@@ -167,6 +163,7 @@ export function BaseScreen() {
         <button className={sub === 'work' ? 'on' : ''} onClick={() => setSub('work')}>🔨 Xưởng chế tạo</button>
       </div>
       {sub === 'farm' ? <Farm /> : <Workshop />}
-    </>
+      </div>
+    </div>
   );
 }
