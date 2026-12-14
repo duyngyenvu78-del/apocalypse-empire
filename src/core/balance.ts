@@ -45,14 +45,17 @@ export const BALANCE = {
   night: {
     waves: 3, // số đợt
     spanPct: 0.7, // các đợt dàn trong % đầu của đêm
-    countBase: 5, countPerDay: 1.1, // số quái = base + perDay × (ngày − graceDays), bắt đầu sau graceDays
-    graceDays: 2, // ngày đầu không bị tấn công đêm
+    countBase: 4, countPerDay: 0.6, // tổng quái = base + perDay × (ngày − 1), chia cho 4 hướng
+    graceDays: 0, // số ngày đầu không bị tấn công đêm
+    /** Hướng tấn công: hướng chính đổi mỗi blockDays ngày; hướng phụ xuất hiện dần; các hướng còn lại đông dần. */
+    dirs: { blockDays: 5, secondFromDay: 4, secondPerDay: 0.25, spreadFromDay: 6, spreadPerDay: 0.07, forecastSec: 60 },
+    hpPerPower: 18, // máu quái 1 hướng / sức máy cần có (≈ máy hạ hết đàn trong ~12 giây)
+    maxVisualPerSide: 4, // số quái vẽ tối đa mỗi hướng
     monsterHp: 45, // × hpScale(ngày)
     monsterFenceDps: 3, // sát thương/giây lên rào mỗi con × atkScale(ngày)
     aoeFactor: 2.5, // bẫy gai/phun lửa trúng nhiều con
     breachFoodPct: 0.25, breachGoldPct: 0.15, // thua: mất % lương/xu
     rewardGoldPerKill: 5, rewardGoldBase: 20, // thưởng nhỏ cuối đêm × rewardScale
-    maxVisual: 12, // số quái vẽ tối đa trên canvas
     speedMult: 1.3, // quái đêm chạy nhanh hơn một chút
   },
   plots: { initial: 3, max: 6, unlockCost: [250, 600, 1200] },
@@ -105,8 +108,9 @@ export const BALANCE = {
   /** Máy móc tự động */
   machines: {
     slotsInitial: 3,
-    slotsMax: 10,
-    slotCost: [200, 400, 700, 1100, 1700, 2500, 3500], // xu mở ô thứ 4, 5, ...
+    slotsMax: 12, // 4 cạnh × 3 ô
+    sideSlots: 3,
+    slotCost: [200, 350, 600, 1000, 1500, 2200, 3000, 4000, 5200], // xu mở ô thứ 4, 5, ... (3 ô đầu miễn phí)
     maxLevel: 10,
     powerGrowth: 1.28, // sức mạnh/sát thương nhân theo mỗi cấp
     rangeGrowth: 1.04,
@@ -123,8 +127,26 @@ export const machineMult = (level: number): number => BALANCE.machines.powerGrow
 /** Số quái của đêm theo ngày sinh tồn (0 trong những ngày đầu). */
 export const nightCount = (day: number): number => {
   const n = BALANCE.night;
-  return day <= n.graceDays ? 0 : Math.round(n.countBase + n.countPerDay * (day - n.graceDays));
+  return day <= n.graceDays ? 0 : Math.round(n.countBase + n.countPerDay * (day - n.graceDays - 1));
 };
+/** Cạnh của ô máy: 0 trên, 1 phải, 2 dưới, 3 trái. */
+export const slotSide = (slot: number): number => Math.floor(slot / BALANCE.machines.sideSlots);
+const hash = (n: number): number => { let x = (n * 2654435761) >>> 0; x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0; return (x ^ (x >>> 13)) >>> 0; };
+/** Số quái mỗi hướng [trên, phải, dưới, trái] của đêm theo ngày (xác định, dùng cho dự báo & mô phỏng). */
+export function nightPlan(day: number): number[] {
+  const total = nightCount(day), d = BALANCE.night.dirs;
+  if (total <= 0) return [0, 0, 0, 0];
+  const main = hash(Math.floor((day - 1) / d.blockDays) + 7) % 4;
+  const second = (main + 1 + (hash(day + 31) % 3)) % 4;
+  const w = [0, 1, 2, 3].map((i) => (i === main ? 1 : i === second ? Math.min(1, Math.max(0, d.secondPerDay * (day - d.secondFromDay + 1))) : Math.min(1, Math.max(0, d.spreadPerDay * (day - d.spreadFromDay + 1)))));
+  const sum = w.reduce((a, b) => a + b, 0);
+  const raw = w.map((x) => (total * x) / sum), out = raw.map(Math.floor);
+  let left = total - out.reduce((a, b) => a + b, 0);
+  [0, 1, 2, 3].sort((a, b) => (raw[b] - out[b]) - (raw[a] - out[a])).forEach((i) => { if (left-- > 0) out[i]++; });
+  return out;
+}
+/** Sức máy cần có để giữ một hướng có `count` quái. */
+export const sideNeed = (day: number, count: number): number => Math.round((count * BALANCE.night.monsterHp * hpScale(day)) / BALANCE.night.hpPerPower);
 export const fenceMaxOf = (day: number): number => BALANCE.fence.maxBase + BALANCE.fence.maxPerDay * (day - 1);
 export const upgradeGold = (base: number, level: number): number => Math.round(base * BALANCE.machines.upgradeGoldGrowth ** (level - 1));
 export const upgradeSec = (level: number): number => Math.round(BALANCE.machines.upgradeSecBase * BALANCE.machines.upgradeSecGrowth ** (level - 1));

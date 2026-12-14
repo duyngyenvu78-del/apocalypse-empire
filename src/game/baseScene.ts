@@ -21,6 +21,8 @@ interface Zombie {
   dying: number; // >0: đang mờ dần
   /** Quái ban đêm: chỉ là hình minh họa của đàn quái mô phỏng ở stepClock (không tự chết). */
   night: boolean;
+  /** Hướng tấn công của quái đêm: 0 trên, 1 phải, 2 dưới, 3 trái. */
+  side: number;
   /** Thưởng hiện trên đầu (quái ban ngày). */
   reward: { kind: string; icon: string; amount: number } | null;
   /** Đã trả năng lượng cho con này. */
@@ -32,7 +34,6 @@ interface Beam { kind: 'bolt' | 'flame' | 'spikes'; x0: number; y0: number; x1: 
 interface Floater { x: number; y: number; text: string; color: string; size: number; ttl: number }
 
 /** Vị trí 10 ô máy quanh rào (tỉ lệ trên cạnh rào). */
-const SLOT_POS: [number, number][] = [[0.2, 0], [0.5, 0], [0.8, 0], [0.2, 1], [0.5, 1], [0.8, 1], [0, 0.35], [0, 0.7], [1, 0.35], [1, 0.7]];
 
 const MIN_W = 360;
 const MIN_H = 320;
@@ -53,15 +54,19 @@ export class BaseScene {
   weapon!: WeaponDef;
   /** Máy móc + ngày được React đẩy vào mỗi lần render. */
   machines: MachineView[] = [];
-  slots = 0;
+  /** Các ô đã mở. */
+  open: number[] = [];
   day = 1;
+  /** Quái đang sống mỗi hướng ban đêm; dự báo [trên, phải, dưới, trái] trước khi tối (null = không hiện). */
+  nightBy: number[] = [0, 0, 0, 0];
+  forecast: number[] | null = null;
   /** Đồng hồ ngày-đêm: mốc từ store (mỗi giây) + thời gian đã trôi kể từ đó, để trời đổi màu mượt. */
   private clockBase = 0; private clockAcc = 0;
   /** Số quái đang tấn công (mô phỏng ở store) và máu rào. */
   nightActive = 0; attacking = false; fenceHp = 1; fenceMax = 1;
   onKill: ((r: { kind: string; amount: number }) => void) | null = null;
   onEngage: (() => boolean) | null = null;
-  onNightHit: ((dmg: number) => void) | null = null;
+  onNightHit: ((dmg: number, side: number) => void) | null = null;
   private sky: { stars: [number, number, number][] } = { stars: [] };
   private dark: HTMLCanvasElement | null = null;
   onSlot: ((slot: number) => void) | null = null;
@@ -136,23 +141,32 @@ export class BaseScene {
   get cycleT(): number { return Math.min(this.clockBase + this.clockAcc, CYCLE_SEC - 0.01); }
   get isNight(): boolean { return this.cycleT >= BALANCE.cycle.daySec; }
 
-  private spawn(night = false) {
+  private spawn(night = false, nside = 0) {
     const kind = weightedPick(Math.random, BASE_MONSTERS, (m) => m.weight);
     const dm = BALANCE.dayMonsters;
     const rw = night ? null : weightedPick(Math.random, [...dm.rewards], (r) => r.weight);
-    const side = Math.floor(Math.random() * 4);
+    const side = night ? [2, 1, 3, 0][nside] : Math.floor(Math.random() * 4); // 0 trái, 1 phải, 2 trên, 3 dưới
     const x = side === 0 ? -10 : side === 1 ? this.W + 10 : rnd(20, this.W - 20);
     const y = side === 2 ? this.hy + 8 : side === 3 ? this.H + 4 : rnd(this.hy + 20, this.H - 10);
     const z: Zombie = {
       kind, x: Math.min(this.W + 10, Math.max(-10, x)), y: Math.min(this.H + 4, y), tx: 0, ty: 0,
       hp: Math.round(kind.hp * hpScale(this.day)), maxHp: Math.round(kind.hp * hpScale(this.day)), shownHp: Math.round(kind.hp * hpScale(this.day)), mode: 'wander', wait: 0, claw: false, clawT: 0,
       phase: Math.random() * 6, dir: 1, flash: 0, red: false, kx: 0, dying: 0,
-      night, paid: false,
+      night, side: nside, paid: false,
       reward: rw ? { kind: rw.kind, icon: rw.icon, amount: rw.kind === 'gold' ? Math.round(rw.amount * rewardScale(this.day)) : rw.amount } : null,
     };
     if (night) { z.hp = z.maxHp = z.shownHp = 1e6; }
     this.pickTarget(z, night);
+    if (night) this.aimAtSide(z);
     this.zs.push(z);
+  }
+
+  /** Quái đêm đi thẳng tới cạnh rào của hướng mình. */
+  private aimAtSide(z: Zombie) {
+    const { fx0, fx1, fy0, fy1 } = this, s = z.side;
+    z.tx = s === 0 ? rnd(fx0, fx1) : s === 1 ? fx1 + 12 : s === 2 ? rnd(fx0, fx1) : fx0 - 12;
+    z.ty = s === 0 ? fy0 - 10 : s === 1 ? rnd(fy0, fy1) : s === 2 ? fy1 + 12 : rnd(fy0, fy1);
+    z.mode = 'approach';
   }
 
   private inFence(x: number, y: number, m: number) {
@@ -201,7 +215,7 @@ export class BaseScene {
           if (z.clawT <= 0) { z.clawT = 0.7; this.fenceShake = 2; }
         }
         if (z.night) { z.claw = true; z.wait = 9; continue; } // quái đêm bám rào đập liên tục
-        if (z.wait <= 0) { z.claw = false; this.pickTarget(z); }
+        if (z.wait <= 0) { z.claw = false; this.pickTarget(z, z.night); if (z.night) this.aimAtSide(z); }
         continue;
       }
       const dx = z.tx - z.x, dy = z.ty - z.y, d = Math.hypot(dx, dy);
@@ -224,15 +238,17 @@ export class BaseScene {
 
     if (night) {
       // Khớp số quái vẽ với đàn quái đang tấn công (mô phỏng ở store, chạy cả khi ở tab khác).
-      const want = Math.min(BALANCE.night.maxVisual, this.nightActive);
-      const mine = this.zs.filter((z) => z.night && z.hp > 0 && z.dying <= 0);
-      if (mine.length < want) {
-        this.respawn += dt;
-        if (this.respawn > 0.35) { this.respawn = 0; this.spawn(true); }
-      } else if (mine.length > want) {
-        const gone = mine.reduce((a, b) => (this.distFence(a) <= this.distFence(b) ? a : b));
-        gone.hp = 0; gone.dying = 0.6;
-        this.floaters.push({ x: gone.x, y: gone.y - 30, text: '☠', color: '#e8ece6', size: 16, ttl: 0.9 });
+      for (let side = 0; side < 4; side++) {
+        const want = Math.min(BALANCE.night.maxVisualPerSide, this.nightBy[side] ?? 0);
+        const mine = this.zs.filter((z) => z.night && z.side === side && z.hp > 0 && z.dying <= 0);
+        if (mine.length < want) {
+          this.respawn += dt;
+          if (this.respawn > 0.2) { this.respawn = 0; this.spawn(true, side); }
+        } else if (mine.length > want) {
+          const gone = mine.reduce((a, b) => (this.distFence(a) <= this.distFence(b) ? a : b));
+          gone.hp = 0; gone.dying = 0.6;
+          this.floaters.push({ x: gone.x, y: gone.y - 30, text: '☠', color: '#e8ece6', size: 16, ttl: 0.9 });
+        }
       }
     } else {
       const dm = BALANCE.dayMonsters;
@@ -260,8 +276,10 @@ export class BaseScene {
     return Math.hypot(dx, dy);
   }
 
+  /** Ô 0-11: mỗi cạnh 3 ô (trên, phải, dưới, trái), từ trái sang phải / trên xuống dưới. */
   slotPos(i: number): [number, number] {
-    const [a, b] = SLOT_POS[i];
+    const side = Math.floor(i / BALANCE.machines.sideSlots), t = [0.2, 0.5, 0.8][i % BALANCE.machines.sideSlots];
+    const [a, b] = side === 0 ? [t, 0] : side === 1 ? [1, t] : side === 2 ? [t, 1] : [0, t];
     return [this.fx0 + (this.fx1 - this.fx0) * a, this.fy0 + (this.fy1 - this.fy0) * b - 2];
   }
 
@@ -362,7 +380,7 @@ export class BaseScene {
         const [sx, sy] = this.slotPos(v.m.slot);
         if (Math.hypot(x - sx, y - sy) <= 16) { this.select(v.m.slot); return true; }
       }
-      for (let i = 0; i < this.slots; i++) {
+      for (let i = 0; i < BALANCE.machines.slotsMax; i++) {
         const [sx, sy] = this.slotPos(i);
         if (Math.hypot(x - sx, y - sy) <= 16 && !this.machines.some((v) => v.m.slot === i)) { this.select(i); this.onSlot?.(i); return true; }
       }
@@ -397,7 +415,7 @@ export class BaseScene {
     }
     if (this.weapon.type === 'gun') this.tracers.push({ x0: px + this.faceX * 12, y0: py - 18, x1: z.x, y1: cy, ttl: 0.09 });
     else this.slashes.push({ x: z.x, y: cy, ang: rnd(-0.8, 0.8) + (this.faceX < 0 ? Math.PI : 0), ttl: 0.18, crit: h.crit });
-    if (z.night) this.onNightHit?.(h.damage);
+    if (z.night) this.onNightHit?.(h.damage, z.side);
     else z.hp = Math.max(0, z.hp - h.damage);
     z.flash = 1; z.red = false;
     z.kx = (z.x < px ? -1 : 1) * 40;
@@ -439,6 +457,7 @@ export class BaseScene {
     this.drawRange(ctx);
     this.drawBeams(ctx);
     this.drawNightShade(ctx, k);
+    this.drawForecast(ctx);
 
     for (const s of this.slashes) {
       const p = s.ttl / 0.18;
@@ -469,12 +488,20 @@ export class BaseScene {
   /** Vẽ chung cho mọi loại máy: ô + đế màu + icon + cấp + cảnh báo trạng thái. */
   private drawSlots(ctx: CanvasRenderingContext2D) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    for (let i = 0; i < this.slots; i++) {
+    for (let i = 0; i < BALANCE.machines.slotsMax; i++) {
       const [x, y] = this.slotPos(i);
       const v = this.machines.find((q) => q.m.slot === i);
+      if (!v && !this.open.includes(i)) {
+        ctx.fillStyle = '#0006'; ctx.fillRect(x - 10, y - 10, 20, 20);
+        ctx.strokeStyle = this.selSlot === i ? '#ffe678' : '#e8ece644'; ctx.lineWidth = this.selSlot === i ? 2 : 1;
+        ctx.strokeRect(x - 10, y - 10, 20, 20);
+        ctx.font = '11px system-ui'; ctx.globalAlpha = 0.7; ctx.fillText('🔒', x, y + 1); ctx.globalAlpha = 1;
+        continue;
+      }
       if (!v) {
         ctx.strokeStyle = '#e8ece688'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
         ctx.strokeRect(x - 11, y - 11, 22, 22); ctx.setLineDash([]);
+        if (this.selSlot === i) { ctx.strokeStyle = '#ffe678'; ctx.lineWidth = 2; ctx.strokeRect(x - 14, y - 14, 28, 28); }
         ctx.fillStyle = '#e8ece6aa'; ctx.font = '700 14px system-ui'; ctx.fillText('+', x, y + 1);
         continue;
       }
@@ -506,7 +533,7 @@ export class BaseScene {
   }
 
   private drawRange(ctx: CanvasRenderingContext2D) {
-    if (this.selSlot === null || this.selSlot >= this.slots) return;
+    if (this.selSlot === null || !this.open.includes(this.selSlot)) return;
     const [x, y] = this.slotPos(this.selSlot);
     const v = this.machines.find((q) => q.m.slot === this.selSlot);
     const d = v ? MACHINES[v.m.kind] : MACHINES.tower;
@@ -612,6 +639,32 @@ export class BaseScene {
     for (const v of this.machines) if (v.status === 'ok') { const [x, y] = this.slotPos(v.m.slot); hole(x, y, 26, 0.5); }
     d.globalCompositeOperation = 'source-over';
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(dk, 0, 0); ctx.restore();
+  }
+
+  /** Mũi tên ở các cạnh rào sẽ bị tấn công + số quái (ước tính trước khi tối, thực tế khi đang đêm). */
+  private drawForecast(ctx: CanvasRenderingContext2D) {
+    const f = this.isNight ? this.nightBy : this.forecast;
+    if (!f) return;
+    const { fx0, fx1, fy0, fy1 } = this, cx = (fx0 + fx1) / 2, cy = (fy0 + fy1) / 2;
+    const pos: [number, number, number][] = [[cx, fy0 - 20, Math.PI / 2], [fx1 + 26, cy, Math.PI], [cx, fy1 + 20, -Math.PI / 2], [fx0 - 26, cy, 0]];
+    ctx.save();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < 4; i++) {
+      if (!(f[i] > 0)) continue;
+      const [x, y, ang] = pos[i];
+      const bob = Math.sin(this.t * 6) * 3;
+      ctx.save();
+      ctx.translate(x, y); ctx.rotate(ang);
+      ctx.translate(bob, 0);
+      ctx.fillStyle = '#ff4b3be0'; ctx.strokeStyle = '#000b'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-12, -9); ctx.lineTo(2, -9); ctx.lineTo(2, -15); ctx.lineTo(16, 0); ctx.lineTo(2, 15); ctx.lineTo(2, 9); ctx.lineTo(-12, 9); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+      ctx.font = '900 13px system-ui'; ctx.lineWidth = 3; ctx.strokeStyle = '#000';
+      const ty = i === 0 ? y - 20 : i === 2 ? y + 20 : y - 22;
+      ctx.strokeText(`🧟${f[i]}`, x, ty); ctx.fillStyle = '#fff'; ctx.fillText(`🧟${f[i]}`, x, ty);
+    }
+    ctx.restore();
   }
 
   /** "Đêm đang đến!" nhấp nháy trong vài giây cuối buổi sáng. */

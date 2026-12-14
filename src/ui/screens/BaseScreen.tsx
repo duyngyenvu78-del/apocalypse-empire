@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { BALANCE, foodNeedOf, maxHpOf, nightCount } from '@/core/balance';
+import { BALANCE, foodNeedOf, maxHpOf, nightPlan, sideNeed, slotSide } from '@/core/balance';
 import { adsUsedToday, fenceMax, isNightAt, repairCost } from '@/systems/clock';
 import { MACHINES, MACHINE_LIST, machineUpgradeCost, machineUpgradeGold } from '@/data/machines';
-import { STATUS_LABEL, defensePower, machineViews, nextSlotCost } from '@/systems/machines';
+import { STATUS_LABEL, isSlotOpen, machineViews, nextSlotCost, sidePower } from '@/systems/machines';
 import { AD_DEFS } from '@/data/shop';
 import { adsLeft, isCritical } from '@/systems/ads';
 import { CROP_LIST, CROPS } from '@/data/crops';
@@ -94,12 +94,26 @@ function Farm() {
   );
 }
 
+const SIDES = [{ icon: '⬆️', name: 'Trên' }, { icon: '➡️', name: 'Phải' }, { icon: '⬇️', name: 'Dưới' }, { icon: '⬅️', name: 'Trái' }];
+
 function BuildModal({ slot, onClose }: { slot: number; onClose: () => void }) {
-  const gold = useGame((g) => g.gold);
-  const res = useGame((g) => g.resources);
+  const state = useGame((g) => g);
+  const { gold, resources: res } = state;
   const act = useActions();
+  const side = SIDES[slotSide(slot)];
+  if (!isSlotOpen(state, slot)) {
+    const c = nextSlotCost(state);
+    return (
+      <Modal title={`Mở ô cạnh ${side.name} ${side.icon}`} onClose={onClose}>
+        <p className="muted">Ô máy ở cạnh này chỉ bắn quái đến từ hướng {side.name.toLowerCase()}. {c === 0 ? `Bạn còn ${BALANCE.machines.slotsInitial - state.machines.open.length} ô miễn phí.` : ''}</p>
+        {c === null ? <p>Đã mở hết ô.</p> : (
+          <button className="btn gold block" disabled={gold < c} onClick={() => { act.openSlot(slot); onClose(); }}>{c === 0 ? '🔓 Mở ô miễn phí' : `🔓 Mở ô 🪙 ${fmt(c)}`}</button>
+        )}
+      </Modal>
+    );
+  }
   return (
-    <Modal title={`Đặt máy vào ô ${slot + 1}`} onClose={onClose}>
+    <Modal title={`Đặt máy · cạnh ${side.name} ${side.icon} · ô ${slot + 1}`} onClose={onClose}>
       {MACHINE_LIST.map((d) => (
         <div className="item" key={d.id}>
           <div className="icon-lg">{d.icon}</div>
@@ -124,19 +138,34 @@ function Machines({ onBuild }: { onBuild: (slot: number) => void }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   const views = machineViews(g);
-  const free = Array.from({ length: g.machines.slots }, (_, i) => i).find((i) => !g.machines.list.some((m) => m.slot === i));
+  const free = g.machines.open.find((i) => !g.machines.list.some((m) => m.slot === i));
   const slotCost = nextSlotCost(g);
-  const wave = nightCount(g.day), def = defensePower(g);
+  const plan = g.cycle.night?.dirTotal ?? nightPlan(g.day), power = sidePower(g);
+  const wave = plan.reduce((a, b) => a + b, 0);
   const speedLeft = (AD_DEFS.speedUp.dailyLimit ?? 0) - (adsUsedToday(g).speedUp ?? 0);
 
   return (
     <>
       <div className="card">
-        <b>Đêm nay: {wave} quái · sức máy {Math.round(def)}</b>
-        <div className="muted">{wave <= 0 ? `Ngày sinh tồn 1-${BALANCE.night.graceDays} chưa bị tấn công đêm.` : 'Quái kéo thành đợt, đập rào. Máy móc và bạn (chạm quái) cùng chống đỡ. Máy cần đạn/nhiên liệu/điện!'}</div>
+        <b>Đêm nay: ~{wave} quái</b>
+        {wave <= 0 ? <div className="muted">Đêm nay yên tĩnh.</div> : (
+          <div style={{ marginTop: 6 }}>
+            {SIDES.map((sd, i) => {
+              if (plan[i] <= 0 && power[i] <= 0) return null;
+              const need = sideNeed(g.day, plan[i]), low = plan[i] > 0 && power[i] < need;
+              return (
+                <div key={i} className="small row between" style={{ padding: '2px 0', color: low ? 'var(--warn)' : undefined }}>
+                  <span>{sd.icon} {sd.name}: 🧟 ~{plan[i]}</span>
+                  <span>{low ? '⚠️ ' : plan[i] > 0 ? '✅ ' : ''}sức máy {Math.round(power[i])}{plan[i] > 0 ? `/${need}` : ''}</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <div className="muted" style={{ marginTop: 4 }}>Máy chỉ bắn quái đến từ cạnh của nó. ⚠️ = hướng đó sức máy thấp: đặt thêm máy hoặc nâng cấp. Máy cần đạn/nhiên liệu/điện!</div>
         <div className="row" style={{ marginTop: 8 }}>
           <button className="btn primary grow" disabled={free === undefined} onClick={() => free !== undefined && onBuild(free)}>➕ Đặt máy ({g.machines.list.length}/{g.machines.slots})</button>
-          {slotCost !== null && <button className="btn grow" disabled={g.gold < slotCost} onClick={act.buySlot}>🔓 Mở ô 🪙 {fmt(slotCost)}</button>}
+          {slotCost !== null && <span className="small muted grow" style={{ alignSelf: 'center' }}>🔓 Chạm ô 🔒 trên rào để mở{slotCost > 0 ? ` · 🪙 ${fmt(slotCost)}` : ' (miễn phí)'}</span>}
         </div>
       </div>
       <div className="card" style={{ padding: '4px 12px', marginTop: 10 }}>
@@ -152,7 +181,7 @@ function Machines({ onBuild }: { onBuild: (slot: number) => void }) {
               <div className="grow">
                 <b>{d.name}</b> <span className="badge" style={{ color: 'var(--gold)' }}>Cấp {m.level}/{BALANCE.machines.maxLevel}</span>
                 <div className="small" style={{ color: status === 'ok' ? 'var(--ok)' : 'var(--warn)' }}>
-                  {STATUS_LABEL[status]}{m.upgrade ? ` · còn ${mmss(m.upgrade.endsAt - now)}` : ''} · ô {m.slot + 1}
+                  {STATUS_LABEL[status]}{m.upgrade ? ` · còn ${mmss(m.upgrade.endsAt - now)}` : ''} · cạnh {SIDES[slotSide(m.slot)].name} {SIDES[slotSide(m.slot)].icon}
                 </div>
                 {sup && (
                   <div className="row" style={{ marginTop: 4, gap: 6 }}>

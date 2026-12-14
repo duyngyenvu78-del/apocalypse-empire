@@ -6,7 +6,8 @@ import { BaseScene } from '@/game/baseScene';
 import { useActions, useGame } from '@/store/gameStore';
 import { plotStatus } from '@/systems/farming';
 import { STATUS_LABEL, machineViews } from '@/systems/machines';
-import { fenceMax, isNightAt, nightActive } from '@/systems/clock';
+import { fenceMax, isNightAt, nightActive, nightActiveBy } from '@/systems/clock';
+import { BALANCE, nightPlan } from '@/core/balance';
 
 /** Bản đồ căn cứ vẽ bằng Canvas. Bấm (Pointer Events) vào quái để tấn công. */
 export function BaseCanvas({ onSlot }: { onSlot?: (slot: number) => void }) {
@@ -17,6 +18,7 @@ export function BaseCanvas({ onSlot }: { onSlot?: (slot: number) => void }) {
   const day = useGame((g) => g.day);
   const cycleT = useGame((g) => g.cycle.t);
   const active = useGame((g) => nightActive(g.cycle.night));
+  const night = useGame((g) => g.cycle.night);
   const attacking = useGame((g) => !!g.cycle.night?.attacking);
   const fenceHp = useGame((g) => g.fenceHp);
   const fenceCap = useGame(fenceMax);
@@ -39,7 +41,9 @@ export function BaseCanvas({ onSlot }: { onSlot?: (slot: number) => void }) {
   scene.current.onKill = act.killReward;
   scene.current.onEngage = act.engage;
   scene.current.onNightHit = act.hitNight;
-  scene.current.slots = machines.slots;
+  scene.current.open = machines.open;
+  scene.current.nightBy = nightActiveBy(night);
+  scene.current.forecast = !isNightAt(cycleT) && BALANCE.cycle.daySec - cycleT <= BALANCE.night.dirs.forecastSec ? nightPlan(day) : null;
   scene.current.machines = machineViews({ machines } as GameState);
   scene.current.onSlot = onSlot ?? null;
   scene.current.onSelect = setSel;
@@ -86,7 +90,7 @@ export function BaseCanvas({ onSlot }: { onSlot?: (slot: number) => void }) {
     scene.current!.pointerDown(e.clientX - r.left, e.clientY - r.top);
   };
 
-  const view = sel === null ? undefined : scene.current.machines.find((v) => v.m.slot === sel);
+  const view = sel === null || !machines.open.includes(sel) ? undefined : scene.current.machines.find((v) => v.m.slot === sel);
   const info = (() => {
     if (!view) return null;
     const { m, status } = view, d = MACHINES[m.kind];

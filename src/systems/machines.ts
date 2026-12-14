@@ -1,4 +1,4 @@
-import { BALANCE, machineMult, upgradeSec } from '@/core/balance';
+import { BALANCE, machineMult, slotSide, upgradeSec } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { addResources, hasResources } from '@/core/stateUtils';
 import type { GameState, Machine, MachineKind } from '@/core/types';
@@ -31,22 +31,30 @@ export function machineViews(s: GameState): MachineView[] {
   });
 }
 
-const slotCost = (s: GameState): number | null => BALANCE.machines.slotCost[s.machines.slots - BALANCE.machines.slotsInitial] ?? null;
-export const nextSlotCost = (s: GameState): number | null => (s.machines.slots >= BALANCE.machines.slotsMax ? null : slotCost(s));
+/** Giá mở ô kế tiếp: 3 ô đầu miễn phí (0), sau đó tăng dần; null = đã mở hết. */
+export const nextSlotCost = (s: GameState): number | null => {
+  const n = s.machines.open.length;
+  if (n >= BALANCE.machines.slotsMax) return null;
+  return n < BALANCE.machines.slotsInitial ? 0 : BALANCE.machines.slotCost[n - BALANCE.machines.slotsInitial] ?? null;
+};
+export const isSlotOpen = (s: GameState, slot: number): boolean => s.machines.open.includes(slot);
 
 const setList = (s: GameState, list: Machine[]): GameState => ({ ...s, machines: { ...s.machines, list } });
 const patch = (s: GameState, id: string, p: Partial<Machine>): GameState => setList(s, s.machines.list.map((m) => (m.id === id ? { ...m, ...p } : m)));
 
-export function buySlot(s: GameState): Result {
+export function openSlot(s: GameState, slot: number): Result {
+  if (slot < 0 || slot >= BALANCE.machines.slotsMax) return fail('Ô không tồn tại.');
+  if (isSlotOpen(s, slot)) return fail('Ô đã mở.');
   const c = nextSlotCost(s);
   if (c === null) return fail('Đã mở tối đa số ô.');
   if (s.gold < c) return fail('Không đủ Xu.');
-  return ok({ ...s, gold: s.gold - c, machines: { ...s.machines, slots: s.machines.slots + 1 } }, 'Đã mở thêm ô đặt máy!');
+  const open = [...s.machines.open, slot].sort((a, b) => a - b);
+  return ok({ ...s, gold: s.gold - c, machines: { ...s.machines, open, slots: open.length } }, 'Đã mở ô đặt máy!');
 }
 
 export function buildMachine(s: GameState, kind: MachineKind, slot: number): Result {
   const d = MACHINES[kind];
-  if (slot < 0 || slot >= s.machines.slots) return fail('Ô chưa mở.');
+  if (!isSlotOpen(s, slot)) return fail('Ô chưa mở.');
   if (s.machines.list.some((m) => m.slot === slot)) return fail('Ô đã có máy.');
   if (s.gold < d.buildGold || !hasResources(s.resources, d.buildCost)) return fail('Không đủ xu hoặc vật liệu.');
   const m: Machine = { id: `${kind}-${Date.now().toString(36)}-${slot}`, kind, slot, level: 1, supply: d.supply ? d.supply.cap : 0, upgrade: null };
@@ -108,5 +116,10 @@ export function consumeSupply(s: GameState, usage: Record<string, number>): Game
 }
 
 /** Sức mạnh phòng thủ hiện tại (chỉ máy đang hoạt động). */
-export const defensePower = (s: GameState): number =>
-  machineViews(s).reduce((a, v) => a + (v.status === 'ok' ? MACHINES[v.m.kind].nightPower * machineMult(v.m.level) : 0), 0);
+export const defensePower = (s: GameState): number => sidePower(s).reduce((a, b) => a + b, 0);
+/** Sức máy theo từng hướng [trên, phải, dưới, trái]. */
+export const sidePower = (s: GameState): number[] => {
+  const out = [0, 0, 0, 0];
+  for (const v of machineViews(s)) if (v.status === 'ok') out[slotSide(v.m.slot)] += MACHINES[v.m.kind].nightPower * machineMult(v.m.level);
+  return out;
+};

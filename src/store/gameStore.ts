@@ -39,7 +39,7 @@ interface GameActions {
   /** Cảnh canvas: trả năng lượng khi bắt đầu đánh quái ban ngày. */
   engage: () => boolean;
   killReward: (r: { kind: string; amount: number }) => void;
-  hitNight: (dmg: number) => void;
+  hitNight: (dmg: number, side?: number) => void;
   healAtBase: () => void;
   buy: (offer: ShopOffer) => void;
   equip: (weaponId: string) => void;
@@ -61,7 +61,7 @@ interface GameActions {
   equipCosmetic: (id: string) => void;
   claimQuest: (id: string) => void;
   buildMachine: (kind: MachineKind, slot: number) => void;
-  buySlot: () => void;
+  openSlot: (slot: number) => void;
   upgradeMachine: (id: string) => void;
   refillMachine: (id: string) => void;
   speedUpMachine: (id: string) => Promise<void>;
@@ -169,7 +169,7 @@ export const useGameStore = create<GameStore>()(
           const n = { ...g, gold: g.gold + (r.kind === 'gold' ? r.amount : 0), resources: res, stats: { ...g.stats, kills: g.stats.kills + 1 } };
           set({ game: trackQuests(g, n) });
         },
-        hitNight: (dmg) => set({ game: hitNight(get().game, dmg) }),
+        hitNight: (dmg, side) => set({ game: hitNight(get().game, dmg, side) }),
 
         watchAd: async (placement) => {
           const g = get().game;
@@ -198,7 +198,7 @@ export const useGameStore = create<GameStore>()(
         equipCosmetic: (id) => void apply((g) => equipCosmetic(g, id)),
         claimQuest: (id) => void (apply((g) => claimQuest(g, id)) && playSfx('gold')),
         buildMachine: (k, slot) => void apply((g) => mach.buildMachine(g, k, slot)),
-        buySlot: () => void apply(mach.buySlot),
+        openSlot: (slot) => void apply((g) => mach.openSlot(g, slot)),
         upgradeMachine: (id) => void apply((g) => mach.startUpgrade(g, id)),
         refillMachine: (id) => void apply((g) => mach.refill(g, id)),
         speedUpMachine: async (id) => {

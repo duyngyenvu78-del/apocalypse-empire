@@ -125,6 +125,11 @@ export interface NightState {
   total: number;
   spawned: number;
   killed: number;
+  /** Theo từng hướng [trên, phải, dưới, trái]. */
+  dirTotal: number[];
+  dirSpawned: number[];
+  dirKilled: number[];
+  dirFront: number[];
   /** Máu còn lại của con quái đang bị đánh (dư sát thương cộng dồn). */
   frontHp: number;
   fenceLost: number;
@@ -272,7 +277,8 @@ export interface GameState {
   cosmetics: { owned: string[]; equipped: { character: string; base: string; frame: string } };
   /** Nhiệm vụ hằng ngày: `date` là ngày địa phương (YYYY-MM-DD), qua ngày thì làm mới. */
   quests: { date: string; progress: Record<string, number>; claimed: string[] };
-  machines: { slots: number; list: Machine[] };
+  /** `open`: các ô đã mở (id 0-11, mỗi cạnh 3 ô: trên, phải, dưới, trái); `slots` = số ô đã mở. */
+  machines: { slots: number; open: number[]; list: Machine[] };
   /** Máu hàng rào căn cứ. */
   fenceHp: number;
   cycle: CycleState;

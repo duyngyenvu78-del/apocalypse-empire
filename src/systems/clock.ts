@@ -1,4 +1,4 @@
-import { BALANCE, atkScale, fenceMaxOf, foodNeedOf, hpScale, maxHpOf, nightCount, rewardScale } from '@/core/balance';
+import { BALANCE, atkScale, fenceMaxOf, foodNeedOf, hpScale, maxHpOf, nightCount, nightPlan, rewardScale, slotSide } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { clampHp } from '@/core/stateUtils';
 import type { CycleState, GameState, NightState } from '@/core/types';
@@ -78,42 +78,48 @@ export interface ClockResult { state: GameState; events: ClockEvent[]; report?: 
 
 const monsterHp = (day: number): number => BALANCE.night.monsterHp * hpScale(day);
 
-/** Cộng sát thương vào đàn quái hiện tại, trả về số con bị hạ. Dư sát thương dồn sang con kế. */
-function strike(nt: NightState, dmg: number): NightState {
+/** Cộng sát thương vào đàn quái của một hướng. Dư sát thương dồn sang con kế. */
+function strike(nt: NightState, side: number, dmg: number): NightState {
   const mHp = monsterHp(nt.day);
-  let { frontHp, killed } = nt;
-  frontHp -= dmg;
-  while (frontHp <= 0 && killed < nt.spawned) { killed++; frontHp += mHp; }
-  if (killed >= nt.spawned) frontHp = mHp;
-  return { ...nt, frontHp, killed };
+  const front = [...nt.dirFront], killed = [...nt.dirKilled];
+  front[side] -= dmg;
+  while (front[side] <= 0 && killed[side] < nt.dirSpawned[side]) { killed[side]++; front[side] += mHp; }
+  if (killed[side] >= nt.dirSpawned[side]) front[side] = mHp;
+  return { ...nt, dirFront: front, dirKilled: killed, killed: killed.reduce((a, b) => a + b, 0) };
 }
 export const nightActive = (nt: NightState | null): number => (nt ? nt.spawned - nt.killed : 0);
+/** Quái đang sống theo từng hướng. */
+export const nightActiveBy = (nt: NightState | null): number[] => (nt ? nt.dirSpawned.map((n, i) => n - nt.dirKilled[i]) : [0, 0, 0, 0]);
 
-/** Người chơi chạm quái ban đêm (canvas gọi). */
-export function hitNight(s: GameState, dmg: number): GameState {
+/** Người chơi chạm quái ban đêm (canvas gọi). `side` = hướng của con quái bị chạm. */
+export function hitNight(s: GameState, dmg: number, side?: number): GameState {
   const nt = s.cycle.night;
   if (!nt || nightActive(nt) <= 0) return s;
-  return { ...s, cycle: { ...s.cycle, night: strike(nt, dmg) } };
+  const by = nightActiveBy(nt);
+  const t = side !== undefined && by[side] > 0 ? side : by.findIndex((n) => n > 0);
+  return { ...s, cycle: { ...s.cycle, night: strike(nt, t, dmg) } };
 }
 
 /** Số quái đã xuất hiện theo thời gian đêm (đợt). `lag` = giây di chuyển tới rào. */
-function spawnedBy(nt: NightState, elapsed: number, lag = 0): number {
+function spawnedBy(total: number, elapsed: number, lag = 0): number {
   const n = BALANCE.night, e = elapsed - lag;
-  if (e < 0 || nt.total <= 0) return 0;
+  if (e < 0 || total <= 0) return 0;
   const waveGap = (C.nightSec * n.spanPct) / n.waves;
   const due = Math.min(n.waves, Math.floor(e / waveGap) + 1);
-  return Math.min(nt.total, Math.ceil((nt.total * due) / n.waves));
+  return Math.min(total, Math.ceil((total * due) / n.waves));
 }
 
-/** Mô phỏng `seg` giây ban đêm: máy móc bắn, quái đập rào, thủng rào thì mất lương/xu. */
+/** Mô phỏng `seg` giây ban đêm: máy móc bắn theo hướng của mình, quái đập rào, thủng rào thì mất lương/xu. */
 function nightStep(g: GameState, seg: number, elapsed: number, events: ClockEvent[]): GameState {
   let nt = g.cycle.night;
   if (!nt) return g;
   const n = BALANCE.night;
-  nt = { ...nt, spawned: Math.max(nt.spawned, spawnedBy(nt, elapsed)) };
-  const active = nt.spawned - nt.killed;
-  const reached = Math.max(0, Math.min(active, spawnedBy(nt, elapsed, 7) - nt.killed));
-  let list = g.machines.list, dmg = 0;
+  const sp = nt.dirTotal.map((t, i) => Math.max(nt!.dirSpawned[i], spawnedBy(t, elapsed)));
+  nt = { ...nt, dirSpawned: sp, spawned: sp.reduce((a, b) => a + b, 0) };
+  const activeBy = nightActiveBy(nt), active = nt.spawned - nt.killed;
+  const reachedBy = nt.dirTotal.map((t, i) => Math.max(0, Math.min(activeBy[i], spawnedBy(t, elapsed, 7) - nt!.dirKilled[i])));
+  let list = g.machines.list;
+  const dmg = [0, 0, 0, 0];
   if (active > 0) {
     const views = machineViews(g);
     list = list.map((m) => {
@@ -121,15 +127,16 @@ function nightStep(g: GameState, seg: number, elapsed: number, events: ClockEven
       if (!v || v.status !== 'ok') return m;
       if (d.fx === 'power') return views.some((x) => x.powered) ? { ...m, supply: Math.max(0, m.supply - seg / d.interval) } : m;
       if (d.damage <= 0) return m;
-      const close = d.fx === 'bolt' || reached > 0; // bẫy gai / phun lửa chỉ trúng quái đang ở sát rào
+      const side = slotSide(m.slot);
+      const close = d.fx === 'bolt' ? activeBy[side] > 0 : reachedBy[side] > 0; // bẫy gai / phun lửa chỉ trúng quái đang ở sát rào
       const useSec = d.supply ? Math.min(seg, (m.supply * d.interval)) : seg;
-      if (close) dmg += (machineDamage(d, m.level) / d.interval) * useSec * (d.fx === 'bolt' ? 1 : Math.min(active, n.aoeFactor));
+      if (close) dmg[side] += (machineDamage(d, m.level) / d.interval) * useSec * (d.fx === 'bolt' ? 1 : Math.min(activeBy[side], n.aoeFactor));
       return d.supply && close ? { ...m, supply: Math.max(0, m.supply - useSec / d.interval) } : m;
     });
-    nt = strike(nt, dmg);
+    for (let i = 0; i < 4; i++) if (dmg[i] > 0) nt = strike(nt, i, dmg[i]);
   }
   let hp = g.fenceHp, gold = g.gold, food = g.resources.food;
-  const alive = Math.max(0, Math.min(reached, nt.spawned - nt.killed));
+  const alive = reachedBy.reduce((a, r, i) => a + Math.max(0, Math.min(r, nt!.dirSpawned[i] - nt!.dirKilled[i])), 0);
   nt = { ...nt, attacking: alive > 0 };
   if (alive > 0) {
     const loss = Math.min(hp, alive * n.monsterFenceDps * atkScale(nt.day) * seg);
@@ -140,7 +147,7 @@ function nightStep(g: GameState, seg: number, elapsed: number, events: ClockEven
       gold -= goldLost; food -= foodLost;
       hp = Math.round(fenceMaxOf(nt.day) * BALANCE.fence.minAfterBreach);
       // Quái cướp xong bỏ đi: đêm này không bị đập thêm, game tiếp tục.
-      nt = { ...nt, breached: true, goldLost, foodLost, total: nt.killed, spawned: nt.killed, attacking: false };
+      nt = { ...nt, breached: true, goldLost, foodLost, total: nt.killed, spawned: nt.killed, dirTotal: [...nt.dirKilled], dirSpawned: [...nt.dirKilled], attacking: false };
       events.push('breach');
     }
   }
@@ -148,8 +155,8 @@ function nightStep(g: GameState, seg: number, elapsed: number, events: ClockEven
 }
 
 function startNight(g: GameState): GameState {
-  const total = nightCount(g.day);
-  const night: NightState = { day: g.day, total, spawned: 0, killed: 0, frontHp: monsterHp(g.day), fenceLost: 0, breached: false, goldLost: 0, foodLost: 0, attacking: false };
+  const plan = nightPlan(g.day), z = [0, 0, 0, 0];
+  const night: NightState = { day: g.day, total: plan.reduce((a, b) => a + b, 0), spawned: 0, killed: 0, dirTotal: plan, dirSpawned: [...z], dirKilled: [...z], dirFront: plan.map(() => monsterHp(g.day)), frontHp: monsterHp(g.day), fenceLost: 0, breached: false, goldLost: 0, foodLost: 0, attacking: false };
   return { ...g, cycle: { ...g.cycle, night } };
 }
 

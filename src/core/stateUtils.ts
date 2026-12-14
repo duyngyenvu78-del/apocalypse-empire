@@ -53,7 +53,7 @@ export function createInitialState(): GameState {
       equipped: { ...DEFAULT_COSMETICS },
     },
     quests: { date: '', progress: {}, claimed: [] },
-    machines: { slots: BALANCE.machines.slotsInitial, list: [] },
+    machines: { slots: 0, open: [], list: [] },
     fenceHp: fenceMaxOf(1),
     cycle: initialCycle(),
     world: initialWorld(),
@@ -89,8 +89,8 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     quests: legacy.quests ?? { ...d.quests, ...old.quests },
     plots: (old.plots ?? d.plots).map((p) => ({ ...p, grown: p.grown ?? (p.cropId && v < 7 ? Math.max(0, (old.day ?? 1) - (p.plantedDay ?? 0)) * BALANCE.cycle.growSecPerDay : 0) })),
     fenceHp: Math.min(old.fenceHp ?? fenceMaxOf(old.day ?? 1), fenceMaxOf(old.day ?? 1)),
-    cycle: { ...d.cycle, ...old.cycle },
-    machines: { ...d.machines, ...old.machines },
+    cycle: { ...d.cycle, ...old.cycle, night: old.cycle?.night?.dirTotal ? old.cycle.night : null }, // đêm đang dở của save cũ: bắt đầu lại theo hướng
+    machines: migrateMachines(old.machines),
     // Save cũ dùng lưới 36x36 nên chỉ số ô không còn đúng: bắt đầu lại sương mù.
     territory: { ...d.territory, ...old.territory },
     world: (old.version ?? 0) < 5 ? d.world : { ...d.world, ...old.world },
@@ -127,3 +127,12 @@ export const addWeapon = (weapons: Record<string, number>, id: string, n = 1): R
 
 export const maxHp = (s: GameState): number => maxHpOf(s.day);
 export const clampHp = (s: GameState, hp: number): number => Math.max(0, Math.min(maxHp(s), Math.round(hp)));
+
+/** Save cũ chỉ có `slots` (mở theo thứ tự): ô 0..slots-1 coi như đã mở. Ô mới mặc định: để người chơi tự chọn. */
+function migrateMachines(m: Partial<GameState['machines']> | undefined): GameState['machines'] {
+  const list = m?.list ?? [];
+  const open = new Set<number>(m?.open ?? Array.from({ length: m?.slots ?? 0 }, (_, i) => i));
+  for (const x of list) open.add(x.slot);
+  const arr = [...open].filter((i) => i >= 0 && i < BALANCE.machines.slotsMax).sort((a, b) => a - b);
+  return { slots: arr.length, open: arr, list };
+}
