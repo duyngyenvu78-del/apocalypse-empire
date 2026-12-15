@@ -20,7 +20,7 @@ const shade = (hex: string, k: number): string => {
  * Chân dung nhân vật vẽ bằng SVG (không phụ thuộc CSS): nền huy hiệu, vai giáp, cổ, đầu, mắt, tóc/mũ.
  * Dùng cho avatar vòng tròn lẫn thẻ trưng bày lớn (viewBox 100×100, phủ kín khung chứa).
  */
-export function Portrait({ pal, kind, tierColor, className }: { pal: CharacterPalette; kind: string; tierColor?: string; className?: string }) {
+export function Portrait({ pal, kind, tierColor, className, female }: { pal: CharacterPalette; kind: string; tierColor?: string; className?: string; female?: boolean }) {
   const uid = useId().replace(/:/g, '');
   const gear = headgearOf(kind);
   const edge = tierColor ?? pal.accent;
@@ -35,6 +35,7 @@ export function Portrait({ pal, kind, tierColor, className }: { pal: CharacterPa
       {/* Huy hiệu nền: tia sáng + khiên mờ */}
       <g opacity=".22" stroke={edge} strokeWidth="1.6"><path d="M50 50 0 10M50 50 30 0M50 50 70 0M50 50 100 10M50 50 0 50M50 50 100 50" /></g>
       <path d="M50 8 82 20v26c0 20-14 32-32 40C32 78 18 66 18 46V20z" fill="none" stroke={edge} strokeOpacity=".35" strokeWidth="2" />
+      {female && <path d="M30 40c-4 24 0 44 8 52h24c8-8 12-28 8-52-6-14-34-14-40 0z" fill={shade(pal.hair, 0.65)} />}
       {/* Vai & giáp */}
       <path d="M8 104C8 82 20 72 38 69h24c18 3 30 13 30 35z" fill={`url(#bd${uid})`} stroke="#000" strokeOpacity=".5" strokeWidth="1.4" />
       <ellipse cx="22" cy="78" rx="12" ry="7" fill={pal.accent} stroke="#000" strokeOpacity=".5" strokeWidth="1.2" transform="rotate(-18 22 78)" />
@@ -52,7 +53,8 @@ export function Portrait({ pal, kind, tierColor, className }: { pal: CharacterPa
       <circle cx="42.8" cy="46.4" r="1.9" fill="#1a1410" /><circle cx="57.2" cy="46.4" r="1.9" fill="#1a1410" />
       <circle cx="43.4" cy="45.6" r=".7" fill="#fff" /><circle cx="57.8" cy="45.6" r=".7" fill="#fff" />
       <path d="M50 48.4v5.2" stroke={skinD} strokeWidth="1.4" strokeLinecap="round" />
-      <path d="M44.8 57.2q5.2 2.8 10.4 0" stroke="#7a3a2a" strokeWidth="1.5" strokeLinecap="round" fill="none" />
+      {female && <path d="M39.4 40.4l-2-1.6M60.6 40.4l2-1.6" stroke="#120c08" strokeWidth="1.6" strokeLinecap="round" />}
+      <path d="M44.8 57.2q5.2 2.8 10.4 0" stroke={female ? '#c4505c' : '#7a3a2a'} strokeWidth="1.5" strokeLinecap="round" fill="none" />
       {/* Tóc / mũ */}
       {gear === 'hair' && <path d="M33 44c-1-14 6-22 17-22s18 8 17 22c-2-7-5-10-9-11-5 3-13 3-19 0-3 1-5 5-6 11z" fill={pal.hair} stroke="#000" strokeOpacity=".4" strokeWidth="1" />}
       {gear === 'helmet' && <>
@@ -89,7 +91,7 @@ export function Portrait({ pal, kind, tierColor, className }: { pal: CharacterPa
 const imgOk = (u?: string): u is string => !!u && (/^data:image\//.test(u) || /^https?:\/\//.test(u));
 
 /** Avatar tròn: ảnh thật (nếu có & tải được) hoặc chân dung nhân vật đầy đủ; khung (frameId) bao quanh. */
-export function Avatar({ frameId, characterId, size = 44, imageUrl, outfitId }: { frameId?: string; characterId?: string; size?: number | string; imageUrl?: string; outfitId?: string }) {
+export function Avatar({ frameId, characterId, size = 44, imageUrl, outfitId, female }: { frameId?: string; characterId?: string; size?: number | string; imageUrl?: string; outfitId?: string; female?: boolean }) {
   const f = frameOf(frameId ?? '');
   const o = getOutfit(outfitId ?? '');
   const c = o ? lookOf(characterId ?? '', o.id) : characterOf(characterId ?? '');
@@ -104,7 +106,7 @@ export function Avatar({ frameId, characterId, size = 44, imageUrl, outfitId }: 
       <span className="avatar-in">
         {imgOk(imageUrl) && !bad
           ? <img src={imageUrl} alt="" draggable={false} loading="lazy" referrerPolicy="no-referrer" onError={() => setBad(true)} />
-          : <Portrait pal={c} kind={characterId ?? ''} tierColor={o ? TIERS[o.tier].color : undefined} />}
+          : <Portrait pal={c} kind={characterId ?? ''} tierColor={o ? TIERS[o.tier].color : undefined} female={female} />}
       </span>
     </span>
   );

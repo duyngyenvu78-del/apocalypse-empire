@@ -8,7 +8,9 @@ import { RENAME_GEM_COST } from '@/core/balance';
 import { normalizeName, validateName } from '@/systems/cosmetics';
 import { useUiStore } from '@/store/uiStore';
 import { Avatar } from './Avatar';
-import { Character3D } from './Character3D';
+import { HeroFigure } from './HeroFigure';
+import { BodyPicker } from './BodyPicker';
+import { appearanceOf } from '@/systems/appearance';
 import { Modal } from './Modal';
 import { fmt } from '../format';
 
@@ -110,12 +112,13 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, []);
+  const A = appearanceOf(g);
   const start = zonedParts(g.profile.createdAt);
   const rows: [string, string][] = [
     ['ID', g.profile.playerId.slice(0, 8).toUpperCase()],
     ['Ngày sinh tồn', `Ngày ${g.day} (kỷ lục ${g.bestDay})`],
     ['Bắt đầu chơi', `${p2(start.d)}/${p2(start.mo)}/${start.y}`],
-    ['Nhân vật', getCharacter(g.equippedCharacter)?.name ?? '—'],
+    ['Nhân vật', `${getCharacter(g.equippedCharacter)?.name ?? '—'} · ${g.profile.gender === 'female' ? 'Nữ' : 'Nam'}`],
     ['Khung avatar', getCosmetic(g.cosmetics.equipped.frame)?.name ?? '—'],
     ['Liên minh', myAllianceName(g.territory)],
     ['Quái đã hạ', fmt(g.stats.kills)],
@@ -125,7 +128,7 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
       <button className="pf-x" aria-label="Đóng" onClick={onClose}>✕</button>
       <div className="who" style={{ marginBottom: 10 }}>
         <button className="pf-ava" aria-label="Đổi ảnh đại diện" onClick={() => fileRef.current?.click()}>
-          <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} size="100%" />
+          <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} size="100%" female={g.profile.gender === 'female'} />
           <span className="pf-cam" aria-hidden>📷</span>
         </button>
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
@@ -136,7 +139,8 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
           </div>
         </div>
       </div>
-      <Character3D characterId={g.equippedCharacter} outfitId={g.equippedOutfit} height={220} optional />
+      <div className="pf-hero" style={{ ['--rim' as string]: A.rim }}><HeroFigure A={A} /></div>
+      <BodyPicker />
       <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
         <button className="btn sm" style={{ minHeight: 44 }} onClick={() => setPicking((v) => !v)}>🖼️ Avatar có sẵn</button>
         {g.profile.avatarUrl && <button className="btn sm danger" style={{ minHeight: 44 }} onClick={() => saveAvatar('')}>Xóa ảnh</button>}

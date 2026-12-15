@@ -7,6 +7,8 @@ import { seededRng, weightedPick } from '@/core/rng';
 import { BASE_MONSTERS, type BaseMonsterKind } from '@/data/baseMonsters';
 import { CYCLE_SEC, lightAt } from '@/systems/clock';
 import { lookOf, getOutfit, type OutfitDef } from '@/data/characters';
+import type { Appearance } from '@/systems/appearance';
+import { drawHeroSide } from './heroDraw';
 import { baseOf, characterOf, DEFAULT_COSMETICS, type BasePalette, type CharacterPalette } from '@/data/cosmetics';
 import { computePlayerHit } from '@/systems/combat';
 import { panOf, playSfx, rateOf, weaponSfx, type Sfx } from '@/audio/audio';
@@ -57,6 +59,8 @@ export class BaseScene {
   weapon!: WeaponDef;
   /** Đồ đang mặc (màu/phụ kiện trên nhân vật) và tốc độ chạy cộng thêm từ giày. */
   outfit: Outfit | null = null;
+  /** Ngoại hình dùng chung (giới tính, tóc, trang bị) – cùng nguồn với Hồ sơ/Túi đồ. */
+  hero: Appearance | null = null;
   /** Hiệu ứng Bộ đồ Sử thi (thuần thẩm mỹ): hào quang, dấu chân, hiệu ứng hạ gục. */
   ofx: OutfitDef['fx'] | null = null;
   private puffs: { x: number; y: number; vx: number; vy: number; ttl: number; max: number; rgb: string; shape: OutfitDef['fx']['shape'] }[] = [];
@@ -1471,59 +1475,8 @@ export class BaseScene {
   }
 
   private drawPlayer(ctx: CanvasRenderingContext2D, x: number, y: number) {
-    const br = Math.sin(this.t * 2.2), ph = this.walk, wk = this.moving ? Math.sin(ph) : 0, wk2 = this.moving ? Math.sin(ph + Math.PI) : 0;
-    const C = this.look.char, O = this.outfit, night = this.nightAmt;
-    const workP = this.work > 0 ? Math.sin(Math.PI * (1 - this.work / BALANCE.player.workSec)) : 0;
-    const lh = 9 * (1 - 0.4 * workP), bob = this.moving ? -Math.abs(Math.cos(ph)) * 1.6 : br * 0.25;
-    const fs = this.faceS, turn = Math.max(0.35, Math.abs(fs)); // xoay mượt: thân co lại khi quay đầu
-    const rim = `rgba(${night > 0.5 ? '150,190,255' : '255,235,190'},.5)`;
-    // bóng elip dưới chân (co lại khi bước lên)
-    const sh = ctx.createRadialGradient(x, y + 1, 1, x, y + 1, 11);
-    sh.addColorStop(0, 'rgba(0,0,0,.5)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = sh; ctx.beginPath(); ctx.ellipse(x, y + 1, 11 - Math.abs(bob), 3.6, 0, 0, 6.3); ctx.fill();
-    ctx.save(); ctx.translate(x, y); ctx.scale(Math.sign(fs || 1) * turn, 1);
-    ctx.translate(0, bob);
-    const limb = (lx: number, w: number, ph2: number, col: string, boot: string | null) => { // chân: nhấc lên khi bước
-      const lift = this.moving ? Math.max(0, ph2) * 2 : 0, len = lh - lift * 0.5;
-      ctx.fillStyle = col; ctx.fillRect(lx + ph2 * 2.6, -len, w, len);
-      ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(lx + ph2 * 2.6 + w - 1, -len, 1, len);
-      if (boot) { ctx.fillStyle = boot; ctx.fillRect(lx + ph2 * 2.6 - 0.5, -3.5 - lift * 0.5, w + 1.5, 3.5); }
-      else { ctx.fillStyle = '#1c1f24'; ctx.fillRect(lx + ph2 * 2.6 - 0.5, -2 - lift * 0.5, w + 1.5, 2); }
-    };
-    limb(-4, 3.5, wk2, mixHex(C.legs, '#000000', 0.2), O?.boots ?? null); // chân sau (tối)
-    // vũ khí phụ đeo hông (sau thân)
-    if (O?.side) { ctx.fillStyle = '#2a2d33'; ctx.fillRect(-7.5, -lh - 3, 4, 3.5); ctx.fillStyle = O.side.color; ctx.fillRect(-9.5, -lh - 3.5, O.side.type === 'gun' ? 3 : 2, O.side.type === 'gun' ? 2 : 6); }
-    // tay sau
-    const gun = this.weapon?.type === 'gun';
-    const bh = 13 * (1 + br * 0.03) * (1 - 0.18 * workP);
-    ctx.save(); ctx.translate(workP * 2, 0);
-    ctx.save(); ctx.translate(-3, -lh - bh + 3); ctx.rotate(0.15 - wk * 0.5); ctx.fillStyle = mixHex(C.skin, '#000000', 0.25); ctx.fillRect(-1.5, 0, 3, 8); ctx.restore();
-    ctx.fillStyle = C.body; ctx.fillRect(-5.5, -lh - bh, 11, bh);
-    if (O?.armor) { ctx.fillStyle = O.armor; ctx.fillRect(-6, -lh - bh, 12, bh * 0.85); ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fillRect(-0.5, -lh - bh, 1, bh * 0.85); ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(-6, -lh - bh, 12, 2); }
-    if (O?.accessory) { ctx.fillStyle = O.accessory; ctx.fillRect(-5.5, -lh - bh - 1, 11, 2.2); ctx.beginPath(); ctx.arc(0, -lh - bh + 3, 1.8, 0, 6.3); ctx.fill(); }
-    ctx.fillStyle = C.accent; ctx.fillRect(-5.5, -lh - bh * 0.55, 11, 2);
-    ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.fillRect(-5.5, -lh - 2, 11, 2); // thắt lưng/bóng
-    ctx.fillStyle = rim; ctx.fillRect(4.6, -lh - bh, 1, bh); ctx.fillRect(-5.5, -lh - bh, 11, 0.8); // rim-light
-    const hy = -lh - bh - 5 + br * 0.5 + workP * 1.5;
-    ctx.fillStyle = C.skin; ctx.beginPath(); ctx.arc(0, hy, 5.2, 0, 6.3); ctx.fill();
-    ctx.fillStyle = 'rgba(0,0,0,.14)'; ctx.beginPath(); ctx.arc(-1.5, hy + 1, 5, 0.3, 2.4); ctx.fill();
-    ctx.fillStyle = '#15171b'; ctx.fillRect(2, hy - 0.5, 1.6, 1.8); // mắt
-    ctx.fillStyle = C.hair; ctx.fillRect(-5.5, hy - 5.5, 11, 3.5); ctx.fillRect(-5.8, hy - 3, 2.4, 5);
-    if (O?.helmet) { ctx.fillStyle = O.helmet; ctx.beginPath(); ctx.arc(0, hy - 0.5, 5.9, Math.PI, 0); ctx.fill(); ctx.fillRect(-6, hy - 1, 12, 1.8); ctx.fillStyle = 'rgba(255,255,255,.3)'; ctx.fillRect(-3, hy - 5, 3, 1.2); }
-    ctx.fillStyle = rim; ctx.beginPath(); ctx.arc(0, hy, 5.3, -1.2, 0.6); ctx.lineWidth = 0.9; ctx.strokeStyle = rim; ctx.stroke();
-    // tay trước + vũ khí: vung/bắn mượt khi đánh, gõ khi làm việc, đung đưa khi đi
-    const sw = this.swing > 0 ? 1 - this.swing : 0;
-    const ease = sw * sw * (3 - 2 * sw);
-    const a = this.swing > 0 ? (gun ? -0.15 - Math.sin(sw * Math.PI) * 0.25 : -1.5 + ease * 2.6) : workP > 0 ? 1.1 + Math.sin(this.t * 24) * 0.35 : -0.2 + br * 0.04 + wk2 * 0.4;
-    ctx.save(); ctx.translate(4, -lh - bh + 3); ctx.rotate(a);
-    ctx.fillStyle = C.skin; ctx.fillRect(0, -1.5, 8, 3);
-    ctx.fillStyle = gun ? '#333' : '#c9ced6';
-    ctx.fillRect(8, gun ? -2 : -1, gun ? 11 : 13, gun ? 3.5 : 2);
-    if (O?.main) { ctx.fillStyle = O.main.color; ctx.fillRect(gun ? 8 : 9, gun ? -0.5 : -1, gun ? 6 : 8, 1.2); ctx.fillRect(6.5, -2, 1.5, 4); }
-    if (gun && this.swing > 0.7) { ctx.fillStyle = 'rgba(255,220,120,.9)'; ctx.fillRect(19, -2, 4, 3); } // lửa nòng
-    ctx.restore(); ctx.restore();
-    limb(0.5, 3.5, wk, C.legs, O?.boots ?? null); // chân trước
-    ctx.restore();
+    if (!this.hero) return;
+    drawHeroSide(ctx, this.hero, x, y, { t: this.t, walk: this.walk, moving: this.moving, work: this.work, swing: this.swing, faceS: this.faceS, night: this.nightAmt, gun: this.weapon?.type === 'gun' }, BALANCE.player.workSec);
   }
 
   private drawZombie(ctx: CanvasRenderingContext2D, z: Zombie) {

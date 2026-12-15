@@ -79,7 +79,7 @@ function TopBar() {
     <header className="topbar" data-tour="topbar">
       <div className="tb-row tb-1">
         <button className="avatar-btn" data-tour="avatar" aria-label={`Hồ sơ, cấp ${level}`} onClick={() => setOpen(true)}>
-          <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} size={40} />
+          <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} female={g.profile.gender === 'female'} size={40} />
           <span className="lv-badge">{level}</span>
         </button>
         <div className="hp-wrap" aria-label={`Máu ${g.hp}/${max}`}>

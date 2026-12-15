@@ -4,7 +4,7 @@ import type { Result } from '@/core/result';
 import { BALANCE, FRAGMENT_DROP, IDLE, maxHpOf, type ChestId } from '@/core/balance';
 import { getWeapon } from '@/data/weapons';
 import { addResources, createInitialState, migrateGame } from '@/core/stateUtils';
-import type { AdPlacement, BuildingId, CropId, GameState, LocationId, MachineKind, ResourceId, Settings, WearSlot } from '@/core/types';
+import type { AdPlacement, BuildingId, CropId, Gender, GameState, LocationId, MachineKind, ResourceId, Settings, WearSlot } from '@/core/types';
 import type { ShopOffer } from '@/data/shop';
 import { playSfx, weaponSfx, type Sfx } from '@/audio/audio';
 import { allianceService, chatService, leaderboardService, paymentService, saveStorage, showRewardedAd, territoryService } from '@/services';
@@ -76,7 +76,7 @@ interface GameActions {
   startTrip: (poi: Poi, squad?: string[]) => void;
   upgradeGear: (id: string) => void;
   repairGear: (id: string) => void;
-  unequip: (slot: WearSlot) => void;
+  unequip: (slot: WearSlot | 'main') => void;
   useItem: (id: string) => void;
   build: (id: BuildingId) => void;
   speedUpBuilding: () => Promise<void>;
@@ -131,6 +131,8 @@ interface GameActions {
   /** Đổi tên (trả phí từ lần 2). true = thành công. */
   rename: (name: string) => boolean;
   setAvatar: (url: string) => void;
+  /** Giới tính + kiểu tóc (đồng bộ mọi cảnh qua profile). */
+  setBody: (gender: Gender, hairStyle: number) => void;
   resetSave: () => void;
   setSettings: (p: Partial<Settings>) => void;
   /** Nhập save đã sao lưu (đã kiểm tra phiên bản ở UI). */
@@ -431,6 +433,7 @@ export const useGameStore = create<GameStore>()(
           if (n.territory.last?.weekId === wk) useUiStore.getState().toast(n.territory.last.message);
         },
         rename: (name) => apply((g) => renameProfile(g, name)),
+        setBody: (gender, hairStyle) => set({ game: { ...get().game, profile: { ...get().game.profile, gender, hairStyle: Math.min(2, Math.max(0, hairStyle | 0)) } } }),
         setAvatar: (url) => set({ game: { ...get().game, profile: { ...get().game.profile, avatarUrl: url } } }),
 
         resetSave: () => set({ game: { ...createInitialState(), settings: get().game.settings } }),

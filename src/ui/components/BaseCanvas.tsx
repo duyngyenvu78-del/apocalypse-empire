@@ -2,6 +2,7 @@ import type { GameState } from "@/core/types";
 import { useEffect, useRef, useState } from 'react';
 import { MACHINES, machineDamage, machineRange, machineUpgradeCost, machineUpgradeGold } from '@/data/machines';
 import { combatOf, outfitOf } from '@/systems/gear';
+import { appearanceOf } from '@/systems/appearance';
 import { useUiStore } from '@/store/uiStore';
 import { BaseScene } from '@/game/baseScene';
 import { useActions, useGame } from '@/store/gameStore';
@@ -48,6 +49,7 @@ export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: numb
   scene.current.weapon = cbt.weapon;
   scene.current.moveBonus = cbt.move;
   scene.current.outfit = outfitOf(full);
+  scene.current.hero = appearanceOf(full);
   scene.current.buildings = buildings;
   scene.current.onBuilding = () => useUiStore.getState().setBaseSub('bld');
   scene.current.day = day;

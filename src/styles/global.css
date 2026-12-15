@@ -768,3 +768,12 @@ span.shop-tag { position: static; display: inline-block; border-radius: var(--r-
 .cc-foot .btn { min-width: 0; flex: 1 1 auto; }
 .reveal-chest { display: grid; place-items: center; font-size: 0; }
 .reveal-item .ri-ico { display: grid; place-items: center; }
+
+/* Nhân vật dùng chung: chọn giới tính/tóc, ô Tháo, xem trước */
+.body-pick { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.body-pick .seg { margin-bottom: 0; }
+.pf-hero { height: 250px; display: flex; justify-content: center; background: radial-gradient(ellipse at 50% 80%, color-mix(in srgb, var(--rim, #ff7a3a) 30%, transparent), transparent 70%); border-radius: var(--r-md); }
+.pf-hero .hero-svg, .char-prev .hero-svg { height: 100%; width: auto; }
+.inv-slot { position: relative; }
+.inv-slot-x { position: absolute; top: 2px; right: 2px; font-size: 10px; font-weight: 800; line-height: 1; padding: 3px 5px; border-radius: 8px; background: rgba(200,60,50,.9); color: #fff; cursor: pointer; }
+.inv-off { color: var(--warn); border-color: var(--warn); }

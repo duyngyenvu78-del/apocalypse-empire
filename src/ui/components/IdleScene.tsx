@@ -35,7 +35,7 @@ export function IdleScene({ poiIcon, poiName, active, full, eff, icons, boosted 
       <div className="is-squad">
         {squad.map((c, i) => (
           <div key={i} className="is-walker" style={{ animationDelay: `${i * -1.6}s`, animationPlayState: active && !full ? 'running' : 'paused' }}>
-            <Avatar characterId={c} outfitId={g.equippedOutfit} frameId="" size={38} />
+            <Avatar characterId={c} outfitId={g.equippedOutfit} frameId="" size={38} female={g.profile.gender === 'female'} />
           </div>
         ))}
       </div>

@@ -1,4 +1,6 @@
-import { getOutfit, lookOf } from '@/data/characters';
+import { getOutfit } from '@/data/characters';
+import { appearanceOf, type Appearance } from '@/systems/appearance';
+import { drawHeroMini } from '@/game/heroDraw';
 import { useEffect, useRef, useState } from 'react';
 import { playSfx } from '@/audio/audio';
 import { RESOURCES } from '@/data/resources';
@@ -29,7 +31,7 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, 
 
 interface View { cx: number; cy: number; zoom: number; vx: number; vy: number }
 const MINI = 112;
-interface Live { me: { col: string; aura: string | null }; day: number; cell: { x: number; y: number } | null; onPick: (id: string | null, cell: { x: number; y: number } | null) => void; squadSize: number; pois: readonly Poi[]; world: WorldState; selId: string | null; myAlliance: string | null; myName: string; onHome: () => void }
+interface Live { me: { col: string; aura: string | null; A: Appearance }; day: number; cell: { x: number; y: number } | null; onPick: (id: string | null, cell: { x: number; y: number } | null) => void; squadSize: number; pois: readonly Poi[]; world: WorldState; selId: string | null; myAlliance: string | null; myName: string; onHome: () => void }
 
 /** Bản đồ thế giới 2D vẽ bằng Canvas: kéo để di chuyển, chụm/lăn chuột để zoom, bấm để chọn. */
 export function MapScreen() {
@@ -82,8 +84,9 @@ export function MapScreen() {
     return () => { dead = true; planetH.current?.dispose(); planetH.current = null; };
   }, [planetUp]);
   useEffect(() => () => clearTimeout(fadeT.current), []);
-  const chId = useGame((g) => g.equippedCharacter), ofId = useGame((g) => g.equippedOutfit);
-  live.current = { me: { col: lookOf(chId, ofId).accent, aura: getOutfit(ofId)?.fx.aura ?? null }, squadSize: 1 + (world.march?.squad?.length ?? 0), pois, world, selId, myAlliance: terr.allianceId, myName: myAllianceName(terr), onHome: () => setTab('base'), day, cell, onPick: (id, c) => { setSelId(id); setCell(c); } };
+  const heroA = useGame((g) => g);
+  const A = appearanceOf(heroA), ofId = A.outfitId;
+  live.current = { me: { col: A.pal.accent, aura: getOutfit(ofId)?.fx.aura ?? null, A }, squadSize: 1 + (world.march?.squad?.length ?? 0), pois, world, selId, myAlliance: terr.allianceId, myName: myAllianceName(terr), onHome: () => setTab('base'), day, cell, onPick: (id, c) => { setSelId(id); setCell(c); } };
 
   useEffect(() => {
     let alive = true;
@@ -299,7 +302,8 @@ export function MapScreen() {
       ctx.beginPath();
       path.forEach(([px, py], i) => { if (i < from) return; const [sx, sy] = toScreen(px + 0.5, py + 0.5); i === from ? ctx.moveTo(sx, sy) : ctx.lineTo(sx, sy); });
     };
-    const figure = (cx: number, cy: number, s: number, col: string) => {
+    const figure = (cx: number, cy: number, s: number, col: string, hero?: Appearance) => {
+      if (hero) { drawHeroMini(ctx, hero, cx, cy, s); return; }
       ctx.fillStyle = col; ctx.strokeStyle = 'rgba(5,7,10,.9)'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(cx, cy - s * 1.1, s * 0.6, 0, 7); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(cx, cy - s * 0.5); ctx.lineTo(cx, cy + s * 0.7); ctx.moveTo(cx - s * 0.7, cy); ctx.lineTo(cx + s * 0.7, cy);
@@ -449,7 +453,7 @@ export function MapScreen() {
         const s = Math.max(5, Math.min(9, z * 0.2)), size = L.squadSize;
         for (let i = size - 1; i >= 0; i--) {
           const q = i === 0 ? party : along(route, f - (i * Math.max(0.012, 0.35 / Math.max(1, route.cost)))), [qx, qy] = toScreen(q.x, q.y);
-          figure(qx, qy - s * 0.4 + Math.abs(Math.sin(t / 130 + i)) * -2, s, i === 0 ? L.me.col : ['#8fd4ff', '#9be58a', '#f2a0d8', '#ffb070'][(i - 1) % 4]!);
+          figure(qx, qy - s * 0.4 + Math.abs(Math.sin(t / 130 + i)) * -2, s, i === 0 ? L.me.col : ['#8fd4ff', '#9be58a', '#f2a0d8', '#ffb070'][(i - 1) % 4]!, i === 0 ? L.me.A : undefined);
         }
         const [px, py] = toScreen(party.x, party.y), left = Math.max(0, Math.ceil((m.endsAt - nowMs) / 1000)), label = `${size > 1 ? `${size} người` : 'Solo'} · ${mmss(left)}`;
         ctx.font = 'bold 11px system-ui, sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,10,.9)'; ctx.fillStyle = '#ffd25a';
@@ -460,7 +464,7 @@ export function MapScreen() {
         const pp = partyOf(L.world), [qx, qy] = toScreen(pp.x + 0.5, pp.y + 0.5), s = Math.max(5, Math.min(9, z * 0.2));
         ctx.globalAlpha = 0.35 + 0.25 * Math.sin(t / 300); ctx.strokeStyle = '#ffd25a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(qx, qy, s * 2.2, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
         if (L.me.aura) { const ag = ctx.createRadialGradient(qx, qy, 0, qx, qy, s * 3); ag.addColorStop(0, `rgba(${L.me.aura},.5)`); ag.addColorStop(1, `rgba(${L.me.aura},0)`); ctx.fillStyle = ag; ctx.beginPath(); ctx.arc(qx, qy, s * 3, 0, 7); ctx.fill(); }
-        figure(qx, qy - s * 0.4, s, L.me.col);
+        figure(qx, qy - s * 0.4, s, L.me.col, L.me.A);
       }
       // nhãn khu khi zoom xa
       if (z < FX.labelZoom) {

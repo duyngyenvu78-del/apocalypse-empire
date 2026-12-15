@@ -16,7 +16,7 @@ export function ProfileScreen() {
     <>
       <div className="card">
         <div className="who">
-          <Avatar frameId={eq.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} size={76} />
+          <Avatar frameId={eq.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} female={g.profile.gender === 'female'} size={76} />
           <div className="grow">
             <div className="row">
               <b style={{ fontSize: 18 }}>{g.profile.name}</b>

@@ -95,8 +95,9 @@ export function equip(s: GameState, weaponId: string): Result {
   return ok(next, `Đã trang bị ${w.name}`);
 }
 
-export function unequip(s: GameState, slot: WearSlot): Result {
+export function unequip(s: GameState, slot: WearSlot | 'main'): Result {
   if (s.run) return fail('Không đổi trang bị khi đang đi.');
+  if (slot === 'main') return ok({ ...s, equipped: '' }, 'Đã tháo vũ khí chính (tay không)');
   return ok({ ...s, gear: { ...s.gear, slots: { ...s.gear.slots, [slot]: '' } } });
 }
 

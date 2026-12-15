@@ -1,5 +1,5 @@
 import { BALANCE, DEFAULT_CHARACTER, DEFAULT_SKIN, ENERGY_SHOP, LIMITS, STRUCT, STRUCT_SKIN, fenceMaxOf, fenceSideMaxOf, maxHpOf, levelOfXp } from './balance';
-import type { GameState, Resources, ResourceId, Settings } from './types';
+import type { GameState, Gender, Resources, ResourceId, Settings } from './types';
 import { DEFAULT_COSMETICS } from '@/data/cosmetics';
 import { getCharacter, getOutfit } from '@/data/characters';
 import { STARTER_WEAPON_ID } from '@/data/weapons';
@@ -30,10 +30,11 @@ import type { LeaderboardEntry } from '@/services/remote/types';
  * 15 – fenceLv/houseLv (cấp Tường rào & Nhà ở), ownedSkins/equippedFenceSkin/equippedHouseSkin; save cũ lấy mặc định (cấp 1, skin mặc định).
  * 16 – cấp người chơi (KN từ nhiều nguồn), equippedCharacter/equippedOutfit/ownedOutfits; save cũ lấy mặc định (Người sống sót, không bộ đồ).
  * 17 – questsWeek/achv/shop (nhiệm vụ tuần, thành tựu, giới hạn mua, bảo hiểm rương, thẻ Treo, vé càn quét), stats.crafts, iap.firstBuy; save cũ lấy mặc định.
+ * 18 – profile.gender/hairStyle (giới tính + kiểu tóc); equipped có thể rỗng (tay không); save cũ mặc định Nam, tóc 0.
  * Đổi cấu trúc save: tăng số này và bổ sung bước vào migrateGame().
  * Đây là MỘT nguồn phiên bản duy nhất: chỉ createInitialState/migrateGame ghi `game.version`; lớp lưu trữ đọc lại từ đó.
  */
-export const SAVE_VERSION = 17;
+export const SAVE_VERSION = 18;
 
 export const DEFAULT_SETTINGS: Settings = { quality: 'auto', reduceMotion: false, leftHand: false, btnSize: 'md', autoAim: true, fontSize: 'md', hints: true };
 
@@ -54,7 +55,7 @@ export function createInitialState(): GameState {
     version: SAVE_VERSION,
     dayKey: '', // '' = chưa khởi tạo: checkDailyReset đặt dayKey hôm nay và chiếu "NGÀY 1"
     weekKey: weekKeyOf(),
-    profile: { playerId: crypto.randomUUID(), name: 'Người sống sót', createdAt: Date.now(), avatarUrl: '', renameCount: 0 },
+    profile: { playerId: crypto.randomUUID(), name: 'Người sống sót', createdAt: Date.now(), avatarUrl: '', renameCount: 0, gender: 'male', hairStyle: 0 },
     day: 1,
     bestDay: 1,
     energy: BALANCE.energyPerDay,
@@ -135,6 +136,8 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
       ...d.profile, ...old.profile, createdAt: old.profile?.createdAt ?? Date.now(),
       avatarUrl: typeof old.profile?.avatarUrl === 'string' ? old.profile.avatarUrl : '',
       renameCount: Number.isFinite(old.profile?.renameCount) ? Math.max(0, old.profile!.renameCount) : 0,
+      gender: (old.profile?.gender === 'female' ? 'female' : 'male') as Gender,
+      hairStyle: Number.isInteger(old.profile?.hairStyle) ? Math.min(2, Math.max(0, old.profile!.hairStyle)) : 0,
     },
     energyShop: { ...d.energyShop, ...old.energyShop },
     iap: { ...d.iap, ...old.iap },

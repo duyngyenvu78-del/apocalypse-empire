@@ -8,6 +8,8 @@ import { RESOURCES } from '@/data/resources';
 import { type Prop, SCENE_COLS as C, SCENE_LAYOUTS, SCENE_ROWS as R } from '@/data/poiLayouts';
 import { getWeapon } from '@/data/weapons';
 import { combatOf, outfitOf } from '@/systems/gear';
+import { appearanceOf } from '@/systems/appearance';
+import { drawHeroHead } from '@/game/heroDraw';
 import { POI_KIND, type Poi } from '@/data/worldMap';
 import type { Friend } from '@/services/remote/types';
 import { showRewardedAd } from '@/services';
@@ -50,6 +52,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
   const full = useGame((g) => g);
   const cb = combatOf(full), weapon = cb.weapon;
   const outfit = outfitOf(full);
+  const hero = appearanceOf(full);
   const toast = useUiStore((s) => s.toast);
   const { forfeitLoot } = useActions();
   const layout = SCENE_LAYOUTS[poi.kind];
@@ -74,6 +77,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
   wRef.current = weapon;
   const cbRef = useRef(cb), outRef = useRef(outfit);
   cbRef.current = cb; outRef.current = outfit;
+  const heroRef = useRef(hero); heroRef.current = hero;
 
   const spots = useMemo<Spot[]>(() => {
     const items: Item[] = Object.entries(report.loot).map(([id, n]) => ({ icon: RESOURCES[id as keyof typeof RESOURCES].icon, text: `+${n} ${RESOURCES[id as keyof typeof RESOURCES].name}`, res: id, n: n as number }));
@@ -758,7 +762,8 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       }
     };
 
-    const drawWeapon = (type: WType, u: number) => {
+    const drawWeapon = (type: WType | 'fist', u: number) => {
+      if (type === 'fist') return;
       if (type === 'gun') { rr(0, -u * 0.08, u * 0.75, u * 0.16, 2, '#2a2d33'); rect(u * 0.05, 0, u * 0.13, u * 0.26, '#3a3d44'); rect(u * 0.4, -u * 0.08, u * 0.35, u * 0.04, '#5a5e66'); }
       else if (type === 'knife') { rect(-u * 0.1, -u * 0.05, u * 0.3, u * 0.1, '#3a2a1a'); ctx.fillStyle = '#d9e1e8'; ctx.beginPath(); ctx.moveTo(u * 0.2, -u * 0.08); ctx.lineTo(u * 0.75, 0); ctx.lineTo(u * 0.2, u * 0.08); ctx.fill(); }
       else if (type === 'club') { rr(-u * 0.1, -u * 0.07, u * 1.0, u * 0.14, 3, '#7a5230'); rr(u * 0.65, -u * 0.12, u * 0.3, u * 0.24, 4, '#5e3d20'); }
@@ -767,7 +772,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
     const drawPerson = (f: Fighter, s: number, ox: number, oy: number) => {
       const px = ox + f.x * s, py = oy + f.y * s, u = s * 0.36, cx = Math.cos(f.aim), sy = Math.sin(f.aim), sgn = cx >= 0 ? 1 : -1;
       const bob = f.moving ? Math.abs(Math.sin(time * 12 + f.idx)) * u * 0.14 : 0, front = sy > -0.35;
-      const type: WType = f.me ? (wRef.current.type as WType) : 'gun';
+      const type: WType | 'fist' = f.me ? (heroRef.current.gear.main ? (wRef.current.type as WType) : 'fist') : 'gun';
       if (f.me && ofx) { const r = u * (2.1 + 0.15 * Math.sin(time * 3)), g = ctx.createRadialGradient(px, py, u * 0.2, px, py, r); g.addColorStop(0, `rgba(${ofx.aura},.34)`); g.addColorStop(1, `rgba(${ofx.aura},0)`); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fill(); }
       ell(px + u * 0.12, py + u * 0.95, u * 0.78, u * 0.28, 'rgba(0,0,0,.38)');
       // chân
@@ -781,20 +786,18 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       rr(px - sgn * u * 0.62 - u * 0.2, py - u * 0.5 - bob, u * 0.42, u * 0.72, 4, pack); rect(px - sgn * u * 0.62 - u * 0.2, py - u * 0.2 - bob, u * 0.42, 2, 'rgba(0,0,0,.35)');
       if (!f.me) rr(px - sgn * u * 0.74, py - u * 0.15 - bob, u * 0.14, u * 0.3, 2, 'rgba(255,255,255,.2)');
       // thân
-      rr(px - u * 0.4, py - u * 0.55 - bob, u * 0.8, u * 0.85, u * 0.18, (f.me && outRef.current.armor) || f.pal.body); rect(px - u * 0.4, py + u * 0.18 - bob, u * 0.8, u * 0.1, 'rgba(0,0,0,.28)'); rect(px - u * 0.4, py - u * 0.55 - bob, u * 0.8, u * 0.1, 'rgba(255,255,255,.18)');
+      const bwd = f.me && heroRef.current.gender === 'female' ? 0.66 : 0.8;
+      rr(px - u * bwd / 2, py - u * 0.55 - bob, u * bwd, u * 0.85, u * 0.18, (f.me && outRef.current.armor) || f.pal.body); rect(px - u * bwd / 2, py + u * 0.18 - bob, u * bwd, u * 0.1, 'rgba(0,0,0,.28)'); rect(px - u * bwd / 2, py - u * 0.55 - bob, u * bwd, u * 0.1, 'rgba(255,255,255,.18)');
+      if (f.me && heroRef.current.gender === 'female') rect(px - u * 0.4, py + u * 0.12 - bob, u * 0.8, u * 0.2, f.pal.legs);
       // đầu + tóc / nón
       const hx = px, hy = py - u * 0.88 - bob;
-      ctx.fillStyle = f.pal.skin; ctx.beginPath(); ctx.arc(hx, hy, u * 0.4, 0, 7); ctx.fill();
-      if (front) { ctx.fillStyle = '#1a1a1a'; ctx.beginPath(); ctx.arc(hx + cx * u * 0.2 - u * 0.12, hy + sy * u * 0.1 + u * 0.02, u * 0.05, 0, 7); ctx.arc(hx + cx * u * 0.2 + u * 0.12, hy + sy * u * 0.1 + u * 0.02, u * 0.05, 0, 7); ctx.fill(); }
-      if (f.me) {
-        ctx.fillStyle = f.pal.accent; ctx.beginPath(); ctx.arc(hx, hy - u * 0.04, u * 0.43, Math.PI, 0); ctx.fill();
-        rr(hx + cx * u * 0.2 - u * 0.3, hy - u * 0.08, u * 0.6, u * 0.12, 3, f.pal.accent); rect(hx - u * 0.4, hy - u * 0.1, u * 0.8, 2, 'rgba(0,0,0,.25)');
-      } else if (f.idx % 2) {
-        ctx.fillStyle = f.pal.hair; ctx.beginPath(); ctx.arc(hx, hy - u * 0.06, u * 0.42, Math.PI, 0); ctx.fill(); rect(hx - u * 0.4, hy - u * 0.12, u * 0.8, u * 0.1, f.pal.accent);
-      } else {
-        ctx.fillStyle = f.pal.hair; ctx.beginPath(); ctx.arc(hx, hy - u * 0.06, u * 0.44, Math.PI * 0.95, Math.PI * 2.05); ctx.fill(); if (!front) ctx.fillRect(hx - u * 0.42, hy - u * 0.1, u * 0.84, u * 0.4);
+      if (f.me) drawHeroHead(ctx, heroRef.current, hx, hy, u, f.aim);
+      else {
+        ctx.fillStyle = f.pal.skin; ctx.beginPath(); ctx.arc(hx, hy, u * 0.4, 0, 7); ctx.fill();
+        if (front) { ctx.fillStyle = '#1a1a1a'; ctx.beginPath(); ctx.arc(hx + cx * u * 0.2 - u * 0.12, hy + sy * u * 0.1 + u * 0.02, u * 0.05, 0, 7); ctx.arc(hx + cx * u * 0.2 + u * 0.12, hy + sy * u * 0.1 + u * 0.02, u * 0.05, 0, 7); ctx.fill(); }
+        if (f.idx % 2) { ctx.fillStyle = f.pal.hair; ctx.beginPath(); ctx.arc(hx, hy - u * 0.06, u * 0.42, Math.PI, 0); ctx.fill(); rect(hx - u * 0.4, hy - u * 0.12, u * 0.8, u * 0.1, f.pal.accent); }
+        else { ctx.fillStyle = f.pal.hair; ctx.beginPath(); ctx.arc(hx, hy - u * 0.06, u * 0.44, Math.PI * 0.95, Math.PI * 2.05); ctx.fill(); if (!front) ctx.fillRect(hx - u * 0.42, hy - u * 0.1, u * 0.84, u * 0.4); }
       }
-      if (f.me && outRef.current.helmet) { ctx.fillStyle = outRef.current.helmet; ctx.beginPath(); ctx.arc(hx, hy - u * 0.05, u * 0.46, Math.PI, 0); ctx.fill(); rect(hx - u * 0.46, hy - u * 0.08, u * 0.92, u * 0.1, 'rgba(0,0,0,.3)'); }
       if (f.me && outRef.current.side) { ctx.save(); ctx.translate(px - sgn * u * 0.3, py + u * 0.2 - bob); drawWeapon(outRef.current.side.type as WType, u * 0.5); ctx.restore(); }
       // tay + vũ khí xoay theo hướng ngắm
       const shx = px + sgn * u * 0.1, shy = py - u * 0.3 - bob, el = Math.min(1, (time - f.atk) / 0.2);

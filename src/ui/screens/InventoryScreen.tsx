@@ -1,7 +1,7 @@
 import { GearIcon } from '../components/Icon';
 import { useEffect, useRef, useState } from 'react';
 import { GEAR, WEAR_SLOTS, maxHpOf } from '@/core/balance';
-import type { GearSlot, WeaponTier, WeaponType, WearSlot } from '@/core/types';
+import type { GearSlot, WearSlot } from '@/core/types';
 import { RESOURCE_IDS, RESOURCES } from '@/data/resources';
 import { SLOT_ORDER, TIER_INFO, WEAPONS, getWeapon, gearStatParts, isWeaponSlot } from '@/data/weapons';
 import { useActions, useGame } from '@/store/gameStore';
@@ -9,6 +9,8 @@ import { activeSets, combatOf, gearDur, gearLevel, upgradeCap, upgradeCost } fro
 import { hasResources } from '@/core/stateUtils';
 import { CostList } from '../components/CostList';
 import { TierBadge, WeaponStats } from '../components/WeaponStats';
+import { HeroFigure } from '../components/HeroFigure';
+import { appearanceOf } from '@/systems/appearance';
 
 const BONUS: Record<string, string> = { atkPct: 'ATK', crit: 'Chí mạng', dodge: 'Né', def: 'Giáp', regen: 'Hồi/kill', fire: 'Cháy', bleed: 'Chảy máu', stun: 'Choáng' };
 
@@ -21,7 +23,6 @@ const SLOT_LAYOUT: { key: SlotKey; label: string; icon: string }[] = [
 const matches = (key: SlotKey | null, slot: GearSlot) => (key === null ? true : key === 'main' ? isWeaponSlot(slot) : key === slot);
 
 
-const TIER_RANK: WeaponTier[] = ['basic', 'intermediate', 'advanced', 'rare', 'mythic'];
 const dim = (hex: string, a: number) => `${hex}${Math.round(a * 255).toString(16).padStart(2, '0')}`;
 
 /** Bụi/khói mờ bay nhẹ phía sau nhân vật. DPR <= 2, dừng khi ẩn tab. */
@@ -61,67 +62,6 @@ function Dust({ color }: { color: string }) {
   return <canvas ref={ref} className="inv-dust" aria-hidden="true" />;
 }
 
-interface Look { rim: string; weapon: WeaponType | null; weaponC: string; hood: string | null; armor: string | null; boots: string | null; acc: string | null; side: string | null }
-
-/** Nhân vật toàn thân: áo choàng trùm đầu, mặt nạ phòng độc mắt hổ phách, giáp theo phẩm chất. */
-function Figure({ L }: { L: Look }) {
-  const rim = L.rim, armor = L.armor ?? '#3a4332', trim = L.hood ?? '#3b2a20', boot = L.boots ?? '#15110d';
-  return (
-    <svg className="hero-svg inv-fig" viewBox="0 0 200 380" aria-hidden="true">
-      <defs>
-        <linearGradient id="ivCloak" x1="0" x2="1"><stop offset="0" stopColor="#252a22" /><stop offset="1" stopColor="#0d100c" /></linearGradient>
-        <linearGradient id="ivArm" x1="0" x2="1"><stop offset="0" stopColor={armor} /><stop offset="1" stopColor="#10130e" /></linearGradient>
-        <radialGradient id="ivEye"><stop offset="0" stopColor="#fff2b0" /><stop offset="1" stopColor="#ffa31a" /></radialGradient>
-      </defs>
-      <ellipse cx="100" cy="368" rx="64" ry="8" fill="#000" opacity=".55" />
-      <g className="hero-breath">
-        {/* chân + giày */}
-        <path d="M72 238 L70 352 L94 352 L99 252 Z" fill="#14171a" />
-        <path d="M101 252 L106 352 L130 352 L128 238 Z" fill="#0e1013" />
-        <path d="M66 340 L96 340 L98 360 L62 360 Z" fill={boot} stroke={L.boots ? rim : 'none'} strokeWidth="1" />
-        <path d="M104 340 L134 340 L138 360 L102 360 Z" fill={boot} stroke={L.boots ? rim : 'none'} strokeWidth="1" />
-        {/* áo choàng sau */}
-        <path d="M58 128 Q100 108 142 128 L158 330 Q100 350 42 330 Z" fill="url(#ivCloak)" />
-        <path d="M142 128 L158 330" stroke={rim} strokeWidth="2" opacity=".75" fill="none" />
-        {/* giáp thân */}
-        <path d="M68 132 Q100 118 132 132 L138 238 Q100 250 62 238 Z" fill="url(#ivArm)" stroke={L.armor ? rim : 'none'} strokeWidth="1.2" strokeOpacity=".7" />
-        <path d="M100 124 L100 246" stroke="#050605" strokeWidth="2" />
-        <path d="M72 160 L128 160 M70 190 L130 190" stroke="#050605" strokeWidth="1.5" opacity=".55" />
-        <rect x="58" y="232" width="84" height="9" rx="3" fill="#0a0b08" />
-        <circle cx="100" cy="236" r="4" fill={L.acc ?? '#2a2a24'} />
-        {L.acc && <circle cx="100" cy="236" r="9" fill={dim(L.acc, 0.3)} className="inv-pulse" />}
-        {/* vũ khí phụ ở hông */}
-        {L.side && <rect x="116" y="238" width="8" height="26" rx="2" fill={L.side} stroke="#050605" strokeWidth=".8" />}
-        {/* vai áo choàng */}
-        <path d="M52 128 Q70 112 100 114 Q130 112 148 128 L140 150 Q100 134 60 150 Z" fill="#171b15" />
-        <path d="M52 128 Q70 112 100 114 Q130 112 148 128" stroke={rim} strokeWidth="2" fill="none" opacity=".85" />
-        {/* tay sau + vũ khí chính */}
-        <path d="M66 140 L50 200 L68 208 L82 156 Z" fill="#161b14" />
-        <g className="inv-wpn">
-          {L.weapon === 'gun' && <g transform="rotate(-12 100 205)"><rect x="46" y="198" width="118" height="9" rx="3" fill="#0a0b0d" stroke={L.weaponC} strokeWidth="1" /><rect x="128" y="190" width="30" height="8" rx="2" fill="#15171b" /><rect x="84" y="206" width="8" height="16" rx="2" fill="#0a0b0d" /></g>}
-          {L.weapon === 'sword' && <g transform="rotate(18 148 200)"><rect x="143" y="206" width="10" height="20" rx="3" fill="#2b1b10" /><rect x="132" y="200" width="32" height="6" rx="2" fill={L.weaponC} /><path d="M148 200 L145 100 L148 90 L151 100 Z" fill="#cfd6dc" stroke={L.weaponC} strokeWidth="1" /></g>}
-          {L.weapon === 'knife' && <g transform="rotate(25 148 200)"><rect x="144" y="204" width="8" height="16" rx="2" fill="#2b1b10" /><path d="M148 204 L144 160 L148 150 L152 160 Z" fill="#cfd6dc" stroke={L.weaponC} strokeWidth="1" /></g>}
-          {L.weapon === 'club' && <g transform="rotate(14 148 200)"><rect x="143" y="110" width="12" height="108" rx="5" fill="#4a3320" stroke={L.weaponC} strokeWidth="1.2" /><circle cx="149" cy="112" r="13" fill="#3a2819" stroke={L.weaponC} strokeWidth="1.2" /></g>}
-        </g>
-        <path d="M134 138 L156 196 L140 208 L122 164 Z" fill="#1f261c" />
-        <circle cx="148" cy="204" r="8" fill="#6f5a48" />
-      </g>
-      {/* đầu: mũ trùm + mặt nạ phòng độc */}
-      <g className="hero-look">
-        <path d="M66 112 Q64 44 100 42 Q136 44 134 112 Q100 128 66 112 Z" fill="#161b15" stroke={trim} strokeWidth="2" />
-        <path d="M74 98 Q72 60 100 56 Q128 60 126 98 Q100 112 74 98 Z" fill="#070807" />
-        <path d="M78 86 Q100 74 122 86 L120 102 Q100 112 80 102 Z" fill="#1f2520" stroke="#0a0c0a" />
-        <circle cx="90" cy="92" r="6.5" fill="#0a0c0a" stroke={trim} strokeWidth="1" />
-        <circle cx="110" cy="92" r="6.5" fill="#0a0c0a" stroke={trim} strokeWidth="1" />
-        <circle cx="90" cy="92" r="3.6" fill="url(#ivEye)" className="inv-eye" />
-        <circle cx="110" cy="92" r="3.6" fill="url(#ivEye)" className="inv-eye" />
-        <path d="M94 104 L106 104 L103 118 L97 118 Z" fill="#0e110e" stroke="#222922" />
-        <path d="M134 108 Q136 56 100 42" stroke={rim} strokeWidth="2.6" fill="none" opacity=".9" />
-      </g>
-    </svg>
-  );
-}
-
 export function InventoryScreen() {
   const g = useGame((s) => s);
   const { weapons, equipped, resources } = g;
@@ -141,15 +81,11 @@ export function InventoryScreen() {
         style={{ ['--tc' as string]: w ? TIER_INFO[w.tier].color : 'var(--line)' }}>
         <div style={{ fontSize: 26, lineHeight: 1 }}>{w ? <GearIcon tpl={w.tpl} slot={w.slot} tier={w.tier} size={34} /> : k.icon}</div>
         <div className="small inv-slot-name">{w ? w.name : k.label}</div>
+        {w && <span className="inv-slot-x" role="button" tabIndex={0} aria-label={`Tháo ${w.name}`} onClick={(e) => { e.stopPropagation(); if (!g.run) act.unequip(k.key); }} onKeyDown={(e) => { if (e.key === 'Enter' && !g.run) { e.stopPropagation(); act.unequip(k.key); } }}>Tháo</span>}
       </button>
     );
   };
-  const slotW = (k: SlotKey) => { const id = idOf(k); return id && weapons[id] ? getWeapon(id) : null; };
-  const tc = (k: SlotKey) => { const w = slotW(k); return w ? TIER_INFO[w.tier].color : null; };
-  const wornW = SLOT_LAYOUT.map((x) => slotW(x.key)).filter((w): w is NonNullable<typeof w> => !!w);
-  const top = wornW.reduce<WeaponTier | null>((m, w) => (m === null || TIER_RANK.indexOf(w.tier) > TIER_RANK.indexOf(m) ? w.tier : m), null);
-  const mainW = slotW('main');
-  const look: Look = { rim: top ? TIER_INFO[top].color : '#ff7a3a', weapon: mainW ? mainW.type : null, weaponC: tc('main') ?? '#555', hood: tc('helmet'), armor: tc('armor'), boots: tc('boots'), acc: tc('accessory'), side: tc('sidearm') };
+  const A = appearanceOf(g);
   const byKey = (ks: SlotKey[]) => ks.map((k) => SLOT_LAYOUT.find((x) => x.key === k)!);
   const left = byKey(['main', 'sidearm', 'boots']), right = byKey(['helmet', 'armor', 'accessory']);
 
@@ -173,9 +109,9 @@ export function InventoryScreen() {
           <div className="inv-modal-actions">
             {slot === 'consumable'
               ? <button className="btn primary" disabled={w.heal <= 0} onClick={() => { act.useItem(w.id); if (count <= 1) closeBtn(); }}>{w.heal > 0 ? 'Dùng' : 'Ném khi đánh'}</button>
-              : worn && !isWeaponSlot(slot)
-                ? <button className="btn" disabled={!!g.run} onClick={() => { act.unequip(slot as WearSlot); closeBtn(); }}>Tháo</button>
-                : <button className="btn primary" disabled={worn || !!g.run} onClick={() => { act.equip(w.id); closeBtn(); }}>{worn ? 'Đang cầm' : 'Mặc'}</button>}
+              : worn
+                ? <button className="btn" disabled={!!g.run} onClick={() => { act.unequip(isWeaponSlot(slot) ? 'main' : (slot as WearSlot)); closeBtn(); }}>Tháo</button>
+                : <button className="btn primary" disabled={!!g.run} onClick={() => { act.equip(w.id); closeBtn(); }}>Mặc</button>}
             {w.durability > 0 && <button className="btn gold" disabled={!canUp || !hasResources(resources, up)} onClick={() => act.upgradeGear(w.id)}>⬆️ Nâng cấp</button>}
             <button className="btn" disabled={worn && count === 1} onClick={() => { act.sellWeapon(w.id); if (count <= 1) closeBtn(); }}>Bán 🪙{w.sellPrice}</button>
           </div>
@@ -190,10 +126,10 @@ export function InventoryScreen() {
         <div className="inv-equip">
           <div className="inv-col">{left.map(cell)}</div>
           <div className="inv-center">
-            <div className="inv-stage" style={{ ['--rim' as string]: look.rim }}>
-              <Dust color={look.rim} />
+            <div className="inv-stage" style={{ ['--rim' as string]: A.rim }}>
+              <Dust color={A.rim} />
               <div className="inv-glow" />
-              <Figure L={look} />
+              <HeroFigure A={A} className="inv-fig" />
               <div className="inv-pedestal" />
             </div>
           </div>
@@ -236,11 +172,9 @@ export function InventoryScreen() {
                           <b className="inv-name">{w.name}</b> <TierBadge tier={w.tier} />{count > 1 && <span className="muted"> ×{count}</span>}
                           <div className="small muted">{gearStatParts(w)[0] ?? ''}{w.durability > 0 ? ` · +${gearLevel(g, w.id)}` : ''}</div>
                         </div>
-                        {worn && isWeaponSlot(slot)
-                          ? <span className="badge" style={{ color: 'var(--ok)' }}>Đang cầm</span>
-                          : worn
-                            ? <button className="btn ghost sm" disabled={!!g.run} onClick={(e) => { e.stopPropagation(); act.unequip(slot as WearSlot); }}>Tháo</button>
-                            : <button className="btn primary sm" disabled={!!g.run} onClick={(e) => { e.stopPropagation(); act.equip(w.id); }}>Mặc</button>}
+                        {worn
+                          ? <button className="btn ghost sm inv-off" disabled={!!g.run} onClick={(e) => { e.stopPropagation(); act.unequip(isWeaponSlot(slot) ? 'main' : (slot as WearSlot)); }}>Tháo</button>
+                          : <button className="btn primary sm" disabled={!!g.run} onClick={(e) => { e.stopPropagation(); act.equip(w.id); }}>Mặc</button>}
                       </div>
                     );
                   })}

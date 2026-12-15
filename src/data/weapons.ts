@@ -61,7 +61,14 @@ export const WEAPONS: WeaponDef[] = GEAR.templates.flatMap((t) => WEAPON_TIERS.m
 
 const BY_ID: Record<string, WeaponDef> = Object.fromEntries(WEAPONS.map((w) => [w.id, w]));
 
+/** Tay không: dùng khi tháo vũ khí chính (equipped === ''). Không sở hữu, không bán được. */
+export const FIST: WeaponDef = {
+  ...BY_ID['knife_basic']!, id: 'fist', tpl: 'fist', name: 'Tay không', icon: '✊', atk: 1, critRate: 0, stunRate: 0, armorPierce: 0, usesAmmo: false, speed: 1, range: 0,
+  durability: 0, shopGold: 0, shopGems: 0, minLevel: 1, goldPrice: 0, gemPrice: 0, sellPrice: 0, set: undefined,
+};
+
 export function getWeapon(id: string): WeaponDef {
+  if (id === '' || id === 'fist') return FIST;
   const w = BY_ID[id];
   if (!w) throw new Error(`Unknown weapon: ${id}`);
   return w;
