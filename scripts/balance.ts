@@ -1,11 +1,17 @@
 import { atkScale, hpScale, rewardScale, maxHpOf, foodNeedOf } from '../src/core/balance';
 import { WEAPONS, validateFreeAccess } from '../src/data/weapons';
+import { auditGemShop } from '../src/data/shop';
 import { RECIPES } from '../src/data/recipes';
 import { RESOURCES } from '../src/data/resources';
 import { MONSTERS } from '../src/data/monsters';
 
 const freeErrors = validateFreeAccess();
 if (freeErrors.length) { console.error('LỖI cân bằng:\n' + freeErrors.join('\n')); process.exitCode = 1; } else console.log('✔ Mọi trang bị Hiếm+ đều có nguồn miễn phí, giá tăng dần theo cấp.');
+
+const audit = auditGemShop();
+console.log('== MÓN BÁN BẰNG KIM CƯƠNG ==');
+console.table(audit.rows.map((r) => ({ món: r.name, kimCương: r.gems, nguồnMiễnPhí: r.freeSources.join(', ') || '—', ngàyCày: r.days ?? '∞' })));
+for (const w of audit.warnings) console.warn('⚠ ' + w);
 
 console.log('== VŨ KHÍ ==');
 console.table(

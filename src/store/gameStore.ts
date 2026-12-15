@@ -97,7 +97,7 @@ interface GameActions {
   claimObjective: () => void;
   dismissOnboarding: () => void;
   markPrologueSeen: () => void;
-  /** Kết thúc hướng dẫn: luôn đặt seenTutorial; chỉ hoàn thành lần đầu mới tặng xu. */
+  /** Kết thúc hướng dẫn: luôn đặt seenTutorial; chỉ hoàn thành lần đầu mới tặng vàng. */
   finishTutorial: (completed: boolean) => void;
   buildMachine: (kind: MachineKind, slot: number) => void;
   openSlot: (slot: number) => void;
@@ -174,7 +174,7 @@ export const useGameStore = create<GameStore>()(
         const ui = useUiStore.getState();
         if (events.includes('dusk')) { ui.toast('🚨 Đêm đang đến! Củng cố hàng rào!', 'error'); playSfx('siren'); }
         if (events.includes('nightStart')) playSfx('roar');
-        if (events.includes('breach')) { ui.toast('💥 Rào bị phá! Quái cướp lương thực và xu.', 'error'); playSfx('fenceBreak'); }
+        if (events.includes('breach')) { ui.toast('💥 Rào bị phá! Quái cướp lương thực và vàng.', 'error'); playSfx('fenceBreak'); }
         if (events.includes('nightEnd')) playSfx('dawn');
         if (report) {
           setTimeout(() => playSfx('newDay'), 1000);
@@ -321,6 +321,7 @@ export const useGameStore = create<GameStore>()(
           const g = get().game;
           const ui = useUiStore.getState();
           if (placement === 'doubleLoot') {
+            if (adsLeft(g, 'doubleLoot') <= 0) return ui.toast('Hết lượt xem hôm nay. Quay lại vào ngày mai!', 'error');
             if (!(await showRewardedAd(placement))) return ui.toast('Bạn cần xem đủ quảng cáo để nhận thưởng.', 'error');
             return void apply(exp.doubleReward);
           }
@@ -334,6 +335,7 @@ export const useGameStore = create<GameStore>()(
         },
 
         doubleRest: async (restHeal) => {
+          if (adsLeft(get().game, 'doubleRest') <= 0) { useUiStore.getState().toast('Hết lượt xem hôm nay. Quay lại vào ngày mai!', 'error'); return false; }
           if (!(await showRewardedAd('doubleRest'))) {
             useUiStore.getState().toast('Bạn cần xem đủ quảng cáo để nhận thưởng.', 'error');
             return false;
@@ -357,7 +359,7 @@ export const useGameStore = create<GameStore>()(
           const g = get().game;
           if (!g.seenTutorial) {
             set({ game: { ...g, seenTutorial: true, gold: g.gold + (completed ? TUTORIAL_GOLD : 0) } });
-            if (completed) { useUiStore.getState().toast(`🎁 Hoàn thành hướng dẫn: +${TUTORIAL_GOLD} xu`); playSfx('gold'); }
+            if (completed) { useUiStore.getState().toast(`🎁 Hoàn thành hướng dẫn: +${TUTORIAL_GOLD} vàng`); playSfx('gold'); }
           }
           useUiStore.getState().setTutorialOpen(false);
         },

@@ -1,12 +1,16 @@
-import { BALANCE, WEAR_SLOTS, maxHpOf } from '@/core/balance';
+import { BALANCE, WEAR_SLOTS } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { addResources, addWeapon } from '@/core/stateUtils';
 import type { GameState, ResourceId, WearSlot } from '@/core/types';
 import { RESOURCES } from '@/data/resources';
 import type { ShopOffer } from '@/data/shop';
 import { getWeapon, isWeaponSlot } from '@/data/weapons';
+import { buyGemRestore } from './energy';
 
 export function buyOffer(s: GameState, offer: ShopOffer): Result {
+  // Hồi năng lượng/máu bằng kim cương: một đường mua duy nhất (systems/energy.ts).
+  if (offer.reward.kind === 'energy') return buyGemRestore(s, 'energy');
+  if (offer.reward.kind === 'fullHeal') return buyGemRestore(s, 'heal');
   const balance = offer.currency === 'gold' ? s.gold : s.gems;
   if (balance < offer.price) return fail(offer.currency === 'gold' ? 'Không đủ Vàng.' : 'Không đủ Kim cương.');
   let next: GameState = {
@@ -24,12 +28,6 @@ export function buyOffer(s: GameState, offer: ShopOffer): Result {
       break;
     case 'gold':
       next = { ...next, gold: next.gold + r.amount };
-      break;
-    case 'energy':
-      next = { ...next, energy: Math.max(next.energy, BALANCE.energy.max) };
-      break;
-    case 'fullHeal':
-      next = { ...next, hp: maxHpOf(next.day) };
       break;
   }
   return ok(next, `Đã mua ${offer.name}`);

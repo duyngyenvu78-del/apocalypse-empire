@@ -151,7 +151,7 @@ function spawnedBy(total: number, elapsed: number, lag = 0): number {
   return Math.min(total, Math.ceil((total * due) / n.waves));
 }
 
-/** Mô phỏng `seg` giây ban đêm: máy móc bắn theo hướng của mình, quái đập rào, thủng rào thì mất lương/xu. */
+/** Mô phỏng `seg` giây ban đêm: máy móc bắn theo hướng của mình, quái đập rào, thủng rào thì mất lương/vàng. */
 function nightStep(g: GameState, seg: number, elapsed: number, events: ClockEvent[]): GameState {
   let nt = g.cycle.night;
   if (!nt) return g;
@@ -308,19 +308,19 @@ export const fenceSideMax = (s: GameState): number => fenceSideMaxOf(s.day, s.fe
 export const fenceTotal = (s: GameState): number => s.fenceSides.reduce((a, b) => a + b, 0);
 /** Cạnh rào đã hỏng (còn thiếu ≥ 1 máu). */
 export const sideDamaged = (s: GameState, side: number): boolean => fenceSideMax(s) - (s.fenceSides[side] ?? 0) >= 1;
-/** Xu cần để sửa đầy một cạnh (`side` bỏ trống = cả 4 cạnh). */
+/** Vàng cần để sửa đầy một cạnh (`side` bỏ trống = cả 4 cạnh). */
 export const repairCost = (s: GameState, side?: number): number => {
   const sides = side === undefined ? s.fenceSides.map((_, i) => i) : [side];
   return Math.ceil(sides.reduce((a, i) => a + Math.max(0, fenceSideMax(s) - (s.fenceSides[i] ?? 0)), 0) * BALANCE.fence.repairGoldPerHp);
 };
 
-/** Sửa rào bằng xu: một cạnh (`side`) hoặc lần lượt cả 4 cạnh; sửa tối đa trong khả năng chi trả. */
+/** Sửa rào bằng vàng: một cạnh (`side`) hoặc lần lượt cả 4 cạnh; sửa tối đa trong khả năng chi trả. */
 export function repairFence(s: GameState, side?: number): Result {
   const per = BALANCE.fence.repairGoldPerHp, max = fenceSideMax(s);
   const order = side === undefined ? s.fenceSides.map((_, i) => i) : [side];
   if (!order.some((i) => sideDamaged(s, i))) return fail('Rào còn nguyên.');
   let budget = Math.floor(s.gold / per), healed = 0;
-  if (budget < 1) return fail('Không đủ Xu để sửa rào.');
+  if (budget < 1) return fail('Không đủ vàng để sửa rào.');
   const sides = [...s.fenceSides];
   for (const i of order) {
     const hp = Math.min(max - sides[i], budget);

@@ -60,9 +60,9 @@ interface UiStore {
 let toastId = 0;
 
 /** Trạng thái giao diện tạm thời – KHÔNG lưu xuống localStorage. */
-/** Chọn tiếng báo lỗi theo nội dung: thiếu kim cương / xu / hết năng lượng. */
+/** Chọn tiếng báo lỗi theo nội dung: thiếu kim cương / vàng / hết năng lượng. */
 const errorSfx = (t: string): Sfx =>
-  /không đủ kim cương/i.test(t) ? 'noGems' : /không đủ (xu|vàng)/i.test(t) ? 'noCoins' : /hết năng lượng/i.test(t) ? 'energyOut' : 'error';
+  /không đủ kim cương/i.test(t) ? 'noGems' : /không đủ vàng/i.test(t) ? 'noCoins' : /hết năng lượng/i.test(t) ? 'energyOut' : 'error';
 
 export const useUiStore = create<UiStore>((set, get) => ({
   tab: 'map',

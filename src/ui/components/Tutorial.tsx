@@ -6,7 +6,7 @@ interface R { x: number; y: number; w: number; h: number }
 
 /** Mỗi bước trỏ tới phần tử có thuộc tính data-tour; không tìm thấy thì bước bị bỏ qua. */
 const STEPS: Step[] = [
-  { targets: ['topbar'], text: 'Thanh trên cùng: đồng hồ ngày-đêm, máu, năng lượng, xu, kim cương và lương thực. Theo dõi chúng thường xuyên.' },
+  { targets: ['topbar'], text: 'Thanh trên cùng: đồng hồ ngày-đêm, máu, năng lượng, vàng, kim cương và lương thực. Theo dõi chúng thường xuyên.' },
   { targets: ['tab-base'], text: 'Căn cứ: đặt máy phòng thủ quanh rào, xây nông trại và xưởng. Nhớ đặt máy trước khi trời tối!' },
   { targets: ['tab-map'], text: 'Bản đồ: khám phá sương mù, nhặt đồ ở siêu thị, bệnh viện để lấy tài nguyên.' },
   { targets: ['tab-quests'], text: 'Nhiệm vụ: điểm danh, làm nhiệm vụ ngày/tuần. Có chấm đỏ nghĩa là có quà chưa nhận.' },

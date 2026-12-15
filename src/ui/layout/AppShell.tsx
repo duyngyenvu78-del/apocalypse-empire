@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { isMuted, setMusicContext, setMuted, subscribeMuted } from '@/audio/audio';
 import { BALANCE, foodNeedOf, maxHpOf } from '@/core/balance';
 import { isNightAt } from '@/systems/clock';
@@ -23,6 +23,7 @@ import { EnergyModal } from '../components/EnergyModal';
 import { TopupModal } from '../components/TopupModal';
 import { idleFull } from '@/systems/idle';
 import { Avatar } from '../components/Avatar';
+import { Icon, type IconName } from '../components/Icon';
 import { ChatFab } from '../components/ChatPanel';
 import { NightReportModal } from '../components/NightReportModal';
 import { ProfileModal } from '../components/ProfileModal';
@@ -35,14 +36,14 @@ import { chestStatus } from '@/systems/ads';
 import { getWeapon } from '@/data/weapons';
 import { survivorCap } from '@/systems/survivors';
 
-const TABS: { id: TabId; icon: string; label: string }[] = [
-  { id: 'idle', icon: '🕰️', label: 'Treo' },
-  { id: 'base', icon: '🏚️', label: 'Căn cứ' },
-  { id: 'map', icon: '🗺️', label: 'Bản đồ' },
-  { id: 'quests', icon: '📜', label: 'Nhiệm vụ' },
-  { id: 'inventory', icon: '🎒', label: 'Túi đồ' },
-  { id: 'shop', icon: '🛒', label: 'Cửa hàng' },
-  { id: 'social', icon: '🏆', label: 'Xã hội' },
+const TABS: { id: TabId; icon: IconName; label: string }[] = [
+  { id: 'idle', icon: 'clock', label: 'Treo' },
+  { id: 'base', icon: 'home', label: 'Căn cứ' },
+  { id: 'map', icon: 'map', label: 'Bản đồ' },
+  { id: 'quests', icon: 'quest', label: 'Nhiệm vụ' },
+  { id: 'inventory', icon: 'bag', label: 'Túi đồ' },
+  { id: 'shop', icon: 'shop', label: 'Cửa hàng' },
+  { id: 'social', icon: 'trophy', label: 'Xã hội' },
 ];
 
 /** Áp dụng cài đặt ngay lên <html> (CSS đọc data-attr) – đồ họa, chuyển động, cỡ chữ, nút, tay trái, gợi ý. */
@@ -78,14 +79,14 @@ function TopBar() {
         </button>
         <div className="day-badge">NGÀY <b>{g.day}</b></div>
         <div className="hp-wrap">
-          <ProgressBar value={g.hp} max={max} kind="hp" label={`❤️ ${g.hp}/${max}`} />
+          <ProgressBar value={g.hp} max={max} kind="hp" label={<><Icon name="heart" size={14} /> {g.hp}/{max}</>} />
         </div>
-        <button className="gear-btn" aria-label="Cài đặt" title="Cài đặt" onClick={() => setSetOpenS(true)}>⚙️</button>
+        <button className="gear-btn" aria-label="Cài đặt" title="Cài đặt" onClick={() => setSetOpenS(true)}><Icon name="gear" size={20} /></button>
       </div>
       <div className="chips">
         <span className={`chip ${dusk ? 'warn' : ''}`}>{night ? '🌙' : '☀️'} {Math.floor(phaseLeft / 60)}:{String(phaseLeft % 60).padStart(2, '0')}</span>
         <span className="chip" title="Dân sống sót">👥 {g.survivors.count}/{survivorCap(g)}</span>
-        <span className="chip" title="Lính canh tháp">🛡️ {g.survivors.guards}</span>
+        <span className="chip" title="Lính canh tháp"><Icon name="shield" size={14} /> {g.survivors.guards}</span>
         <span className="chip" title="Trang bị">{weapon.icon} {weapon.name}</span>
         <span className="chip" title="Quái đã hạ">🧟 {fmt(g.stats.kills)}</span>
         <button className="chip" style={{ marginLeft: 'auto', cursor: 'pointer' }} aria-label="Bật/tắt âm thanh" onClick={() => setMuted(!muted)}>
@@ -93,10 +94,10 @@ function TopBar() {
         </button>
       </div>
       <div className="chips sub">
-        <span className="chip">⚡ {g.energy}<button className="chip-plus" aria-label="Thêm năng lượng" onClick={() => setEnergyOpen(true)}>+</button></span>
-        <span className="chip" style={{ color: 'var(--gold)' }}>🪙 {fmt(g.gold)}<button className="chip-plus" aria-label="Nạp xu" onClick={() => setTopupOpen(true)}>+</button></span>
-        <span className="chip" style={{ color: 'var(--gem)' }}>💎 {fmt(g.gems)}<button className="chip-plus" aria-label="Nạp kim cương" onClick={() => setTopupOpen(true)}>+</button></span>
-        <span className={`chip ${g.resources.food < need ? 'warn' : ''}`}>🥫 {g.resources.food}/{need}</span>
+        <span className="chip chip-energy"><Icon name="energy" size={15} /> {g.energy}<button className="chip-plus" aria-label="Thêm năng lượng" onClick={() => setEnergyOpen(true)}>+</button></span>
+        <span className="chip chip-gold"><Icon name="gold" size={15} /> {fmt(g.gold)}<button className="chip-plus" aria-label="Nạp vàng" onClick={() => setTopupOpen(true)}>+</button></span>
+        <span className="chip chip-gem"><Icon name="gem" size={15} /> {fmt(g.gems)}<button className="chip-plus" aria-label="Nạp kim cương" onClick={() => setTopupOpen(true)}>+</button></span>
+        <span className={`chip ${g.resources.food < need ? 'warn' : ''}`}><Icon name="food" size={14} /> {g.resources.food}/{need}</span>
       </div>
       <XpBar />
       <div className={`cycle-bar ${night ? 'night' : ''}`}>
@@ -117,11 +118,11 @@ function EdgeTabs() {
   const setChatOpen = useUiStore((s) => s.setChatOpen);
   const quests = useClaimableQuests();
   const gift = useGame((g) => (chestStatus(g).left > 0 && chestStatus(g).waitMs <= 0) || !!currentObjective(g)?.done);
-  const items: { icon: string; label: string; dot: boolean; go: () => void }[] = [
-    { icon: '📜', label: 'Nhiệm vụ', dot: quests > 0, go: () => setTab('quests') },
+  const items: { icon: ReactNode; label: string; dot: boolean; go: () => void }[] = [
+    { icon: <Icon name="quest" size={20} />, label: 'Nhiệm vụ', dot: quests > 0, go: () => setTab('quests') },
     { icon: '🎁', label: 'Quà', dot: gift, go: () => setTab('shop') },
     { icon: '✉️', label: 'Thư', dot: false, go: () => setChatOpen(true) },
-    { icon: '🎒', label: 'Túi đồ', dot: false, go: () => setTab('inventory') },
+    { icon: <Icon name="bag" size={20} />, label: 'Túi đồ', dot: false, go: () => setTab('inventory') },
   ];
   return (
     <div className="edge-tabs">
@@ -193,7 +194,7 @@ export function AppShell() {
           <nav className="tabbar">
             {TABS.map((t) => (
               <button key={t.id} data-tour={`tab-${t.id}`} className={`${tab === t.id ? 'on' : ''} ${guideTab === t.id && tab !== t.id ? 'guide-pulse' : ''}`} onClick={() => setTab(t.id)}>
-                <span className="ico">{t.icon}</span>
+                <span className="ico"><Icon name={t.icon} size={22} /></span>
                 {t.label}
                 {t.id === 'quests' && claimable > 0 && <i className="dot" />}
                 {t.id === 'idle' && idleDot && <i className="dot" />}

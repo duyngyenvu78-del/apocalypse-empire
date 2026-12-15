@@ -8,22 +8,25 @@ import { AD_DEFS, FREE_CHEST, GEM_OFFERS, GOLD_OFFERS, type ShopOffer } from '@/
 import { useActions, useGame } from '@/store/gameStore';
 import { chestStatus } from '@/systems/ads';
 import { fmt } from '../format';
+import { Glyph, Icon, Money } from '../components/Icon';
+import { gemOfferPrice } from '@/systems/energy';
 
 function OfferRow({ o }: { o: ShopOffer }) {
   const gold = useGame((g) => g.gold);
   const gems = useGame((g) => g.gems);
   const owned = useGame((g) => (o.reward.kind === 'weapon' ? g.weapons[o.reward.weaponId] ?? 0 : 0));
   const act = useActions();
-  const can = (o.currency === 'gold' ? gold : gems) >= o.price;
+  const price = useGame((g) => (o.currency === 'gems' ? gemOfferPrice(g, o) : o.price));
+  const can = (o.currency === 'gold' ? gold : gems) >= price;
   return (
     <div className="item">
-      <div className="icon-lg">{o.icon}</div>
+      <div className="icon-lg"><Glyph g={o.icon} /></div>
       <div className="grow">
         <b>{o.name}</b> {owned > 0 && <span className="muted">· có {owned}</span>}
         <div className="muted">{o.desc}</div>
       </div>
       <button className={`btn sm ${o.currency === 'gold' ? 'gold' : 'gem'}`} disabled={!can} onClick={() => act.buy(o)}>
-        {o.currency === 'gold' ? '🪙' : '💎'} {fmt(o.price)}
+        <Money kind={o.currency === 'gold' ? 'gold' : 'gem'} value={fmt(price)} />
       </button>
     </div>
   );
@@ -43,9 +46,9 @@ function AdsTab() {
   return (
     <>
       <p className="muted">Quảng cáo đang ở chế độ mô phỏng (xem đủ 3 giây mới nhận thưởng).</p>
-      <div className="card" style={{ padding: '4px 12px' }}>
+      <div className="card list">
         <div className="item">
-          <div className="icon-lg">{def.icon}</div>
+          <div className="icon-lg"><Glyph g={def.icon} /></div>
           <div className="grow">
             <b>{def.title}</b>
             <div className="muted">{def.desc} · còn {left}/{FREE_CHEST.dailyLimit} lượt hôm nay</div>
@@ -68,7 +71,7 @@ function OutfitShelf() {
     <>
       <h2 className="section">✨ Bộ đồ Sử thi</h2>
       <p className="muted small">Chỉ thẩm mỹ: hào quang, dấu chân, hiệu ứng hạ gục & đòn đánh. Không tăng chỉ số.</p>
-      <div className="card" style={{ padding: '4px 12px' }}>
+      <div className="card list">
         {OUTFITS.map((o) => {
           const owned = g.ownedOutfits.includes(o.id), worn = g.equippedOutfit === o.id, price = outfitPrice(o.id);
           return (
@@ -80,7 +83,7 @@ function OutfitShelf() {
               ) : lock ? (
                 <span className="badge muted">{lock}</span>
               ) : (
-                <button className="btn sm gem" disabled={g.gems < price} onClick={() => act.buyOutfit(o.id)}>💎 {fmt(price)}</button>
+                <button className="btn sm gem" disabled={g.gems < price} onClick={() => act.buyOutfit(o.id)}><Money kind="gem" value={fmt(price)} /></button>
               )}
             </div>
           );
@@ -108,7 +111,7 @@ function DecorTab() {
         ) : !(c.id in COSMETIC_PRICE) ? (
           <span className="badge muted">🚩 Phần thưởng tuần</span>
         ) : (
-          <button className="btn sm gem" disabled={g.gems < price} onClick={() => act.buyCosmetic(c.id)}>💎 {fmt(price)}</button>
+          <button className="btn sm gem" disabled={g.gems < price} onClick={() => act.buyCosmetic(c.id)}><Money kind="gem" value={fmt(price)} /></button>
         )}
       </div>
     );
@@ -120,7 +123,7 @@ function DecorTab() {
       {([['base', 'Skin căn cứ'], ['frame', 'Khung avatar']] as const).map(([k, title]) => (
         <div key={k}>
           <h2 className="section">{title}</h2>
-          <div className="card" style={{ padding: '4px 12px' }}>{byKind(k).map(row)}</div>
+          <div className="card list">{byKind(k).map(row)}</div>
         </div>
       ))}
     </>
@@ -132,8 +135,8 @@ export function ShopScreen() {
   return (
     <>
       <div className="seg">
-        <button className={tab === 'gold' ? 'on' : ''} onClick={() => setTab('gold')}>🪙 Vàng</button>
-        <button className={tab === 'gems' ? 'on' : ''} onClick={() => setTab('gems')}>💎 Kim cương</button>
+        <button className={tab === 'gold' ? 'on' : ''} onClick={() => setTab('gold')}><Icon name="gold" size={15} /> Vàng</button>
+        <button className={tab === 'gems' ? 'on' : ''} onClick={() => setTab('gems')}><Icon name="gem" size={15} /> Kim cương</button>
         <button className={tab === 'decor' ? 'on' : ''} onClick={() => setTab('decor')}>🎨 Trang trí</button>
         <button className={tab === 'ads' ? 'on' : ''} onClick={() => setTab('ads')}>🎁 Rương</button>
       </div>
@@ -142,7 +145,7 @@ export function ShopScreen() {
       ) : tab === 'decor' ? (
         <DecorTab />
       ) : (
-        <div className="card" style={{ padding: '4px 12px' }}>
+        <div className="card list">
           {(tab === 'gold' ? GOLD_OFFERS : GEM_OFFERS).map((o) => (
             <OfferRow key={o.id} o={o} />
           ))}

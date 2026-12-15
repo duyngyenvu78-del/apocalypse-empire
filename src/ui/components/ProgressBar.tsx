@@ -1,8 +1,10 @@
+import type { ReactNode } from 'react';
+
 interface Props {
   value: number;
   max: number;
   kind: 'hp' | 'enemy' | 'grow';
-  label?: string;
+  label?: ReactNode;
 }
 
 export function ProgressBar({ value, max, kind, label }: Props) {

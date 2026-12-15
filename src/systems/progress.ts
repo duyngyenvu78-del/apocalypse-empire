@@ -9,7 +9,7 @@ export const playerLevel = (g: GameState): number => levelOfXp(g.xp).level;
 
 /**
  * KN từ hành động: suy ra từ chênh lệch giữa hai trạng thái (giống trackQuests), nên không phải móc vào từng hệ thống.
- * Lên cấp → thưởng xu + gỗ/phế liệu. KN từ Treo đã cộng sẵn vào `after.xp`; ở đây chỉ cộng phần còn lại và trả thưởng cho cấp mới.
+ * Lên cấp → thưởng vàng + gỗ/phế liệu. KN từ Treo đã cộng sẵn vào `after.xp`; ở đây chỉ cộng phần còn lại và trả thưởng cho cấp mới.
  * `levels` = các cấp vừa đạt (UI hiện hiệu ứng).
  */
 export function gainXp(before: GameState, after: GameState): { state: GameState; levels: number[] } {

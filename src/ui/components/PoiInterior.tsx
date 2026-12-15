@@ -60,7 +60,7 @@ export function PoiInterior({ poi, arrived, onEnter, onClose }: Props) {
       <b>🎁 Phần thưởng sau khi hạ quái</b>
       <p>
         {loot.map((r) => `${r.icon} ${r.name}`).join(' · ')}
-        {def.gold[1] > 0 && ' · 🪙 Xu'}
+        {def.gold[1] > 0 && ' · 🪙 Vàng'}
         {def.weaponDropChance > 0 && ` · ⚔️ Vũ khí (${Math.round(def.weaponDropChance * 100)}%)`}
       </p>
 

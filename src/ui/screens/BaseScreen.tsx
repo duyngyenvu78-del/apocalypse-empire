@@ -332,7 +332,7 @@ function Structures() {
   const act = useActions();
   const rows = [
     { k: 'fence' as const, icon: '🧱', name: 'Tường rào', lv: g.fenceLv, fx: (l: number) => `Máu tối đa ×${(fenceMaxOf(1, l) / fenceMaxOf(1, 1)).toFixed(2)} · giáp −${Math.round(fenceArmorOf(l) * 100)}% sát thương` },
-    { k: 'house' as const, icon: '🏠', name: 'Nhà ở', lv: g.houseLv, fx: (l: number) => `Dân +${houseCapOf(l)} · hồi máu khi nghỉ +${Math.round(houseHealOf(l) * 100)}% · hồi năng lượng khi nghỉ +${Math.round(houseEnergyOf(l) * 100)}% (chưa kích hoạt)` },
+    { k: 'house' as const, icon: '🏠', name: 'Nhà ở', lv: g.houseLv, fx: (l: number) => `Dân +${houseCapOf(l)} · hồi máu khi nghỉ +${Math.round(houseHealOf(l) * 100)}% · tốc độ hồi năng lượng +${Math.round(houseEnergyOf(l) * 100)}%` },
   ];
   return (
     <div className="card" style={{ marginBottom: 10 }}>

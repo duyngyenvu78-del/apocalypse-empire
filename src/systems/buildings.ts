@@ -16,7 +16,7 @@ export function startBuilding(g: GameState, id: BuildingId, now = Date.now()): R
   if (g.buildings.queue) return fail('Đang có công trình thi công (hàng đợi 1).');
   if (lv >= b.maxLevel) return fail('Đã đạt cấp tối đa.');
   const c = buildingCost(b, lv + 1);
-  if (g.gold < c.gold || !hasResources(g.resources, c.res)) return fail('Không đủ xu hoặc vật liệu.');
+  if (g.gold < c.gold || !hasResources(g.resources, c.res)) return fail('Không đủ vàng hoặc vật liệu.');
   return ok({
     ...g, gold: g.gold - c.gold, resources: addResources(g.resources, c.res, -1),
     buildings: { ...g.buildings, queue: { id, to: lv + 1, startedAt: now, endsAt: now + c.sec * 1000 } },
@@ -59,7 +59,7 @@ export function upgradeStruct(g: GameState, k: 'fence' | 'house'): Result {
   const lv = k === 'fence' ? g.fenceLv : g.houseLv;
   if (lv >= STRUCT[k].maxLevel) return fail('Đã đạt cấp tối đa.');
   const c = structCost(k, lv + 1), name = k === 'fence' ? 'Tường rào' : 'Nhà ở';
-  if (g.gold < c.gold || !hasResources(g.resources, c.res)) return fail('Không đủ xu hoặc vật liệu.');
+  if (g.gold < c.gold || !hasResources(g.resources, c.res)) return fail('Không đủ vàng hoặc vật liệu.');
   return ok({ ...g, gold: g.gold - c.gold, resources: addResources(g.resources, c.res, -1), [k === 'fence' ? 'fenceLv' : 'houseLv']: lv + 1 }, `⬆️ ${name} lên cấp ${lv + 1}.`);
 }
 export const skinGemPrice = (id: string): number => gemPriceOf(STRUCT_SKIN[id]?.gems ?? 0);
@@ -69,7 +69,7 @@ export function buySkin(g: GameState, id: string, how: 'gold' | 'gems'): Result 
   if (!s) return fail('Skin không tồn tại.');
   if (g.ownedSkins.includes(id)) return fail('Bạn đã sở hữu skin này.');
   const price = how === 'gold' ? s.gold : skinGemPrice(id);
-  if ((how === 'gold' ? g.gold : g.gems) < price) return fail(how === 'gold' ? 'Không đủ xu.' : 'Không đủ Kim cương.');
+  if ((how === 'gold' ? g.gold : g.gems) < price) return fail(how === 'gold' ? 'Không đủ vàng.' : 'Không đủ Kim cương.');
   return ok({ ...g, [how]: g[how] - price, ownedSkins: [...g.ownedSkins, id] }, `Đã mua ${s.name}`);
 }
 export function equipSkin(g: GameState, id: string): Result {

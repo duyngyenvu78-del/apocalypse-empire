@@ -1,4 +1,4 @@
-import { BALANCE, ENERGY_SHOP, gemPriceOf } from '@/core/balance';
+import { BALANCE, ENERGY_SHOP, gemPriceOf, houseEnergyOf, maxHpOf } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import type { GameState } from '@/core/types';
 import { adsUsedToday, dayKeyOf } from './clock';
@@ -9,8 +9,14 @@ export type EnergyHow = 'ad' | 'gold' | 'gems';
  * Hồi năng lượng theo ĐỒNG HỒ THẬT (kể cả khi thoát game). `energyAt` tiến theo bội số regenSec nên phần dư không mất.
  * Đồng hồ chạy lùi: không hồi thêm, chỉ kéo mốc về hiện tại. Chỉ hồi tới BALANCE.energy.max (mua mới được vượt, tới ENERGY_SHOP.cap).
  */
+/** Mốc (ms) giữa 2 lần hồi: regenSec chia cho hệ số "tốc độ hồi năng lượng" của Nhà ở. */
+export const regenStepMs = (s: GameState): number => Math.max(1000, Math.round((BALANCE.energy.regenSec * 1000) / (1 + houseEnergyOf(s.houseLv ?? 1))));
+
+/** Mức "đầy" của năng lượng (tự hồi tới đây). Trần mua cao hơn: ENERGY_SHOP.cap. */
+export const energyFullLevel = (): number => BALANCE.energy.max;
+
 export function settleEnergy(s: GameState, now = Date.now()): GameState {
-  const E = BALANCE.energy, step = E.regenSec * 1000;
+  const E = BALANCE.energy, step = regenStepMs(s);
   if (s.energy >= E.max) return s.energyAt === now ? s : { ...s, energyAt: now };
   if (now < s.energyAt) return { ...s, energyAt: now };
   const n = Math.floor((now - s.energyAt) / step);
@@ -22,7 +28,7 @@ export function settleEnergy(s: GameState, now = Date.now()): GameState {
 /** Số giây tới điểm hồi kế tiếp (null nếu đã đầy mức tự hồi). */
 export function secToNextEnergy(s: GameState, now = Date.now()): number | null {
   if (s.energy >= BALANCE.energy.max) return null;
-  return Math.max(0, Math.ceil((s.energyAt + BALANCE.energy.regenSec * 1000 - now) / 1000));
+  return Math.max(0, Math.ceil((s.energyAt + regenStepMs(s) - now) / 1000));
 }
 
 const todayShop = (s: GameState, now: number): GameState['energyShop'] =>
@@ -32,16 +38,18 @@ export interface EnergyShopInfo {
   atCap: boolean;
   ad: { left: number; waitMs: number; amount: number };
   gold: { left: number; price: number; amount: number };
-  gems: { left: number; amount: number };
+  gems: { left: number; amount: number; price: number };
+  heal: { left: number; price: number };
 }
 export function energyShopInfo(s: GameState, now = Date.now()): EnergyShopInfo {
-  const t = todayShop(s, now), A = ENERGY_SHOP.ad, G = ENERGY_SHOP.gold, M = ENERGY_SHOP.gems;
+  const t = todayShop(s, now), A = ENERGY_SHOP.ad, G = ENERGY_SHOP.gold, M = ENERGY_SHOP.gems, H = ENERGY_SHOP.heal, healUsed = t.heal ?? 0;
   return {
     atCap: s.energy >= ENERGY_SHOP.cap,
     // waitMs bị chặn bởi hồi chiêu để chỉnh đồng hồ lùi không làm chờ vô hạn.
     ad: { left: Math.max(0, A.dailyLimit - (adsUsedToday(s, now).energy ?? 0)), waitMs: Math.min(A.cooldownMs, Math.max(0, t.adReadyAt - now)), amount: A.amount },
     gold: { left: Math.max(0, G.dailyLimit - t.gold), price: G.base + G.step * t.gold, amount: G.amount },
-    gems: { left: Math.max(0, M.dailyLimit - t.gems), amount: M.amount },
+    gems: { left: Math.max(0, M.dailyLimit - t.gems), amount: M.amount, price: gemPriceOf(M.price + M.step * t.gems) },
+    heal: { left: Math.max(0, H.dailyLimit - healUsed), price: gemPriceOf(H.price + H.step * healUsed) },
   };
 }
 
@@ -66,16 +74,39 @@ export function buyEnergy(s: GameState, how: EnergyHow, now = Date.now()): Resul
     return ok({ ...s, energy: s.energy + n, adsDate: dayKeyOf(now), adsToday: { ...used, energy: (used.energy ?? 0) + 1 }, energyShop: { ...t, adReadyAt: now + ENERGY_SHOP.ad.cooldownMs } }, `+${n} ⚡`);
   }
   if (how === 'gold') {
-    if (i.gold.left <= 0) return fail('Hết lượt mua năng lượng bằng xu hôm nay.');
-    if (s.gold < i.gold.price) return fail('Không đủ Xu.');
+    if (i.gold.left <= 0) return fail('Hết lượt mua năng lượng bằng vàng hôm nay.');
+    if (s.gold < i.gold.price) return fail('Không đủ vàng.');
     const n = add(i.gold.amount);
     return ok({ ...s, gold: s.gold - i.gold.price, energy: s.energy + n, energyShop: { ...t, gold: t.gold + 1 } }, `+${n} ⚡ (−${i.gold.price} 🪙)`);
   }
   if (i.gems.left <= 0) return fail('Hết lượt mua năng lượng bằng kim cương hôm nay.');
-  const price = energyGemPriceNow();
+  const price = i.gems.price;
   if (s.gems < price) return fail('Không đủ Kim cương.');
   const n = add(i.gems.amount);
   return ok({ ...s, gems: s.gems - price, energy: s.energy + n, energyShop: { ...t, gems: t.gems + 1 } }, `+${n} ⚡ (−${price} 💎)`);
 }
 
-export const energyGemPriceNow = (): number => gemPriceOf(ENERGY_SHOP.gems.price);
+/**
+ * "Hồi đầy năng lượng" / "Hồi đầy máu" bằng kim cương (cửa hàng Kim cương). CÙNG đường mua với buyEnergy('gems'):
+ * giới hạn lượt/ngày (reset 00:00 giờ VN) + giá tăng dần, định nghĩa trong ENERGY_SHOP.
+ */
+export function buyGemRestore(s: GameState, kind: 'energy' | 'heal', now = Date.now()): Result {
+  const i = energyShopInfo(s, now), t = todayShop(s, now);
+  if (kind === 'energy') {
+    const full = energyFullLevel();
+    if (s.energy >= full) return fail('Năng lượng đã đầy.');
+    if (i.gems.left <= 0) return fail('Hết lượt mua năng lượng bằng kim cương hôm nay.');
+    if (s.gems < i.gems.price) return fail('Không đủ Kim cương.');
+    return ok({ ...s, gems: s.gems - i.gems.price, energy: full, energyShop: { ...t, gems: t.gems + 1 } }, `Hồi đầy năng lượng (−${i.gems.price} 💎)`);
+  }
+  if (s.hp >= maxHpOf(s.day)) return fail('Máu đã đầy.');
+  if (i.heal.left <= 0) return fail('Hết lượt hồi máu bằng kim cương hôm nay.');
+  if (s.gems < i.heal.price) return fail('Không đủ Kim cương.');
+  return ok({ ...s, gems: s.gems - i.heal.price, hp: maxHpOf(s.day), energyShop: { ...t, heal: (t.heal ?? 0) + 1 } }, `Hồi đầy máu (−${i.heal.price} 💎)`);
+}
+
+/** Giá kim cương hiện tại của một món cửa hàng (món hồi năng lượng/máu tăng dần theo lượt đã mua hôm nay). */
+export function gemOfferPrice(s: GameState, offer: { price: number; reward: { kind: string } }, now = Date.now()): number {
+  const i = energyShopInfo(s, now);
+  return offer.reward.kind === 'energy' ? i.gems.price : offer.reward.kind === 'fullHeal' ? i.heal.price : offer.price;
+}

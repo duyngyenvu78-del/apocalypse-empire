@@ -9,7 +9,7 @@ import { combatOf } from './gear';
 import { dangerOf } from './worldmap';
 import { featureLockError } from './progress';
 
-/** Thưởng treo: xu, kinh nghiệm, vật liệu (gồm lương thực & mảnh trang bị). KHÔNG có kim cương. */
+/** Thưởng treo: vàng, kinh nghiệm, vật liệu (gồm lương thực & mảnh trang bị). KHÔNG có kim cương. */
 export interface IdleReward { gold: number; xp: number; res: Partial<Resources> }
 
 export const idleCapMs = (s: GameState): number => (IDLE.baseCapHours + IDLE.capPerStorageLv * bLv(s, 'storage')) * 3600_000;

@@ -49,7 +49,7 @@ export function openSlot(s: GameState, slot: number): Result {
   if (isSlotOpen(s, slot)) return fail('Ô đã mở.');
   const c = nextSlotCost(s);
   if (c === null) return fail('Đã mở tối đa số ô.');
-  if (s.gold < c) return fail('Không đủ Xu.');
+  if (s.gold < c) return fail('Không đủ vàng.');
   const open = [...s.machines.open, slot].sort((a, b) => a - b);
   return ok({ ...s, gold: s.gold - c, machines: { ...s.machines, open, slots: open.length } }, 'Đã mở ô đặt máy!');
 }
@@ -58,7 +58,7 @@ export function buildMachine(s: GameState, kind: MachineKind, slot: number): Res
   const d = MACHINES[kind];
   if (!isSlotOpen(s, slot)) return fail('Ô chưa mở.');
   if (s.machines.list.some((m) => m.slot === slot)) return fail('Ô đã có máy.');
-  if (s.gold < d.buildGold || !hasResources(s.resources, d.buildCost)) return fail('Không đủ xu hoặc vật liệu.');
+  if (s.gold < d.buildGold || !hasResources(s.resources, d.buildCost)) return fail('Không đủ vàng hoặc vật liệu.');
   const m: Machine = { id: `${kind}-${Date.now().toString(36)}-${slot}`, kind, slot, level: 1, supply: d.supply ? d.supply.cap : 0, upgrade: null };
   return ok({ ...setList(s, [...s.machines.list, m]), gold: s.gold - d.buildGold, resources: addResources(s.resources, d.buildCost, -1) }, `${d.icon} Đã đặt ${d.name}.`);
 }
@@ -88,7 +88,7 @@ export function startUpgrade(s: GameState, id: string, now = Date.now()): Result
   if (m.level >= BALANCE.machines.maxLevel) return fail('Đã đạt cấp tối đa.');
   const d = MACHINES[m.kind];
   const gold = machineUpgradeGold(d, m.level), cost = machineUpgradeCost(d, m.level);
-  if (s.gold < gold || !hasResources(s.resources, cost)) return fail('Không đủ xu hoặc vật liệu.');
+  if (s.gold < gold || !hasResources(s.resources, cost)) return fail('Không đủ vàng hoặc vật liệu.');
   const ms = upgradeSec(m.level) * 1000;
   return ok({ ...patch(s, id, { upgrade: { startedAt: now, endsAt: now + ms } }), gold: s.gold - gold, resources: addResources(s.resources, cost, -1) }, `⏳ Bắt đầu nâng cấp ${d.name}.`);
 }

@@ -2,6 +2,7 @@ import { BALANCE, maxHpOf } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { clampHp } from '@/core/stateUtils';
 import type { GameState } from '@/core/types';
+import { adsLeft, countAd } from './ads';
 
 export function useMedicineAtBase(s: GameState): Result {
   if (s.run) return fail('Đang trong chuyến đi.');
@@ -18,5 +19,6 @@ export function useMedicineAtBase(s: GameState): Result {
 /** Nhân đôi lượng máu hồi khi nghỉ đêm (sau quảng cáo). */
 export function doubleRest(s: GameState, restHeal: number): Result {
   if (restHeal <= 0) return fail('Không có gì để nhân đôi.');
-  return ok({ ...s, hp: clampHp(s, s.hp + restHeal) }, `✨ Hồi thêm ${restHeal} máu!`);
+  if (adsLeft(s, 'doubleRest') <= 0) return fail('Hết lượt nhân đôi hồi phục hôm nay.');
+  return ok({ ...countAd(s, 'doubleRest'), hp: clampHp(s, s.hp + restHeal) }, `✨ Hồi thêm ${restHeal} máu!`);
 }

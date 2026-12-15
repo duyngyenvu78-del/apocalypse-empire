@@ -69,7 +69,7 @@ export function ExpeditionScreen() {
               )}
             </>
           )}
-          {dead && <div className="muted">Bạn mất 10% Vàng, kiệt sức (hết thể lực hôm nay). Hãy hồi phục và quay lại mạnh hơn.</div>}
+          {dead && <div className="muted">Bạn mất 10% Vàng, kiệt sức (hết năng lượng hôm nay). Hãy hồi phục và quay lại mạnh hơn.</div>}
         </div>
         {!dead && !run.doubled && (
           <button className="btn ad block" style={{ marginBottom: 8 }} onClick={() => void act.watchAd('doubleLoot')}>

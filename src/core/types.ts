@@ -312,8 +312,8 @@ export interface GameState {
   energy: number;
   /** Mốc thời gian thật (ms) tính hồi năng lượng tự nhiên; tiến theo bội số regenSec nên hồi cả khi thoát game. */
   energyAt: number;
-  /** Lượt mua năng lượng hôm nay (reset khi `date` ≠ dayKey): số lần dùng xu/kim cương + mốc hồi chiêu của quảng cáo. */
-  energyShop: { date: string; gold: number; gems: number; adReadyAt: number };
+  /** Lượt mua năng lượng hôm nay (reset khi `date` ≠ dayKey): số lần dùng vàng/kim cương + mốc hồi chiêu của quảng cáo. */
+  energyShop: { date: string; gold: number; gems: number; /** Lượt "Hồi đầy máu" bằng kim cương hôm nay (save cũ thiếu = 0). */ heal?: number; adReadyAt: number };
   /** Kinh nghiệm (thưởng từ Treo). */
   xp: number;
   /** Treo: null = không treo. banked = ms đã tích lũy (≤ trần); lastSeen = mốc thật lần cuối cập nhật; eff = hiệu suất chụp theo trang bị. */

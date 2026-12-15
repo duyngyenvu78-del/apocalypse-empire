@@ -77,7 +77,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
 
   const spots = useMemo<Spot[]>(() => {
     const items: Item[] = Object.entries(report.loot).map(([id, n]) => ({ icon: RESOURCES[id as keyof typeof RESOURCES].icon, text: `+${n} ${RESOURCES[id as keyof typeof RESOURCES].name}`, res: id, n: n as number }));
-    if (report.gold > 0) items.push({ icon: '🪙', text: `+${report.gold} Xu`, gold: report.gold });
+    if (report.gold > 0) items.push({ icon: '🪙', text: `+${report.gold} Vàng`, gold: report.gold });
     for (const id of report.weapons) items.push({ icon: getWeapon(id).icon, text: getWeapon(id).name });
     let h = 11;
     for (const ch of poi.id) h = (h * 33 + ch.charCodeAt(0)) >>> 0;

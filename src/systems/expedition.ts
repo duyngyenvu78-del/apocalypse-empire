@@ -7,6 +7,7 @@ import { LOCATIONS } from '@/data/locations';
 import { RESOURCES } from '@/data/resources';
 import { WEAPONS, getWeapon } from '@/data/weapons';
 import { computePlayerHit, enemyDamageRoll, spawnEnemy } from './combat';
+import { adsLeft, countAd } from './ads';
 import { combatOf, wearGear, type Combat } from './gear';
 
 /* ============================== helpers ============================== */
@@ -106,7 +107,7 @@ export function startExpedition(s: GameState, locationId: LocationId, rng: Rng =
   if (s.run) return fail('Bạn đang trong một chuyến đi.');
   const loc = LOCATIONS[locationId];
   if (s.day < loc.minDay) return fail(`${loc.name} mở khóa vào Ngày ${loc.minDay}.`);
-  if (s.energy < 1) return fail('Hết thể lực! Hãy nghỉ qua đêm hoặc xem quảng cáo.');
+  if (s.energy < 1) return fail('Hết năng lượng! Hãy nghỉ qua đêm hoặc xem quảng cáo.');
 
   const run: Run = {
     locationId,
@@ -194,6 +195,8 @@ export function doubleReward(s: GameState): Result {
   const run = s.run;
   if (!run || run.phase !== 'result' || run.outcome === 'dead' || !run.reward) return fail('Không có thưởng để nhân đôi.');
   if (run.doubled) return fail('Đã nhân đôi rồi.');
+  if (adsLeft(s, 'doubleLoot') <= 0) return fail('Hết lượt nhân đôi chiến lợi phẩm hôm nay.');
+  s = countAd(s, 'doubleLoot');
   const r = run.reward;
   let weapons = s.weapons;
   for (const id of r.weapons) weapons = addWeapon(weapons, id);

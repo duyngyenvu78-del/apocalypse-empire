@@ -56,7 +56,7 @@ export const BALANCE = {
   fence: {
     maxBase: 300, maxPerDay: 6,
     dayRegenPerSec: 0.5, // rào tự sửa chậm ban ngày
-    repairGoldPerHp: 0.5, // sửa tay bằng xu
+    repairGoldPerHp: 0.5, // sửa tay bằng vàng
     minAfterBreach: 0.15, // rào bị phá: còn lại % máu tối đa (hỏng nặng)
     sides: 4, // 4 cạnh [trên, phải, dưới, trái]; mỗi cạnh có thanh máu riêng = tổng / sides
   },
@@ -80,7 +80,7 @@ export const BALANCE = {
     monsterHp: 45, // × hpScale(ngày)
     monsterFenceDps: 3, // sát thương/giây lên rào mỗi con × atkScale(ngày)
     aoeFactor: 2.5, // bẫy gai/phun lửa trúng nhiều con
-    breachFoodPct: 0.25, breachGoldPct: 0.15, // thua: mất % lương/xu
+    breachFoodPct: 0.25, breachGoldPct: 0.15, // thua: mất % lương/vàng
     rewardGoldPerKill: 5, rewardGoldBase: 20, // thưởng nhỏ cuối đêm × rewardScale
     speedMult: 1.3, // quái đêm chạy nhanh hơn một chút
   },
@@ -96,7 +96,7 @@ export const BALANCE = {
   /** Kinh tế */
   buyMult: 1.8, // giá mua vật phẩm = value × buyMult
   goldPerAtk: 15, // giá vũ khí ≈ atk × goldPerAtk × hệ số loại × hệ số cấp
-  goldPerGem: 20, // quy đổi giá vàng → giá kim cương cho vũ khí Hiếm
+  goldPerGem: 20, // quy đổi giá vàng → giá kim cương cho trang bị Sử thi/Huyền thoại (bậc bán bằng kim cương)
   gemPriceMult: 1.2, // MỌI món bán bằng kim cương nhân hệ số này (làm tròn lên) – xem gemPriceOf()
   resourceSellRatio: 0.85, // bán nguyên liệu = 85% giá trị
   sellRatio: 0.4, // bán vũ khí = 40% giá vàng
@@ -135,7 +135,7 @@ export const BALANCE = {
     respawnPerLevel: 90,
     levelReward: 0.25, // +25% thưởng mỗi cấp điểm
     nestContrib: 5, // điểm đóng góp liên minh khi dọn tổ = nestContrib × cấp khu
-    nestGold: 1, // nhân xu thưởng tổ theo cấp khu
+    nestGold: 1, // nhân vàng thưởng tổ theo cấp khu
     // Đường đi A*: hệ số thời gian mỗi ô theo địa hình (nước = chặn)
     roadMult: 0.6, // đường nhựa đi nhanh hơn
     ruinMult: 1.15,
@@ -178,7 +178,7 @@ export const BALANCE = {
     slotsInitial: 3,
     slotsMax: 12, // 4 cạnh × 3 ô
     sideSlots: 3,
-    slotCost: [200, 350, 600, 1000, 1500, 2200, 3000, 4000, 5200], // xu mở ô thứ 4, 5, ... (3 ô đầu miễn phí)
+    slotCost: [200, 350, 600, 1000, 1500, 2200, 3000, 4000, 5200], // vàng mở ô thứ 4, 5, ... (3 ô đầu miễn phí)
     maxLevel: 10,
     powerGrowth: 1.28, // sức mạnh/sát thương nhân theo mỗi cấp
     rangeGrowth: 1.04,
@@ -234,7 +234,7 @@ export const fenceArmorOf = (lv: number): number => STRUCT.fence.armorPerLv * (l
 export const houseCapOf = (lv: number): number => STRUCT.house.capPerLv * (lv - 1);
 export const houseHealOf = (lv: number): number => STRUCT.house.healPerLv * (lv - 1);
 export const houseEnergyOf = (lv: number): number => STRUCT.house.energyPerLv * (lv - 1);
-/** Chi phí nâng Tường rào / Nhà ở lên cấp `to`: xu = gold × growth^(to-2); vật liệu = res × to. */
+/** Chi phí nâng Tường rào / Nhà ở lên cấp `to`: vàng = gold × growth^(to-2); vật liệu = res × to. */
 export const structCost = (k: 'fence' | 'house', to: number): { gold: number; res: Partial<Record<ResourceId, number>> } => {
   const d = STRUCT[k];
   return { gold: Math.round(d.gold * d.growth ** (to - 2)), res: Object.fromEntries(Object.entries(d.res).map(([r, v]) => [r, (v ?? 0) * to])) as Partial<Record<ResourceId, number>> };
@@ -368,7 +368,7 @@ export interface BuildingDef {
 }
 const pc = (x: number): string => `${Math.round(x * 100)}%`;
 export const BUILDINGS: BuildingDef[] = [
-  { id: 'storage', name: 'Kho', icon: '📦', color: '#8b6b3e', spot: 0, unlockDay: 1, maxLevel: 5, gold: 60, growth: 1.8, res: { wood: 4 }, sec: 20, per: 0.12, desc: 'Cất giữ đồ: quái cướp ít hơn khi rào bị phá.', fx: (l) => `Mất xu/lương khi bị phá rào −${pc(0.12 * l)}` },
+  { id: 'storage', name: 'Kho', icon: '📦', color: '#8b6b3e', spot: 0, unlockDay: 1, maxLevel: 5, gold: 60, growth: 1.8, res: { wood: 4 }, sec: 20, per: 0.12, desc: 'Cất giữ đồ: quái cướp ít hơn khi rào bị phá.', fx: (l) => `Mất vàng/lương khi bị phá rào −${pc(0.12 * l)}` },
   { id: 'housing', name: 'Nhà ở', icon: '🏠', color: '#a0705a', spot: 1, unlockDay: 1, maxLevel: 5, gold: 90, growth: 1.8, res: { wood: 6, scrap: 4 }, sec: 30, per: 2, desc: 'Chỗ ở cho người sống sót.', fx: (l) => `Sức chứa dân +${2 * l}` },
   { id: 'armory', name: 'Xưởng vũ khí', icon: '⚒️', color: '#6b6f78', spot: 2, unlockDay: 2, maxLevel: 5, gold: 120, growth: 1.8, res: { scrap: 10, wood: 4 }, sec: 40, per: 0.08, desc: 'Mở chế tạo bậc cao, giảm giá chế tạo, nâng đồ cao hơn.', fx: (l) => `Chế tạo tới bậc ${['Thường', 'Hiếm', 'Sử thi', 'Huyền thoại', 'Thần thoại'][Math.min(4, l)]} · giá −${pc(0.08 * l)} · nâng đồ tối đa +${Math.min(5, GEAR.upgrade.baseCap + l)}` },
   { id: 'kitchen', name: 'Bếp', icon: '🍳', color: '#c0703a', spot: 3, unlockDay: 3, maxLevel: 5, gold: 100, growth: 1.8, res: { scrap: 6, wood: 6 }, sec: 40, per: 2, desc: 'Nấu ăn mỗi đêm.', fx: (l) => `+${2 * l} 🥫 mỗi đêm` },
@@ -420,7 +420,7 @@ export const QUESTS: QuestDef[] = [
   { id: 'q_survive', title: 'Sống sót thêm 1 ngày', icon: '🌙', metric: 'days', target: 1, reward: { resources: { fragLegend: 1, medicine: 1 } } },
 ];
 
-/* ============================ NÂNG CẤP TƯỜNG RÀO & NHÀ Ở (cấp 1-10, tức thì, xu + vật liệu) ============================ */
+/* ============================ NÂNG CẤP TƯỜNG RÀO & NHÀ Ở (cấp 1-10, tức thì, vàng + vật liệu) ============================ */
 export const STRUCT = {
   fence: { maxLevel: 10, gold: 150, growth: 1.55, res: { wood: 6, scrap: 6 } as Partial<Record<ResourceId, number>>, hpPerLv: 0.2, armorPerLv: 0.04 }, // cấp 10: máu ×2.8, giáp 36%
   house: { maxLevel: 10, gold: 120, growth: 1.5, res: { wood: 6, scrap: 4 } as Partial<Record<ResourceId, number>>, capPerLv: 1, healPerLv: 0.02, energyPerLv: 0.05 },
@@ -551,11 +551,18 @@ export const TERRITORY = {
 export const ENERGY_SHOP = {
   cap: 12,
   ad: { amount: 2, dailyLimit: 4, cooldownMs: 5 * 60 * 1000 },
-  /** Xu: giá lượt thứ k (k = số lần đã mua hôm nay) = base + step × k. */
+  /** Vàng: giá lượt thứ k (k = số lần đã mua hôm nay) = base + step × k. */
   gold: { amount: 2, dailyLimit: 5, base: 150, step: 100 },
   /** Kim cương: giá gốc (chưa nhân gemPriceMult). */
-  gems: { amount: 5, dailyLimit: 3, price: 5 },
+  gems: { amount: 5, dailyLimit: 3, price: 5, step: 2 },
+  /** "Hồi đầy máu" bằng kim cương (cùng luật: giới hạn lượt/ngày + giá tăng dần = price + step × k, rồi nhân gemPriceMult). */
+  heal: { dailyLimit: 3, price: 2, step: 1 },
 };
+
+/** Giới hạn lượt xem quảng cáo mỗi ngày (theo ngày thật VN) cho các thưởng không nằm trong ENERGY_SHOP/IDLE. */
+/** Kim cương nhận mỗi lần xem quảng cáo "Nhận Kim cương" (số lượt/ngày: AD_DEFS.gems.dailyLimit). */
+export const AD_GEM_REWARD = 3;
+export const AD_LIMITS = { chest: 5, doubleLoot: 5, doubleRest: 3 } as const;
 
 /* ============================ TREO (thu hoạch khi vắng mặt) ============================
  * Không mô phỏng từng trận: thưởng = tỉ lệ/giờ × giờ treo (≤ trần). Công thức ở systems/idle.ts.
@@ -567,7 +574,7 @@ export const IDLE = {
   popupGapSec: 60, // vắng mặt ≥ ngần này giây thì hiện popup khi quay lại
   claimMinSec: 60, // dưới ngưỡng này (ví dụ khi đổi điểm treo) coi như chưa có gì
   rollsPerHour: 6, // số lần nhặt đồ mỗi giờ ở hiệu suất 100%
-  goldPerHour: 60, // xu/giờ cơ bản × rewardScale × hệ số khu × hệ số loại điểm
+  goldPerHour: 60, // vàng/giờ cơ bản × rewardScale × hệ số khu × hệ số loại điểm
   foodPerHour: 1.5, // lương thực/giờ cơ bản (lương)
   xpPerHour: 40, // kinh nghiệm/giờ × (1 + 0.1 × cấp khu)
   fragPerHour: 0.25, // mảnh Sử thi/giờ (từ ngày mở bậc Sử thi); mảnh Huyền thoại bằng một nửa (từ ngày mở bậc đó)
@@ -594,7 +601,7 @@ export const PLAYER_XP = {
   exploreCell: 0.3, // mỗi ô sương mù được mở
   exploreCap: 10, // trần KN khám phá mỗi lần
   night: 25, // mỗi đêm sống sót
-  levelGold: 40, levelGoldPerLv: 10, // thưởng lên cấp L: xu = levelGold + levelGoldPerLv × L
+  levelGold: 40, levelGoldPerLv: 10, // thưởng lên cấp L: vàng = levelGold + levelGoldPerLv × L
   levelMat: 4, levelMatPerLv: 1, // + mỗi loại gỗ/phế liệu = levelMat + levelMatPerLv × L
 };
 /** Cấp tối thiểu để bắt đầu chuyến tới từng khu (theo thứ tự ZONES). Khu đã từng đặt chân vẫn đi được. */

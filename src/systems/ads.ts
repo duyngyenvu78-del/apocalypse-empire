@@ -1,4 +1,4 @@
-import { FRAGMENT_DROP, FRAGMENTS, TIERS, rewardScale } from '@/core/balance';
+import { AD_GEM_REWARD, FRAGMENT_DROP, FRAGMENTS, TIERS, rewardScale } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { weightedPick, type Rng } from '@/core/rng';
 import { addResources, addWeapon } from '@/core/stateUtils';
@@ -28,6 +28,12 @@ export function adsLeft(s: GameState, placement: AdPlacement): number {
   return limit === undefined ? Infinity : Math.max(0, limit - (adsUsedToday(s)[placement] ?? 0));
 }
 
+/** Ghi 1 lượt quảng cáo vào bộ đếm ngày (cho các thưởng áp dụng ngoài applyAdReward: doubleLoot, doubleRest). */
+export function countAd(s: GameState, placement: AdPlacement, now = Date.now()): GameState {
+  const used = adsUsedToday(s, now);
+  return { ...s, adsToday: { ...used, [placement]: (used[placement] ?? 0) + 1 }, adsDate: todayKey(now) };
+}
+
 /** Nhận thưởng sau khi người chơi xem xong quảng cáo (không gồm doubleLoot – xem expedition.doubleReward). */
 export function applyAdReward(s: GameState, placement: Exclude<AdPlacement, 'doubleLoot' | 'doubleRest' | 'speedUp' | 'energy' | 'idleDouble'>, rng: Rng = Math.random, now = Date.now()): Result {
   if (adsLeft(s, placement) <= 0) return fail('Hết lượt xem hôm nay. Quay lại vào ngày mai!');
@@ -47,7 +53,7 @@ export function applyAdReward(s: GameState, placement: Exclude<AdPlacement, 'dou
       return ok({ ...base, gold: base.gold + g }, `+${g} 🪙`);
     }
     case 'gems':
-      return ok({ ...base, gems: base.gems + 3 }, '+3 💎');
+      return ok({ ...base, gems: base.gems + AD_GEM_REWARD }, `+${AD_GEM_REWARD} 💎`);
     case 'heal':
       // Đang trong chuyến đi: hồi 50%; ở căn cứ: hồi đầy.
       return s.run

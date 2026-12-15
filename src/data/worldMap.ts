@@ -35,7 +35,7 @@ export interface PoiKindDef {
   /** Độ nguy hiểm gốc (nhân với hệ số theo ngày sinh tồn). */
   danger: number;
   rewardMult: number;
-  /** Xu nhận được mỗi trận thắng [min, max]. */
+  /** Vàng nhận được mỗi trận thắng [min, max]. */
   gold: [number, number];
   weaponDropChance: number;
   /** Cách nhà tối thiểu (ô) khi sinh bản đồ. */
