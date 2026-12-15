@@ -254,7 +254,7 @@ export interface GameState {
   dayKey: string;
   /** Thứ Hai (YYYY-MM-DD) của tuần thật hiện tại. */
   weekKey: string;
-  profile: { playerId: string; name: string };
+  profile: { playerId: string; name: string; /** Thời điểm (ms) bắt đầu chơi. */ createdAt: number };
   /** Ngày sinh tồn: +1 mỗi ngày thật mới khi mở game. Quái mạnh lên theo số này. */
   day: number;
   bestDay: number;

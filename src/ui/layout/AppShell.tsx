@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { isMuted, playSfx, setMuted, subscribeMuted } from '@/audio/audio';
 import { BALANCE, foodNeedOf, maxHpOf } from '@/core/balance';
 import { isNightAt } from '@/systems/clock';
@@ -19,6 +19,7 @@ import { SocialScreen } from '../screens/SocialScreen';
 import { Avatar } from '../components/Avatar';
 import { ChatFab } from '../components/ChatPanel';
 import { NightReportModal } from '../components/NightReportModal';
+import { ProfileModal } from '../components/ProfileModal';
 import { DaySplash } from '../components/DaySplash';
 import { guideOf } from '@/systems/onboarding';
 
@@ -32,6 +33,7 @@ const TABS: { id: TabId; icon: string; label: string }[] = [
 ];
 
 function TopBar() {
+  const [open, setOpen] = useState(false);
   const g = useGame((s) => s);
   const muted = useSyncExternalStore(subscribeMuted, isMuted);
   const max = maxHpOf(g.day);
@@ -40,9 +42,10 @@ function TopBar() {
   const phaseLeft = Math.max(0, Math.ceil((night ? C.daySec + C.nightSec - t : C.daySec - t)));
   const dusk = !night && C.daySec - t <= C.duskWarnSec;
   return (
+    <>
     <header className="topbar">
       <div className="topbar-row">
-        <button className="avatar-btn" aria-label="Hồ sơ" onClick={() => useUiStore.getState().setTab('profile')}>
+        <button className="avatar-btn" aria-label="Hồ sơ" onClick={() => setOpen(true)}>
           <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.cosmetics.equipped.character} size={40} />
         </button>
         <div className="day-badge">NGÀY <b>{g.day}</b></div>
@@ -66,6 +69,8 @@ function TopBar() {
       {dusk && <div className="alert-line">🚨 Đêm đang đến!</div>}
       {g.cycle.night?.attacking && <div className="alert-line">🧱 Rào đang bị tấn công!</div>}
     </header>
+    {open && <ProfileModal onClose={() => setOpen(false)} />}
+    </>
   );
 }
 
@@ -86,7 +91,7 @@ export function AppShell() {
     const id = setInterval(() => {
       const now = performance.now(), dt = (now - last) / 1000;
       last = now;
-      if (!document.hidden) act.tick(dt);
+      if (!document.hidden) { act.checkDays(); act.tick(dt); }
     }, 1000);
     const onVis = () => { last = performance.now(); if (!document.hidden) act.checkDays(); };
     document.addEventListener('visibilitychange', onVis);

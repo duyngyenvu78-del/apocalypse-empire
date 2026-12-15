@@ -20,9 +20,10 @@ import type { LeaderboardEntry } from '@/services/remote/types';
  *      Save cũ: giữ `day` làm điểm bắt đầu, đặt dayKey/weekKey hôm nay, reset trạng thái nhận hôm nay.
  *  8 – thêm onboarding (mục tiêu người mới), stats.plants/trips/nights; 3 ô máy miễn phí mở sẵn (1, 4, 7).
  *  9 – thêm allianceShop (chợ Liên minh: điểm đã tiêu + lượt mua tuần); save cũ lấy mặc định.
+ * 10 – ngày tính theo GAME_TIMEZONE (giờ VN); profile.createdAt (ngày bắt đầu chơi), save cũ lấy mặc định = hôm nay.
  * Đổi cấu trúc save: tăng số này và bổ sung bước vào migrateGame().
  */
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 /** 3 ô máy miễn phí mở sẵn: giữa cạnh trên, phải, dưới (mỗi cạnh một ô để có phòng thủ nhiều hướng). */
 export const FREE_SLOTS = [1, 4, 7];
@@ -38,7 +39,7 @@ export function createInitialState(): GameState {
     version: SAVE_VERSION,
     dayKey: '', // '' = chưa khởi tạo: checkDailyReset đặt dayKey hôm nay và chiếu "NGÀY 1"
     weekKey: weekKeyOf(),
-    profile: { playerId: crypto.randomUUID(), name: 'Người sống sót' },
+    profile: { playerId: crypto.randomUUID(), name: 'Người sống sót', createdAt: Date.now() },
     day: 1,
     bestDay: 1,
     energy: BALANCE.energyPerDay,
@@ -90,6 +91,7 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     ...old,
     ...legacy,
     version: SAVE_VERSION,
+    profile: { ...d.profile, ...old.profile, createdAt: old.profile?.createdAt ?? Date.now() },
     resources: { ...d.resources, ...old.resources }, // tài nguyên mới (mảnh ghép) = 0
     // Save cũ chưa có bộ đếm: suy ra từ dữ liệu sẵn có để người chơi cũ không bị bắt làm lại từ đầu.
     stats: {

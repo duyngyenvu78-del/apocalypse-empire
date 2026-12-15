@@ -9,18 +9,39 @@ import { machineViews } from './machines';
  * Chỉ +1 khi mở game vào một ngày thật LỚN HƠN ngày đã lưu (đổi giờ lùi / múi giờ không gây +1 hay lặp thưởng).
  * Nghỉ nhiều ngày vẫn chỉ +1. Mọi thứ "hằng ngày/tuần" (nhiệm vụ, rương, lượt quảng cáo) reset theo dayKey/weekKey.
  */
+/** Múi giờ tính "ngày game". Đổi hằng số này để chuyển sang giờ quốc tế / theo người chơi (vd. Intl.DateTimeFormat().resolvedOptions().timeZone). */
+export const GAME_TIMEZONE = 'Asia/Ho_Chi_Minh';
+
 const pad = (n: number): string => String(n).padStart(2, '0');
-const fmtKey = (d: Date): string => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dtf = new Intl.DateTimeFormat('en-US', { timeZone: GAME_TIMEZONE, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-/** Ngày địa phương dạng YYYY-MM-DD (so sánh chuỗi = so sánh thời gian). */
-export const dayKeyOf = (now = Date.now()): string => fmtKey(new Date(now));
-
-/** Thứ Hai của tuần chứa `now` (giờ địa phương), YYYY-MM-DD. */
-export function weekKeyOf(now = Date.now()): string {
-  const d = new Date(now);
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-  return fmtKey(d);
+export interface ZonedParts { y: number; mo: number; d: number; h: number; mi: number; s: number; /** 0 = Chủ nhật … 6 = Thứ bảy */ dow: number }
+/** Thời điểm `now` quy ra giờ của GAME_TIMEZONE. */
+export function zonedParts(now = Date.now()): ZonedParts {
+  const p: Record<string, number> = {};
+  for (const x of dtf.formatToParts(new Date(now))) if (x.type !== 'literal') p[x.type] = Number(x.value);
+  const dow = new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay();
+  return { y: p.year, mo: p.month, d: p.day, h: p.hour % 24, mi: p.minute, s: p.second, dow };
 }
+
+/** Ngày (theo GAME_TIMEZONE) dạng YYYY-MM-DD (so sánh chuỗi = so sánh thời gian). */
+export const dayKeyOf = (now = Date.now()): string => {
+  const z = zonedParts(now);
+  return `${z.y}-${pad(z.mo)}-${pad(z.d)}`;
+};
+
+/** Thứ Hai của tuần chứa `now` (theo GAME_TIMEZONE), YYYY-MM-DD. */
+export function weekKeyOf(now = Date.now()): string {
+  const z = zonedParts(now);
+  const m = new Date(Date.UTC(z.y, z.mo - 1, z.d - ((z.dow + 6) % 7)));
+  return `${m.getUTCFullYear()}-${pad(m.getUTCMonth() + 1)}-${pad(m.getUTCDate())}`;
+}
+
+/** Số giây còn lại tới 00:00 (làm mới ngày) theo GAME_TIMEZONE. */
+export const secToNextDay = (now = Date.now()): number => {
+  const z = zonedParts(now);
+  return 86400 - (z.h * 3600 + z.mi * 60 + z.s);
+};
 
 /** Lượt quảng cáo đã dùng hôm nay (hết hạn theo dayKey thì coi là 0). */
 export const adsUsedToday = (s: GameState, now = Date.now()): GameState['adsToday'] => (s.adsDate === dayKeyOf(now) ? s.adsToday : {});
