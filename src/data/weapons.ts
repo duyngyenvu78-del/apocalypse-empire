@@ -23,8 +23,12 @@ function build(t: GearTemplate, tier: WeaponTier, i: number): WeaponDef {
   const eff = (base = 0) => (base > 0 ? r2(Math.min(0.9, base + i * GEAR.effectPerTier)) : 0);
   const atk = t.atk ? Math.round(t.atk * T.atkMult) : 0;
   const goldPrice = roundTo5(t.price * T.atkMult * T.pricePremium);
+  const shopGold = roundTo5(t.price * GEAR.shopPriceMult ** i);
   return {
     id: `${t.id}_${tier}`,
+    shopGold,
+    shopGems: gemPriceOf(Math.ceil(shopGold / BALANCE.goldPerGem)),
+    minLevel: GEAR.shopMinLevel[tier],
     tpl: t.id,
     slot: t.slot,
     type: t.look,

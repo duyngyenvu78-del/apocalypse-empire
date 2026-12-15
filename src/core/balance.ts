@@ -307,16 +307,20 @@ export const GEAR = {
     { id: 'club', slot: 'melee', name: 'Gậy', icon: '🏏', look: 'club', price: 150, atk: 10, speed: 0.9, range: 1, dur: 90, crit: 0.08, stun: 0.15 },
     { id: 'sword', slot: 'melee', name: 'Kiếm', icon: '🗡️', look: 'sword', price: 225, atk: 13, speed: 1, range: 1, dur: 80, crit: 0.12, pierce: 0.1 },
     { id: 'axe', slot: 'melee', name: 'Rìu', icon: '🪓', look: 'sword', price: 260, atk: 15, speed: 0.8, range: 1, dur: 75, crit: 0.08, bleed: 0.25 },
+    { id: 'spear', slot: 'melee', name: 'Giáo', icon: '🔱', look: 'sword', price: 190, atk: 12, speed: 0.95, range: 2, dur: 75, crit: 0.1, pierce: 0.2 },
     { id: 'gun', slot: 'ranged', name: 'Súng', icon: '🔫', look: 'gun', price: 300, atk: 18, speed: 1, range: 4, dur: 60, crit: 0.1, pierce: 0.4, ammo: true },
     { id: 'bow', slot: 'ranged', name: 'Cung', icon: '🏹', look: 'gun', price: 250, atk: 12, speed: 1.2, range: 5, dur: 50, crit: 0.15, bleed: 0.2 },
+    { id: 'crossbow', slot: 'ranged', name: 'Nỏ Liên Châu', icon: '🎯', look: 'gun', price: 270, atk: 14, speed: 1.1, range: 5, dur: 55, crit: 0.12, pierce: 0.25, stun: 0.05 },
     { id: 'flare', slot: 'ranged', name: 'Súng Hiệu Lửa', icon: '🎇', look: 'gun', price: 280, atk: 11, speed: 0.9, range: 4, dur: 55, fire: 0.3, ammo: true },
     { id: 'helm', slot: 'helmet', name: 'Mũ Bảo Hộ', icon: '⛑️', look: 'knife', price: 90, def: 0.03, dur: 80 },
     { id: 'visor', slot: 'helmet', name: 'Mũ Trinh Sát', icon: '🧢', look: 'knife', price: 110, def: 0.01, crit: 0.03, dodge: 0.015, dur: 70 },
     { id: 'vest', slot: 'armor', name: 'Áo Giáp Nhẹ', icon: '🦺', look: 'knife', price: 130, def: 0.04, dodge: 0.01, dur: 80 },
+    { id: 'jacket', slot: 'armor', name: 'Áo Khoác Chống Cắn', icon: '🧥', look: 'knife', price: 150, def: 0.03, dodge: 0.02, regen: 0.005, dur: 85 },
     { id: 'plate', slot: 'armor', name: 'Giáp Tấm', icon: '🛡️', look: 'knife', price: 200, def: 0.07, dur: 110 },
     { id: 'boots', slot: 'boots', name: 'Giày Chiến', icon: '🥾', look: 'knife', price: 100, def: 0.01, dodge: 0.03, move: 0.03, dur: 90 },
     { id: 'runner', slot: 'boots', name: 'Giày Chạy Nhanh', icon: '👟', look: 'knife', price: 120, dodge: 0.015, move: 0.08, dur: 70 },
     { id: 'ring', slot: 'accessory', name: 'Nhẫn Sát Thủ', icon: '💍', look: 'knife', price: 160, crit: 0.04, dur: 120 },
+    { id: 'bracer', slot: 'accessory', name: 'Găng Tay Chiến Thuật', icon: '🧤', look: 'knife', price: 140, def: 0.02, crit: 0.02, dur: 110 },
     { id: 'amulet', slot: 'accessory', name: 'Bùa Sinh Tồn', icon: '📿', look: 'knife', price: 160, regen: 0.02, dur: 120 },
     { id: 'machete', slot: 'sidearm', name: 'Dao Rựa', icon: '🔪', look: 'knife', price: 110, atk: 7, crit: 0.08, bleed: 0.1, dur: 70 },
     { id: 'pistol', slot: 'sidearm', name: 'Súng Lục', icon: '🔫', look: 'gun', price: 150, atk: 9, crit: 0.06, dur: 60 },
@@ -331,6 +335,12 @@ export const GEAR = {
   } as Record<GearSlot, Partial<Record<ResourceId, number>>>,
   craftRatio: 0.6, // tổng giá nguyên liệu ≈ 60% giá vàng
   chemicalShare: [0, 0.15, 0.3], // tỉ lệ hóa chất theo bậc (bậc cao hơn: chỉ ghép mảnh)
+  /** CỬA HÀNG: giá vàng bậc k = giá mẫu × shopPriceMult^k (bậc Thường k=0). Kim cương = giá vàng ÷ goldPerGem. Công thức chế tạo KHÔNG dùng hệ số này. */
+  shopPriceMult: 3,
+  /** Cấp người chơi tối thiểu để MUA trang bị ở cửa hàng theo bậc (nhặt/chế tạo miễn phí không bị khóa cấp). */
+  shopMinLevel: { basic: 1, intermediate: 3, advanced: 8, rare: 15, mythic: 22 } as Record<WeaponTier, number>,
+  /** Bậc bán bằng Vàng; các bậc cao hơn bán bằng Kim cương (đường tắt). */
+  shopGoldTiers: ['basic', 'intermediate'] as WeaponTier[],
   effectPerTier: 0.04, // chỉ số hiệu ứng (choáng/cháy/chảy máu/xuyên giáp) tăng mỗi bậc
   /** Đồ phòng thủ: tổng giảm sát thương tối đa; né tối đa. */
   defCap: 0.6, dodgeCap: 0.5, critCap: 0.8, moveCap: 0.4,
@@ -550,11 +560,11 @@ export const TERRITORY = {
  */
 export const ENERGY_SHOP = {
   cap: 12,
-  ad: { amount: 2, dailyLimit: 4, cooldownMs: 5 * 60 * 1000 },
+  ad: { amount: 2, dailyLimit: 10, cooldownMs: 5 * 60 * 1000 },
   /** Vàng: giá lượt thứ k (k = số lần đã mua hôm nay) = base + step × k. */
-  gold: { amount: 2, dailyLimit: 5, base: 150, step: 100 },
-  /** Kim cương: giá gốc (chưa nhân gemPriceMult). */
-  gems: { amount: 5, dailyLimit: 3, price: 5, step: 2 },
+  gold: { amount: 2, dailyLimit: 10, base: 150, step: 100 },
+  /** Kim cương: KHÔNG giới hạn lượt/ngày; giá lượt thứ k = price + step × k (chưa nhân gemPriceMult), reset 00:00 giờ VN. */
+  gems: { amount: 5, dailyLimit: Infinity, price: 5, step: 2 },
   /** "Hồi đầy máu" bằng kim cương (cùng luật: giới hạn lượt/ngày + giá tăng dần = price + step × k, rồi nhân gemPriceMult). */
   heal: { dailyLimit: 3, price: 2, step: 1 },
 };
@@ -627,6 +637,16 @@ export const DEFAULT_CHARACTER = 'survivor';
 
 /** Giá Bộ đồ Sử thi (kim cương, trước hệ số gemPriceMult). Chỉ thẩm mỹ. */
 export const OUTFIT_PRICE: Record<string, number> = { epic_ember: 150, epic_frost: 150, epic_void: 200, epic_aurum: 250 };
+/**
+ * Thời trang (bộ đồ) theo bậc, THUẦN THẨM MỸ. Giá bậc k = base × mult^k: bậc Thường/Hiếm bán bằng Vàng, bậc cao bán bằng Kim cương
+ * (giá gốc, nhân gemPriceMult). minLevel = cấp người chơi tối thiểu để mua. Bộ cũ (OUTFIT_PRICE) giữ giá cũ.
+ */
+export const OUTFIT_TIERS = {
+  mult: 3,
+  gold: { basic: 400, intermediate: 400 * 3 } as Partial<Record<WeaponTier, number>>,
+  gems: { advanced: 50, rare: 50 * 3, mythic: 50 * 9 } as Partial<Record<WeaponTier, number>>,
+  minLevel: { basic: 1, intermediate: 3, advanced: 8, rare: 15, mythic: 22 } as Record<WeaponTier, number>,
+};
 
 /** Đổi tên: lần đầu miễn phí, từ lần 2 trừ kim cương. */
 export const RENAME_GEM_COST = 50;

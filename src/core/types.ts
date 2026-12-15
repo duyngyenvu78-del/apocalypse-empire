@@ -36,6 +36,10 @@ export interface WeaponDef {
   tier: WeaponTier;
   name: string;
   icon: string;
+  /** Giá cửa hàng (vàng/kim cương) và cấp người chơi tối thiểu để mua. */
+  shopGold: number;
+  shopGems: number;
+  minLevel: number;
   atk: number;
   critRate: number;
   stunRate: number;

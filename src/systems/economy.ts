@@ -6,11 +6,13 @@ import { RESOURCES } from '@/data/resources';
 import type { ShopOffer } from '@/data/shop';
 import { getWeapon, isWeaponSlot } from '@/data/weapons';
 import { buyGemRestore } from './energy';
+import { playerLevel } from './progress';
 
 export function buyOffer(s: GameState, offer: ShopOffer): Result {
   // Hồi năng lượng/máu bằng kim cương: một đường mua duy nhất (systems/energy.ts).
   if (offer.reward.kind === 'energy') return buyGemRestore(s, 'energy');
   if (offer.reward.kind === 'fullHeal') return buyGemRestore(s, 'heal');
+  if (offer.gear && playerLevel(s) < offer.gear.minLevel) return fail(`🔒 Mở mua ở Cấp ${offer.gear.minLevel}.`);
   const balance = offer.currency === 'gold' ? s.gold : s.gems;
   if (balance < offer.price) return fail(offer.currency === 'gold' ? 'Không đủ Vàng.' : 'Không đủ Kim cương.');
   let next: GameState = {

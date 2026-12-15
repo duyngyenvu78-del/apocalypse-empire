@@ -2,7 +2,7 @@ import { CHARACTER_UNLOCK, FEATURE_UNLOCKS, PLAYER_XP, ZONES, ZONE_MIN_LEVEL, fe
 import { fail, ok, type Result } from '@/core/result';
 import { addResources } from '@/core/stateUtils';
 import type { GameState } from '@/core/types';
-import { CHARACTERS, characterLevel, characterPerk, getCharacter, getOutfit, outfitPrice } from '@/data/characters';
+import { CHARACTERS, characterLevel, characterPerk, getCharacter, getOutfit, outfitCost, outfitMinLevel } from '@/data/characters';
 import { zoneIndexAt } from '@/data/worldMap';
 
 export const playerLevel = (g: GameState): number => levelOfXp(g.xp).level;
@@ -69,9 +69,10 @@ export function buyOutfit(s: GameState, id: string): Result {
   const lock = featureLockError(s, 'outfits');
   if (lock) return fail(lock);
   if (s.ownedOutfits.includes(id)) return fail('Bạn đã sở hữu rồi.');
-  const price = outfitPrice(id);
-  if (s.gems < price) return fail('Không đủ Kim cương.');
-  return ok({ ...s, gems: s.gems - price, ownedOutfits: [...s.ownedOutfits, id], equippedOutfit: id }, `Đã mua & mặc ${o.name}`);
+  if (playerLevel(s) < outfitMinLevel(id)) return fail(`🔒 Bộ này mở mua ở Cấp ${outfitMinLevel(id)}.`);
+  const { currency, price } = outfitCost(id);
+  if (currency === 'gold' ? s.gold < price : s.gems < price) return fail(currency === 'gold' ? 'Không đủ Vàng.' : 'Không đủ Kim cương.');
+  return ok({ ...s, [currency]: s[currency] - price, ownedOutfits: [...s.ownedOutfits, id], equippedOutfit: id }, `Đã mua & mặc ${o.name}`);
 }
 
 /** id '' = cởi bộ đồ. */

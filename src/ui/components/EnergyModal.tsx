@@ -42,8 +42,8 @@ export function EnergyModal() {
         </div>
         <div className="item">
           <div className="icon-lg"><Icon name="gem" size={30} /></div>
-          <div className="grow"><b>Dùng kim cương +{i.gems.amount} ⚡</b><div className="muted small">Còn {i.gems.left}/{ENERGY_SHOP.gems.dailyLimit} lượt · giá tăng dần mỗi lần mua trong ngày</div></div>
-          <button className="btn gem sm" disabled={i.atCap || i.gems.left <= 0 || g.gems < gemPrice} onClick={() => void act.buyEnergy('gems')}>{i.gems.left <= 0 ? 'Hết lượt' : <Money kind="gem" value={gemPrice} />}</button>
+          <div className="grow"><b>Dùng kim cương +{i.gems.amount} ⚡</b><div className="muted small">Không giới hạn lượt · giá tăng dần mỗi lần mua trong ngày</div></div>
+          <button className="btn gem sm" disabled={i.atCap || g.gems < gemPrice} onClick={() => void act.buyEnergy('gems')}><Money kind="gem" value={gemPrice} /></button>
         </div>
       </div>
       <div className="col" style={{ gap: 8, marginTop: 10 }}>

@@ -1,9 +1,9 @@
-import { AD_GEM_REWARD, AD_LIMITS, QUESTS, COSMETIC_PRICE, BALANCE, FRAGMENTS, TIER_ORDER, TIERS, gemPriceOf, ENERGY_SHOP, IDLE } from '@/core/balance';
-import type { AdPlacement, Resources, WeaponTier } from '@/core/types';
+import { AD_GEM_REWARD, AD_LIMITS, QUESTS, COSMETIC_PRICE, BALANCE, FRAGMENTS, TIER_ORDER, TIERS, GEAR, gemPriceOf, ENERGY_SHOP, IDLE } from '@/core/balance';
+import type { AdPlacement, GearSlot, Resources, WeaponTier } from '@/core/types';
 import { RESOURCES } from './resources';
 import { WEAPONS, freeSourcesOf, gearBrief } from './weapons';
 import { COSMETICS } from './cosmetics';
-import { OUTFITS, outfitPrice } from './characters';
+import { OUTFITS, outfitCost } from './characters';
 
 export type ShopReward =
   | { kind: 'resources'; items: Partial<Resources> }
@@ -20,6 +20,8 @@ export interface ShopOffer {
   currency: 'gold' | 'gems';
   price: number;
   reward: ShopReward;
+  /** Chỉ với trang bị: bậc, ô và cấp người chơi tối thiểu để mua (dùng cho bộ lọc & khóa cấp). */
+  gear?: { tier: WeaponTier; slot: GearSlot; minLevel: number };
 }
 
 const bundle = (id: keyof Resources, amount: number): ShopOffer => ({
@@ -32,27 +34,18 @@ const bundle = (id: keyof Resources, amount: number): ShopOffer => ({
   reward: { kind: 'resources', items: { [id]: amount } },
 });
 
-/** Hàng bán bằng Vàng: nhu yếu phẩm + trang bị bậc Thường/Hiếm (bậc cao hơn: kiếm miễn phí hoặc dùng Kim cương cho nhanh). */
+/** Hàng bán bằng Vàng: nhu yếu phẩm (trang bị: xem GEAR_OFFERS). */
 export const GOLD_OFFERS: ShopOffer[] = [
   bundle('food', 5),
   bundle('medicine', 2),
   bundle('ammo', 10),
   bundle('scrap', 10),
-  ...WEAPONS.filter((w) => w.tier === 'basic' || w.tier === 'intermediate').map<ShopOffer>((w) => ({
-    id: `buy_${w.id}`,
-    name: w.name,
-    icon: w.icon,
-    desc: gearBrief(w),
-    currency: 'gold',
-    price: w.goldPrice,
-    reward: { kind: 'weapon', weaponId: w.id },
-  })),
 ];
 
-/** Hàng bán bằng Kim cương: trang bị Sử thi/Huyền thoại (đường tắt) + tiện ích. Thần thoại không bán. */
+/** Hàng bán bằng Kim cương: tiện ích + mảnh ghép (trang bị: xem GEAR_OFFERS). */
 export const GEM_OFFERS: ShopOffer[] = [
   // Hai món dưới đi chung đường mua với systems/energy.ts (giới hạn lượt/ngày + giá tăng dần); `price` chỉ là giá lượt đầu.
-  { id: 'gem_energy', name: 'Hồi đầy năng lượng', icon: '⚡', desc: `Hồi tới mức đầy (${BALANCE.energy.max}) · giới hạn ${ENERGY_SHOP.gems.dailyLimit} lượt/ngày, giá tăng dần`, currency: 'gems', price: gemPriceOf(ENERGY_SHOP.gems.price), reward: { kind: 'energy', amount: BALANCE.energy.max } },
+  { id: 'gem_energy', name: 'Hồi đầy năng lượng', icon: '⚡', desc: `Hồi tới mức đầy (${ENERGY_SHOP.cap}) · không giới hạn lượt, giá tăng dần mỗi lần mua trong ngày`, currency: 'gems', price: gemPriceOf(ENERGY_SHOP.gems.price), reward: { kind: 'energy', amount: ENERGY_SHOP.cap } },
   { id: 'gem_heal', name: 'Hồi đầy máu', icon: '❤️', desc: `Hồi 100% HP · giới hạn ${ENERGY_SHOP.heal.dailyLimit} lượt/ngày, giá tăng dần`, currency: 'gems', price: gemPriceOf(ENERGY_SHOP.heal.price), reward: { kind: 'fullHeal' } },
   { id: 'gem_gold', name: 'Túi vàng', icon: '🪙', desc: '+450 Vàng', currency: 'gems', price: gemPriceOf(10), reward: { kind: 'gold', amount: 450 } },
   {
@@ -65,16 +58,20 @@ export const GEM_OFFERS: ShopOffer[] = [
     desc: 'Đường tắt – mảnh này cũng nhận miễn phí khi chơi',
     currency: 'gems' as const, price: gemPriceOf(f.gemPrice), reward: { kind: 'resources' as const, items: { [f.resource]: f.gemBundle } },
   })),
-  ...WEAPONS.filter((w) => w.tier === 'advanced' || w.tier === 'rare').map<ShopOffer>((w) => ({
-    id: `gem_${w.id}`,
-    name: w.name,
-    icon: w.icon,
-    desc: gearBrief(w),
-    currency: 'gems',
-    price: w.gemPrice,
-    reward: { kind: 'weapon', weaponId: w.id },
-  })),
 ];
+
+/**
+ * Cửa hàng trang bị: MỌI món × 5 bậc. Bậc Thường/Hiếm bán bằng Vàng, bậc cao bán bằng Kim cương (đường tắt, món nào cũng cày miễn phí được).
+ * Giá bậc k = giá mẫu × GEAR.shopPriceMult^k; có khóa cấp người chơi theo bậc (GEAR.shopMinLevel).
+ */
+export const GEAR_OFFERS: ShopOffer[] = WEAPONS.map<ShopOffer>((w) => {
+  const gold = GEAR.shopGoldTiers.includes(w.tier);
+  return {
+    id: `${gold ? 'buy' : 'gem'}_${w.id}`, name: w.name, icon: w.icon, desc: gearBrief(w),
+    currency: gold ? 'gold' : 'gems', price: gold ? w.shopGold : w.shopGems, reward: { kind: 'weapon', weaponId: w.id },
+    gear: { tier: w.tier, slot: w.slot, minLevel: w.minLevel },
+  };
+});
 
 /** Quảng cáo xem để nhận thưởng (mô phỏng). */
 export interface AdDef {
@@ -106,7 +103,7 @@ export const CRITICAL_HP_PCT = 0.3;
 /** Tỉ lệ rớt tier của Rương may mắn. */
 export const CHEST_TIER_WEIGHTS = Object.fromEntries(TIER_ORDER.map((t) => [t, TIERS[t].chestWeight])) as Record<WeaponTier, number>;
 
-export interface GemAuditRow { id: string; name: string; gems: number; freeSources: string[]; /** Số ngày cày kim cương miễn phí cần để mua (null = không có nguồn). */ days: number | null }
+export interface GemAuditRow { id: string; name: string; gems: number; freeSources: string[]; /** Số ngày cày kim cương miễn phí cần để mua (null = không có nguồn). */ days: number | null; /** Đồ thẩm mỹ thuần túy: không cần nguồn miễn phí. */ cosmetic?: boolean }
 
 /** Kim cương miễn phí kiếm được mỗi ngày: quảng cáo "Nhận Kim cương" + thưởng nhiệm vụ (tính theo cấu hình thật trong balance.ts). */
 export const freeGemsPerDay = (): number =>
@@ -120,9 +117,9 @@ export function auditGemShop(): { rows: GemAuditRow[]; warnings: string[] } {
   const perDay = freeGemsPerDay();
   const fragTier = (rid: string) => TIER_ORDER.find((t) => FRAGMENTS[t]?.resource === rid);
   const rows: GemAuditRow[] = [];
-  const add = (id: string, name: string, gems: number, freeSources: string[]) =>
-    rows.push({ id, name, gems, freeSources, days: freeSources.length && perDay > 0 ? Math.ceil(gems / perDay) : null });
-  for (const o of GEM_OFFERS) {
+  const add = (id: string, name: string, gems: number, freeSources: string[], cosmetic = false) =>
+    rows.push({ id, name, gems, freeSources, cosmetic, days: freeSources.length && perDay > 0 ? Math.ceil(gems / perDay) : null });
+  for (const o of [...GEM_OFFERS, ...GEAR_OFFERS.filter((x) => x.currency === 'gems')]) {
     const r = o.reward;
     let src: string[];
     if (r.kind === 'weapon') src = freeSourcesOf(WEAPONS.find((w) => w.id === r.weaponId)!.tier);
@@ -135,7 +132,8 @@ export function auditGemShop(): { rows: GemAuditRow[]; warnings: string[] } {
     }
     add(o.id, o.name, o.price, src);
   }
-  for (const o of OUTFITS) add(o.id, `${o.name} (thẩm mỹ)`, outfitPrice(o.id), []);
-  for (const c of COSMETICS) if (c.id in COSMETIC_PRICE) add(c.id, `${c.name} (thẩm mỹ)`, gemPriceOf(COSMETIC_PRICE[c.id]), []);
-  return { rows, warnings: rows.filter((r) => r.freeSources.length === 0).map((r) => `${r.name} (${r.gems} 💎) không có nguồn miễn phí.`) };
+  for (const o of OUTFITS) { const c = outfitCost(o.id); if (c.currency === 'gems') add(o.id, `${o.name} (thẩm mỹ)`, c.price, [], true); }
+  for (const c of COSMETICS) if (c.id in COSMETIC_PRICE) add(c.id, `${c.name} (thẩm mỹ)`, gemPriceOf(COSMETIC_PRICE[c.id]), [], true);
+  // Chỉ đồ CÓ CHỈ SỐ mới bị báo thiếu nguồn miễn phí (thẩm mỹ thì bán thuần túy).
+  return { rows, warnings: rows.filter((r) => !r.cosmetic && r.freeSources.length === 0).map((r) => `${r.name} (${r.gems} 💎) không có nguồn miễn phí.`) };
 }

@@ -12,8 +12,8 @@ export type EnergyHow = 'ad' | 'gold' | 'gems';
 /** Mốc (ms) giữa 2 lần hồi: regenSec chia cho hệ số "tốc độ hồi năng lượng" của Nhà ở. */
 export const regenStepMs = (s: GameState): number => Math.max(1000, Math.round((BALANCE.energy.regenSec * 1000) / (1 + houseEnergyOf(s.houseLv ?? 1))));
 
-/** Mức "đầy" của năng lượng (tự hồi tới đây). Trần mua cao hơn: ENERGY_SHOP.cap. */
-export const energyFullLevel = (): number => BALANCE.energy.max;
+/** Mức "đầy" thật của năng lượng = trần tối đa (ENERGY_SHOP.cap). Tự hồi chỉ tới BALANCE.energy.max; "Hồi đầy" mua được tới trần này. */
+export const energyFullLevel = (): number => ENERGY_SHOP.cap;
 
 export function settleEnergy(s: GameState, now = Date.now()): GameState {
   const E = BALANCE.energy, step = regenStepMs(s);
@@ -62,8 +62,11 @@ export const energyAdError = (s: GameState, now = Date.now()): string | null => 
   return null;
 };
 
-/** Mua/nhận năng lượng. Với 'ad': gọi SAU khi xem xong quảng cáo. Không bao giờ vượt trần. */
-export function buyEnergy(s: GameState, how: EnergyHow, now = Date.now()): Result {
+/**
+ * MỘT đường mua năng lượng duy nhất (popup "+" và Cửa hàng). Với 'ad': gọi SAU khi xem xong quảng cáo. Không bao giờ vượt trần.
+ * 'gems' không giới hạn lượt/ngày (giá tăng dần theo số lần mua trong ngày); `full` = hồi thẳng tới mức đầy thật.
+ */
+export function buyEnergy(s: GameState, how: EnergyHow, now = Date.now(), full = false): Result {
   const i = energyShopInfo(s, now), t = todayShop(s, now);
   if (i.atCap) return fail(`Năng lượng đã đạt trần ${ENERGY_SHOP.cap}.`);
   const add = (n: number) => Math.min(n, ENERGY_SHOP.cap - s.energy);
@@ -82,23 +85,17 @@ export function buyEnergy(s: GameState, how: EnergyHow, now = Date.now()): Resul
   if (i.gems.left <= 0) return fail('Hết lượt mua năng lượng bằng kim cương hôm nay.');
   const price = i.gems.price;
   if (s.gems < price) return fail('Không đủ Kim cương.');
-  const n = add(i.gems.amount);
-  return ok({ ...s, gems: s.gems - price, energy: s.energy + n, energyShop: { ...t, gems: t.gems + 1 } }, `+${n} ⚡ (−${price} 💎)`);
+  const n = add(full ? energyFullLevel() - s.energy : i.gems.amount);
+  return ok({ ...s, gems: s.gems - price, energy: s.energy + n, energyShop: { ...t, gems: t.gems + 1 } }, full ? `Hồi đầy năng lượng (−${price} 💎)` : `+${n} ⚡ (−${price} 💎)`);
 }
 
 /**
- * "Hồi đầy năng lượng" / "Hồi đầy máu" bằng kim cương (cửa hàng Kim cương). CÙNG đường mua với buyEnergy('gems'):
- * giới hạn lượt/ngày (reset 00:00 giờ VN) + giá tăng dần, định nghĩa trong ENERGY_SHOP.
+ * "Hồi đầy năng lượng" (= buyEnergy('gems', full)) / "Hồi đầy máu" bằng kim cương (cửa hàng Kim cương).
+ * Reset 00:00 giờ VN + giá tăng dần, định nghĩa trong ENERGY_SHOP (máu: giới hạn lượt/ngày).
  */
 export function buyGemRestore(s: GameState, kind: 'energy' | 'heal', now = Date.now()): Result {
+  if (kind === 'energy') return s.energy >= energyFullLevel() ? fail('Năng lượng đã đầy.') : buyEnergy(s, 'gems', now, true);
   const i = energyShopInfo(s, now), t = todayShop(s, now);
-  if (kind === 'energy') {
-    const full = energyFullLevel();
-    if (s.energy >= full) return fail('Năng lượng đã đầy.');
-    if (i.gems.left <= 0) return fail('Hết lượt mua năng lượng bằng kim cương hôm nay.');
-    if (s.gems < i.gems.price) return fail('Không đủ Kim cương.');
-    return ok({ ...s, gems: s.gems - i.gems.price, energy: full, energyShop: { ...t, gems: t.gems + 1 } }, `Hồi đầy năng lượng (−${i.gems.price} 💎)`);
-  }
   if (s.hp >= maxHpOf(s.day)) return fail('Máu đã đầy.');
   if (i.heal.left <= 0) return fail('Hết lượt hồi máu bằng kim cương hôm nay.');
   if (s.gems < i.heal.price) return fail('Không đủ Kim cương.');
