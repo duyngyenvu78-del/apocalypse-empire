@@ -55,6 +55,8 @@ interface GameActions {
   flee: () => void;
   proceed: () => void;
   startTrip: (poi: Poi, squad?: string[]) => void;
+  upgradeTower: () => void;
+  scout: (dir: number) => void;
   finishTrip: (poi: Poi) => void;
   dismissReport: () => void;
   retreat: () => void;
@@ -136,6 +138,8 @@ export const useGameStore = create<GameStore>()(
         useMedicine: () => void apply((g) => exp.useMedicine(g)),
         flee: () => void apply((g) => exp.flee(g)),
         proceed: () => void apply((g) => exp.proceed(g)),
+        upgradeTower: () => void apply(wm.upgradeTower),
+        scout: (dir) => void apply((g) => wm.scout(g, dir)),
         startTrip: (poi, squad) => void apply((g) => wm.startTrip(g, poi, Date.now(), squad)),
         finishTrip: (poi) => {
           if (!apply((g) => wm.finishTrip(g, poi))) return;

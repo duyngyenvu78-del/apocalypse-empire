@@ -4,7 +4,7 @@ import { DEFAULT_COSMETICS } from '@/data/cosmetics';
 import { STARTER_WEAPON_ID } from '@/data/weapons';
 import { RESOURCE_IDS } from '@/data/resources';
 import { initialTerritory } from '@/systems/territory';
-import { initialWorld } from '@/systems/worldmap';
+import { dilate, initialWorld } from '@/systems/worldmap';
 import { dayKeyOf, initialCycle, weekKeyOf } from '@/systems/clock';
 import type { LeaderboardEntry } from '@/services/remote/types';
 
@@ -110,8 +110,17 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     machines: migrateMachines(old.machines),
     // Save cũ dùng lưới 36x36 nên chỉ số ô không còn đúng: bắt đầu lại sương mù.
     territory: { ...d.territory, ...old.territory },
-    world: (old.version ?? 0) < 5 ? d.world : { ...d.world, ...old.world },
+    world: migrateWorld(old, d.world),
   };
+}
+
+/** Save cũ chưa có lớp tín hiệu/tháp: suy ra từ vùng đã khám phá. */
+function migrateWorld(old: any, d: GameState['world']): GameState['world'] {
+  if ((old.version ?? 0) < 5) return d;
+  const w = { ...d, ...old.world };
+  if (!Array.isArray(old.world?.seen)) w.seen = dilate(w.explored, BALANCE.world.signalExtra);
+  w.tower = old.world?.tower ?? 0;
+  return w;
 }
 
 export const toLeaderboardEntry = (g: GameState, now = Date.now()): LeaderboardEntry => ({

@@ -20,6 +20,7 @@ import { fmt } from '../format';
 import { upgradeSec } from '@/core/balance';
 import { ObjectiveTracker } from '../components/ObjectiveTracker';
 import { guideOf } from '@/systems/onboarding';
+import { towerCost } from '@/systems/worldmap';
 
 function Farm() {
   const plots = useGame((g) => g.plots);
@@ -321,6 +322,10 @@ export function BaseScreen() {
           <button className="btn primary grow" disabled={g.fenceHp >= fenceMax(g) - 1 || g.gold < 1} onClick={act.repairFence}>
             🧱 Sửa rào (🪙 {fmt(Math.min(repairCost(g), g.gold))})
           </button>
+        </div>
+        <div className="row between" style={{ marginTop: 10 }}>
+          <span className="small">🗼 Tháp quan sát Cấp {g.world.tower}/{BALANCE.world.towerGold.length} · nhìn xa +{g.world.tower * BALANCE.world.towerRadius} ô</span>
+          {towerCost(g.world) !== null && <button className="btn gold sm" disabled={g.gold < towerCost(g.world)!} onClick={act.upgradeTower}>⬆️ 🪙 {fmt(towerCost(g.world)!)}</button>}
         </div>
         {isCritical(g) && (
           <button className="btn ad block" style={{ marginTop: 8 }} disabled={adsLeft(g, 'heal') <= 0} onClick={() => void act.watchAd('heal')}>

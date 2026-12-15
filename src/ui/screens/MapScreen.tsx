@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { RESOURCES } from '@/data/resources';
 import { getWeapon } from '@/data/weapons';
-import { ZONES } from '@/core/balance';
+import { BALANCE, ZONES } from '@/core/balance';
 import { POI_KIND, type Poi, TERRAIN, TERRITORIES, TERRITORY_MAP, WORLD, ZONE_MAP, idx, zoneAt } from '@/data/worldMap';
 import { TERRITORY } from '@/core/balance';
 import { PoiInterior } from '@/ui/components/PoiInterior';
@@ -13,7 +13,7 @@ import { inMyTerritory, myAllianceName } from '@/systems/territory';
 import { chatService, worldMapService } from '@/services';
 import { useActions, useGame } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
-import { dangerOf, isExplored, skullsOf, stockOf, tripEnergy, tripSec } from '@/systems/worldmap';
+import { dangerOf, distanceOf, isExplored, skullsOf, stockOf, tripEnergy, tripSec } from '@/systems/worldmap';
 import type { WorldState } from '@/core/types';
 
 const TERRAIN_COLOR = ['#1d2a1f', '#2a2c2a', '#15321b', '#12283a'];
@@ -31,6 +31,7 @@ export function MapScreen() {
   const act = useActions();
   const terr = useGame((g) => g.territory);
   const [panel, setPanel] = useState(false);
+  const [scoutOpen, setScoutOpen] = useState(false);
   const setTab = useUiStore((s) => s.setTab);
   const [pois, setPois] = useState<readonly Poi[]>([]);
   const [selId, setSelId] = useState<string | null>(null);
@@ -125,7 +126,7 @@ export function MapScreen() {
     const miniMove = (e: PointerEvent) => { if (mc.hasPointerCapture(e.pointerId)) miniGo(e); };
     mc.addEventListener('pointerdown', miniDown); mc.addEventListener('pointermove', miniMove);
 
-    let seenFor: readonly number[] | null = null, seen = new Set<number>(), lastT = 0;
+    let seenFor: readonly number[] | null = null, seen = new Set<number>(), sigFor: readonly number[] | null = null, sig = new Set<number>(), lastT = 0;
     const draw = (t: number) => {
       const L = live.current, z = v.zoom;
       // Quán tính khi thả tay kéo
@@ -135,6 +136,7 @@ export function MapScreen() {
       }
       ctx.fillStyle = '#05070a'; ctx.fillRect(0, 0, w, h);
       if (seenFor !== L.world.explored) { seen = new Set(L.world.explored); seenFor = L.world.explored; }
+      if (sigFor !== L.world.seen) { sig = new Set(L.world.seen); sigFor = L.world.seen; }
       const [x0, y0] = toWorld(0, 0), [x1, y1] = toWorld(w, h);
       for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(WORLD.rows - 1, Math.ceil(y1)); y++)
         for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(WORLD.cols - 1, Math.ceil(x1)); x++) {
@@ -156,6 +158,10 @@ export function MapScreen() {
               if (!same(x, y + 1)) { ctx.moveTo(sx, sy + z); ctx.lineTo(sx + z, sy + z); }
               ctx.stroke(); ctx.globalAlpha = 1;
             }
+          } else if (sig.has(idx(x, y))) {
+            // Lớp tín hiệu: địa hình mờ, chưa rõ chi tiết.
+            ctx.fillStyle = '#0d1114'; ctx.fillRect(sx, sy, z + 0.5, z + 0.5);
+            ctx.globalAlpha = 0.22; ctx.fillStyle = TERRAIN_COLOR[TERRAIN[idx(x, y)]]; ctx.fillRect(sx, sy, z + 0.5, z + 0.5); ctx.globalAlpha = 1;
           } else {
             ctx.fillStyle = (x + y) % 2 ? '#0a0d10' : '#080b0e';
             ctx.fillRect(sx, sy, z + 0.5, z + 0.5);
@@ -197,7 +203,11 @@ export function MapScreen() {
       }
       const nowMs = Date.now();
       for (const p of L.pois) {
-        if (!seen.has(idx(p.x, p.y))) continue;
+        if (!sig.has(idx(p.x, p.y)) && !seen.has(idx(p.x, p.y))) continue;
+        if (!seen.has(idx(p.x, p.y))) { // chỉ có tín hiệu: "?" mờ
+          badge(p.x, p.y, '?', '#8a93a0', p.id === L.selId, true);
+          continue;
+        }
         const def = POI_KIND[p.kind];
         const tr = p.kind === 'alliance' ? TERRITORIES.find((q) => q.flag.id === p.id) : undefined;
         const shield = inMyTerritory(p.x, p.y, L.myAlliance);
@@ -261,7 +271,7 @@ export function MapScreen() {
       if (moved > 8) { if (e.timeStamp - lastMove > 80) v.vx = v.vy = 0; return; }
       const L = live.current, [wx, wy] = toWorld(p.x, p.y), reach = Math.max(0.7, 22 / v.zoom);
       if (Math.hypot(wx - WORLD.home.x - 0.5, wy - WORLD.home.y - 0.5) < reach) return L.onHome();
-      const seen = new Set(L.world.explored);
+      const seen = new Set(L.world.seen);
       let best: Poi | null = null, bd = reach;
       for (const q of L.pois) {
         const d = Math.hypot(wx - q.x - 0.5, wy - q.y - 0.5);
@@ -286,6 +296,7 @@ export function MapScreen() {
       <div className="wm-tools">
         <button className="btn primary" onClick={() => setTab('base')}>🏠 Về nhà</button>
         <span className="grow" />
+        <button className="btn" aria-label="Trinh sát" onClick={() => setScoutOpen((v) => !v)}>🔭</button>
         <button className="btn" aria-label="Lãnh thổ liên minh" onClick={() => { setPanel((v) => !v); setSelId(null); }}>🏛️</button>
         <button className="btn" aria-label="Phóng to" onClick={() => zoomBy(1.3)}>＋</button>
         <button className="btn" aria-label="Thu nhỏ" onClick={() => zoomBy(1 / 1.3)}>－</button>
@@ -293,6 +304,17 @@ export function MapScreen() {
       </div>
 
       <canvas ref={mini} className="wm-mini" aria-label="Minimap" />
+      {scoutOpen && !march && (
+        <div className="wm-sheet">
+          <div className="row between"><b>🔭 Trinh sát · ⚡{BALANCE.world.scoutEnergy}</b><button className="btn" aria-label="Đóng" onClick={() => setScoutOpen(false)}>✕</button></div>
+          <p className="muted small">Chọn hướng để mở thêm vùng sương mù ở rìa khu đã biết.</p>
+          <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
+            {['⬆️ Bắc', '↗️ Đông Bắc', '➡️ Đông', '↘️ Đông Nam', '⬇️ Nam', '↙️ Tây Nam', '⬅️ Tây', '↖️ Tây Bắc'].map((l, i) => (
+              <button key={l} className="btn sm" disabled={energy < BALANCE.world.scoutEnergy} onClick={() => act.scout(i)}>{l}</button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="wm-contrib" title="Điểm đóng góp liên minh">🚩 {world.contrib}</div>
 
       {march && !arrived && (
@@ -315,7 +337,10 @@ export function MapScreen() {
           }}
         />
       )}
-      {sel && !report && !march && (sel.kind === 'strategic'
+      {sel && !report && !march && !isExplored(world, sel.x, sel.y) && (
+        <UnknownSheet poi={sel} energy={energy} boost={inMyTerritory(sel.x, sel.y, terr.allianceId)} onGo={() => setPick(sel)} onClose={() => setSelId(null)} />
+      )}
+      {sel && !report && !march && isExplored(world, sel.x, sel.y) && (sel.kind === 'strategic'
         ? <StrategicSheet poi={sel} explored={isExplored(world, sel.x, sel.y)} onClose={() => setSelId(null)} />
         : <PoiSheet poi={sel} day={day} energy={energy} world={world} now={now} boost={inMyTerritory(sel.x, sel.y, terr.allianceId)} onGo={() => setPick(sel)} onPeek={() => setPeek(sel)} onClose={() => setSelId(null)} />)}
 
@@ -337,6 +362,18 @@ export function MapScreen() {
           <button className="btn primary block" onClick={act.dismissReport}>Xong</button>
         </div>
       )}
+    </div>
+  );
+}
+
+function UnknownSheet({ poi, energy, boost, onGo, onClose }: { poi: Poi; energy: number; boost: boolean; onGo: () => void; onClose: () => void }) {
+  const go = POI_KIND[poi.kind].attackable, cost = tripEnergy(poi);
+  return (
+    <div className="wm-sheet">
+      <div className="row between"><b>❓ Tín hiệu chưa rõ</b><button className="btn" aria-label="Đóng" onClick={onClose}>✕</button></div>
+      <p className="muted">Cấp và phần thưởng chỉ hiện sau khi bạn đến khám phá.</p>
+      <p>Khoảng cách: <b>{Math.round(distanceOf(poi))} ô</b>{go && <> · Thời gian đi: <b>{mmss(tripSec(poi, boost))}</b> · Tốn <b>⚡{cost}</b></>}</p>
+      {go ? <button className="btn primary block" disabled={energy < cost} onClick={onGo}>{energy < cost ? 'Hết năng lượng' : `Chọn đoàn & xuất phát  ⚡−${cost}`}</button> : <p className="small" style={{ color: 'var(--warn)' }}>Cần đến gần để khám phá.</p>}
     </div>
   );
 }
@@ -369,7 +406,7 @@ function PoiSheet({ poi, day, energy, world, now, boost, onGo, onPeek, onClose }
           {locked ? (
             <div className="small" style={{ color: 'var(--warn)' }}>🔒 Mở khóa ở Ngày {def.minDay}</div>
           ) : (
-            <button className="btn primary block" disabled={empty || energy < cost || !isExplored(world, poi.x, poi.y)} onClick={onGo}>
+            <button className="btn primary block" disabled={empty || energy < cost} onClick={onGo}>
               {empty ? 'Đã cạn' : energy < cost ? 'Hết năng lượng' : `Chọn đoàn & xuất phát  ⚡−${cost}`}
             </button>
           )}

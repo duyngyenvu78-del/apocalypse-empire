@@ -97,6 +97,13 @@ export const BALANCE = {
     weakLootMult: 0.5, // thua quá nửa số trận: lấy được ít đồ
     revealPath: 2, // bán kính mở sương mù dọc đường đi
     revealPerZone: 1, // đi sâu vào khu càng cao thì mở rộng thêm bấy nhiêu ô
+    revealPerLevel: 1, // dọn điểm cấp cao: mở thêm bấy nhiêu ô bán kính mỗi cấp trên 1
+    signalExtra: 5, // lớp "tín hiệu": thấy điểm dạng "?" trong vòng bấy nhiêu ô ngoài vùng đã khám phá
+    towerGold: [120, 320, 800] as readonly number[], // giá nâng Tháp quan sát lên cấp 1..3 (xu)
+    towerRadius: 2, // mỗi cấp tháp: +bấy nhiêu ô cho bán kính nhà và tín hiệu
+    scoutEnergy: 2, // năng lượng mỗi lần Trinh sát
+    scoutStep: 7, // Trinh sát: tâm vùng mở cách rìa đã khám phá bấy nhiêu ô theo hướng chọn
+    scoutRadius: 4, // bán kính vùng Trinh sát mở (khám phá đủ)
     stockBase: 2, // số lần khai thác = stockBase + cấp điểm
     respawnBase: 240, // giây hồi điểm cạn = respawnBase + respawnPerLevel × cấp
     respawnPerLevel: 90,

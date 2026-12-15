@@ -224,6 +224,10 @@ export interface WorldReport {
 export interface WorldState {
   /** Chỉ số ô (y*cols+x) đã được khám phá (hết sương mù). */
   explored: number[];
+  /** Ô đã thấy tín hiệu (rộng hơn explored): điểm hiện dạng "?". */
+  seen: number[];
+  /** Cấp Tháp quan sát của căn cứ (0 = chưa xây). */
+  tower: number;
   /** Chuyến đi đang diễn ra từ bản đồ. */
   march: { poiId: string; startedAt: number; endsAt: number; /** id thành viên liên minh đi cùng (thiếu = solo). */ squad?: string[] } | null;
   report: WorldReport | null;

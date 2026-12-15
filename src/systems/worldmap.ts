@@ -21,8 +21,25 @@ export function reveal(explored: readonly number[], cx: number, cy: number, r: n
   return [...set];
 }
 
+/** Mở khám phá bán kính r và tín hiệu bán kính r + signalExtra + tầm tháp. */
+export function revealAll(w: Pick<WorldState, 'explored' | 'seen' | 'tower'>, cx: number, cy: number, r: number): { explored: number[]; seen: number[] } {
+  return { explored: reveal(w.explored, cx, cy, r), seen: reveal(w.seen, cx, cy, r + W.signalExtra + w.tower * W.towerRadius) };
+}
+/** Nới vùng `cells` thêm r ô (dùng khi nâng cấp save cũ chưa có lớp tín hiệu). */
+export function dilate(cells: readonly number[], r: number): number[] {
+  const out = new Set(cells);
+  for (const c of cells) {
+    const cx = c % WORLD.cols, cy = Math.floor(c / WORLD.cols);
+    for (let y = Math.max(0, cy - r); y <= Math.min(WORLD.rows - 1, cy + r); y++)
+      for (let x = Math.max(0, cx - r); x <= Math.min(WORLD.cols - 1, cx + r); x++)
+        if (Math.hypot(x - cx, y - cy) <= r + 0.3) out.add(idx(x, y));
+  }
+  return [...out];
+}
+
 export const initialWorld = (): WorldState => ({
-  explored: reveal([], WORLD.home.x, WORLD.home.y, W.revealHome),
+  ...revealAll({ explored: [], seen: [], tower: 0 }, WORLD.home.x, WORLD.home.y, W.revealHome),
+  tower: 0,
   march: null,
   report: null,
   poi: {},
@@ -63,6 +80,35 @@ export function guardiansOf(p: Poi, day: number): Guardian[] {
   return [...by.values()];
 }
 export const isExplored = (w: WorldState, x: number, y: number): boolean => w.explored.includes(idx(x, y));
+export const isSeen = (w: WorldState, x: number, y: number): boolean => w.seen.includes(idx(x, y));
+
+export const towerCost = (w: WorldState): number | null => W.towerGold[w.tower] ?? null;
+export function upgradeTower(s: GameState): Result {
+  const c = towerCost(s.world);
+  if (c === null) return fail('Tháp quan sát đã tối đa.');
+  if (s.gold < c) return fail('Không đủ Xu.');
+  const tower = s.world.tower + 1;
+  const r = W.revealHome + tower * W.towerRadius;
+  return ok({ ...s, gold: s.gold - c, world: { ...s.world, tower, ...revealAll({ ...s.world, tower }, WORLD.home.x, WORLD.home.y, r) } }, `🗼 Tháp quan sát cấp ${tower}!`);
+}
+
+/** Trinh sát: tốn năng lượng, mở khám phá một vùng ngay rìa vùng đã biết theo hướng chọn (0–7, bắt đầu từ Bắc, xoay thuận). */
+export function scout(s: GameState, dir: number): Result {
+  if (s.run || s.world.march) return fail('Đang bận chuyến đi.');
+  if (s.energy < W.scoutEnergy) return fail(`Cần ${W.scoutEnergy} ⚡ năng lượng.`);
+  const a = (dir * Math.PI) / 4, dx = Math.sin(a), dy = -Math.cos(a), set = new Set(s.world.explored);
+  let t = 0;
+  while (t < 200) {
+    const x = Math.round(WORLD.home.x + dx * (t + 1)), y = Math.round(WORLD.home.y + dy * (t + 1));
+    if (x < 0 || y < 0 || x >= WORLD.cols || y >= WORLD.rows || !set.has(idx(x, y))) break;
+    t++;
+  }
+  const t2 = t + W.scoutStep;
+  const cx = Math.max(0, Math.min(WORLD.cols - 1, Math.round(WORLD.home.x + dx * t2))), cy = Math.max(0, Math.min(WORLD.rows - 1, Math.round(WORLD.home.y + dy * t2)));
+  if (set.has(idx(cx, cy))) return fail('Hướng này đã khám phá hết.');
+  const r = W.scoutRadius + s.world.tower;
+  return ok({ ...s, energy: s.energy - W.scoutEnergy, world: { ...s.world, ...revealAll(s.world, cx, cy, r) } }, '🔭 Trinh sát hoàn tất!');
+}
 
 /** Số trận giao tranh dự kiến theo độ nguy hiểm. */
 export const fightsOf = (danger: number): number => (danger >= 3 ? 3 : danger >= 1.8 ? 2 : 1);
@@ -73,7 +119,7 @@ export function startTrip(s: GameState, poi: Poi, now = Date.now(), squad: strin
   if (s.world.march) return fail('Bạn đang trên đường rồi.');
   if (!kind.attackable) return fail('Không thể tấn công điểm này.');
   if (s.day < kind.minDay) return fail(`${kind.label} mở khóa vào Ngày ${kind.minDay}.`);
-  if (!isExplored(s.world, poi.x, poi.y)) return fail('Khu vực này còn trong sương mù.');
+  if (!isSeen(s.world, poi.x, poi.y)) return fail('Chưa thấy tín hiệu từ khu vực này.');
   if (stockOf(s.world, poi, now).left <= 0) return fail('Điểm này đã cạn, hãy chờ hồi.');
   const cost = tripEnergy(poi);
   if (s.energy < cost) return fail(`Cần ${cost} ⚡ năng lượng.`);
@@ -120,10 +166,12 @@ export function finishTrip(s: GameState, poi: Poi, now = Date.now(), rng: Rng = 
   const left = poi.kind === 'nest' && !cleared ? stock.left : stock.left - 1;
   const poiState = { ...s.world.poi, [poi.id]: { left, readyAt: left <= 0 ? now + respawnSec(poi, poiInMyTerritory(s, poi)) * 1000 : 0 } };
   // Mở sương mù dọc đường đi + quanh điểm (đi sâu thì mở rộng hơn).
-  let explored = s.world.explored;
+  let rv = { explored: s.world.explored, seen: s.world.seen, tower: s.world.tower };
   const steps = Math.ceil(distanceOf(poi));
-  for (let i = 1; i < steps; i++) explored = reveal(explored, Math.round(WORLD.home.x + ((poi.x - WORLD.home.x) * i) / steps), Math.round(WORLD.home.y + ((poi.y - WORLD.home.y) * i) / steps), W.revealPath);
-  explored = reveal(explored, poi.x, poi.y, W.revealPoi + W.revealPerZone * zoneIndexAt(poi.x, poi.y));
+  for (let i = 1; i < steps; i++) rv = { ...rv, ...revealAll(rv, Math.round(WORLD.home.x + ((poi.x - WORLD.home.x) * i) / steps), Math.round(WORLD.home.y + ((poi.y - WORLD.home.y) * i) / steps), W.revealPath + Math.floor(rv.tower / 2)) };
+  // Dọn được điểm thì mở rộng quanh nó (cấp cao → bán kính lớn); thua thì chỉ lộ chính điểm đó.
+  const rad = weak ? 1 : W.revealPoi + W.revealPerZone * zoneIndexAt(poi.x, poi.y) + W.revealPerLevel * (poi.level - 1) + rv.tower;
+  rv = { ...rv, ...revealAll(rv, poi.x, poi.y, rad) };
   const zi = ZONES.indexOf(zone);
   const zones = s.world.zones.includes(zi) ? s.world.zones : [...s.world.zones, zi];
   let weaponsOwned = s.weapons;
@@ -136,7 +184,7 @@ export function finishTrip(s: GameState, poi: Poi, now = Date.now(), rng: Rng = 
     weapons: weaponsOwned,
     territory: nc.territory,
     stats: { ...s.stats, kills: s.stats.kills + wins, expeditions: s.stats.expeditions + 1 },
-    world: { explored, march: null, report, poi: poiState, contrib: s.world.contrib + contrib, zones },
+    world: { explored: rv.explored, seen: rv.seen, tower: rv.tower, march: null, report, poi: poiState, contrib: s.world.contrib + contrib, zones },
   });
 }
 
