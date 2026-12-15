@@ -28,13 +28,15 @@ export function Story({ onStart, replay = false }: { onStart: () => void; replay
     if (noMotion) { setN(total); return; }
     setN(0);
     const t0 = performance.now();
+    let shown = 0;
     const id = setInterval(() => {
       const k = Math.min(total, Math.floor(((performance.now() - t0) / 1000) * CPS));
+      if (k > shown) { if (lines.join('')[k - 1]?.trim()) playSfx('type'); shown = k; }
       setN(k);
       if (k >= total) clearInterval(id);
     }, 40);
     return () => clearInterval(id);
-  }, [scene, total, noMotion]);
+  }, [scene, total, noMotion, lines]);
 
   // Tự chuyển cảnh sau khi gõ xong (cảnh cuối chờ người chơi bấm nút)
   useEffect(() => {
@@ -70,7 +72,7 @@ export function Story({ onStart, replay = false }: { onStart: () => void; replay
       </div>
       <div className="story-foot">
         {scene === LAST ? (
-          <button className="btn primary enter-btn" disabled={!done} onClick={(e) => { e.stopPropagation(); playSfx('click'); onStart(); }}>BẮT ĐẦU HÀNH TRÌNH</button>
+          <button className="btn primary enter-btn" disabled={!done} data-sfx="start" onClick={(e) => { e.stopPropagation(); onStart(); }}>BẮT ĐẦU HÀNH TRÌNH</button>
         ) : (
           <button className="btn story-next" onClick={(e) => { e.stopPropagation(); next(); }}>Tiếp tục ›</button>
         )}

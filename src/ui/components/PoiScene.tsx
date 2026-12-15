@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { seededRng } from '@/core/rng';
-import { setMusicContext } from '@/audio/audio';
+import { playSfx, rateOf, roarOf, setMusicContext, weaponSfx } from '@/audio/audio';
 import type { WorldReport } from '@/core/types';
 import { characterOf } from '@/data/cosmetics';
 import { RESOURCES } from '@/data/resources';
@@ -134,20 +134,9 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       }
     };
 
-    // ---------- Âm thanh ngắn (WebAudio, không cần file) ----------
-    let ac: AudioContext | null = null;
-    const beep = (type: OscillatorType, f0: number, f1: number, dur: number, vol: number) => {
-      try {
-        if (!ac) ac = new AudioContext();
-        if (ac.state === 'suspended') void ac.resume();
-        const o = ac.createOscillator(), g = ac.createGain(), t0 = ac.currentTime;
-        o.type = type; o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
-        g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
-        o.connect(g); g.connect(ac.destination); o.start(); o.stop(t0 + dur);
-      } catch { /* trình duyệt không hỗ trợ âm thanh */ }
-    };
-
+    // ---------- Âm thanh: dùng module audio chung (âm của mình to hơn đồng đội) ----------
     setMusicContext('battle', 'over');
+    playSfx('battle');
     // Đội hình: bạn + đồng đội xuất hiện ở cửa.
     const doorX = 5.5;
     const mk = (name: string, charId: string | undefined, me: boolean, idx: number, x: number, y: number): Fighter =>
@@ -173,7 +162,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
         const q = rng();
         kinds.push(wi === 0 ? 'norm' : q < 0.25 ? 'fast' : q < 0.4 ? 'spit' : q < 0.55 ? 'riot' : q < 0.72 ? 'tank' : 'norm');
       }
-      if (last) { kinds.push('boss'); setMusicContext('boss', 'over'); }
+      if (last) { kinds.push('boss'); setMusicContext('boss', 'over'); playSfx('bossWarn'); window.setTimeout(() => playSfx('rBoss'), 500); }
       const me = fighters[0]!;
       const far = cand.filter((k) => Math.hypot((k % C) + 0.5 - me.x, Math.floor(k / C) + 0.5 - me.y) > 4.5);
       const pool = far.length ? far : cand;
@@ -184,6 +173,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
         const sp: Species = kind === 'boss' ? 'boss' : kind === 'fast' ? 'runner' : kind === 'tank' ? 'brute' : kind === 'spit' ? 'spitter' : kind === 'riot' ? 'riot' : rng() < BALANCE.poi.crawlerChance ? 'crawler' : 'walker';
         mons.push({ sp, seed: Math.floor(rng() * 1000), face: 1, atkA: 0, charge: 0, shot: 1 + rng(), mv: false, kind, max, hp: max, spd: b.spd * (1 + 0.05 * wi), dmg: b.dmg * grow, size: b.size, x: (k % C) + 0.5, y: Math.floor(k / C) + 0.5, path: [], repath: rng(), dead: 0, hit: 0, kx: 0, ky: 0, atkcd: 0.8 + rng() });
       }
+      [...new Set(mons.slice(-kinds.length).map((m) => m.sp))].filter((sp) => sp !== 'boss').forEach((sp, i) => window.setTimeout(() => playSfx(roarOf(sp)), 250 + i * 350));
       setWave(wi + 1); setAlive(kinds.length);
       setBanner(last ? `⚠️ Ải ${wi + 1}/${total} — MINI-BOSS xuất hiện!` : `Ải ${wi + 1}/${total} — ${kinds.length} quái`);
       window.setTimeout(() => setBanner(''), 2000);
@@ -235,7 +225,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
         const cx = s.prop.x + s.prop.w / 2, cy = s.prop.y + s.prop.h / 2;
         s.items.forEach((it, j) => pops.push({ x: cx, y: cy - j * 0.55, text: `${it.icon} ${it.text}`, color: '#ffe27a', t: -j * 0.18 }));
       }
-      if (n) { setLeft(sp.filter((s) => !s.done).length); syncCarried(); beep('triangle', 520, 900, 0.12, 0.08); }
+      if (n) { setLeft(sp.filter((s) => !s.done).length); syncCarried(); playSfx('pickup'); }
     };
     api.current.collect = (i) => collect(i);
     api.current.freeze = (b) => { frozen = b; };
@@ -264,7 +254,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       hpNow = Math.max(0, hpNow - dmg); invul = time + 0.4; setHp(Math.round(hpNow));
       shake = Math.max(shake, shk);
       pops.push({ x: me.x, y: me.y - 0.9, text: `❤️ -${dmg}`, color: '#ff6a5a', t: 0, big: dmg >= 18 });
-      if (hpNow <= 0) { isDead = true; setDead(true); beep('sawtooth', 120, 30, 0.6, 0.12); }
+      if (hpNow <= 0) { isDead = true; setDead(true); playSfx('lose'); }
     };
     const drumAt = (tx: number, ty: number) => drums.find((d) => !d.gone && Math.floor(d.x) === tx && Math.floor(d.y) === ty);
     const explode = (d: Drum) => {
@@ -273,7 +263,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       d.gone = true; blocked[Math.floor(d.y) * C + Math.floor(d.x)] = false;
       scorches.push({ x: d.x, y: d.y });
       fx.push({ k: 'boom', x: d.x, y: d.y, x2: D.radius, y2: 0, a: 0, t: 0, life: 0.6 });
-      shake = Math.max(shake, 0.4); beep('sawtooth', 110, 22, 0.55, 0.15); beep('square', 60, 20, 0.4, 0.1);
+      shake = Math.max(shake, 0.4); playSfx('boom');
       for (const m of mons) {
         if (m.dead) continue;
         const dist = Math.hypot(m.x - d.x, m.y - d.y); if (dist > D.radius) continue;
@@ -291,7 +281,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       }
       for (const o of drums) if (!o.gone && o !== d && o.fuse <= 0 && Math.hypot(o.x - d.x, o.y - d.y) < D.radius * 0.85) o.fuse = 0.15 + Math.random() * 0.15;
     };
-    const hitDrum = (d: Drum, n: number) => { d.hp -= n; d.wob = 0.25; beep('square', 240, 120, 0.06, 0.05); if (d.hp <= 0) explode(d); };
+    const hitDrum = (d: Drum, n: number) => { d.hp -= n; d.wob = 0.25; playSfx('hit'); if (d.hp <= 0) explode(d); };
 
     // ---------- Chiến đấu ----------
     const hurt = (f: Fighter, m: Mon, power: number, dx: number, dy: number, kb: number) => {
@@ -307,10 +297,11 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       m.hit = boss ? 0.08 : 0.2; const kk = boss ? 0.15 : heavy ? 0.5 : 1; m.kx = dx * kb * kk; m.ky = dy * kb * kk; if (!boss) { m.path = []; m.repath = 0.35; }
       pops.push({ x: m.x + (rng() - 0.5) * 0.4, y: m.y - 0.7, text: `${num}`, color: crit ? '#ff9a3a' : '#ffffff', t: 0, big: crit });
       fx.push({ k: 'spark', x: m.x, y: m.y - 0.2, x2: 0, y2: 0, a: 0, t: 0, life: 0.22 });
-      beep('square', crit ? 260 : 180, 70, 0.09, f.me ? 0.09 : 0.03);
+      if (f.me || crit) playSfx(crit ? 'crit' : 'mHit', { rate: crit ? 1 : rateOf(m.sp) });
       if (m.hp <= 0 && m.dead === 0) {
         m.dead = 0.001; pops.push({ x: m.x, y: m.y - 0.6, text: '💀', color: '#fff', t: 0 });
-        setAlive(mons.filter((q) => q.dead === 0).length); beep('sawtooth', 200, 40, 0.25, f.me ? 0.1 : 0.04);
+        setAlive(mons.filter((q) => q.dead === 0).length); playSfx('mDie', { rate: rateOf(m.sp) });
+        if (m.kind === 'boss') playSfx('rBoss');
       }
     };
     const fire = (f: Fighter, power: number) => {
@@ -318,7 +309,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       const cd = f.me ? COOLDOWN[type] : 0.85;
       if (time - f.atk < cd) return;
       f.atk = time;
-      const dx = Math.cos(f.aim), dy = Math.sin(f.aim), vol = f.me ? 0.1 : 0.035;
+      const dx = Math.cos(f.aim), dy = Math.sin(f.aim);
       if (type === 'gun') {
         let ex = f.x + dx * 7, ey = f.y + dy * 7, tgt: Mon | undefined;
         search: for (let t = 0.5; t <= 7; t += 0.12) {
@@ -329,13 +320,13 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
           for (const m of mons) if (!m.dead && Math.hypot(m.x - px, m.y - 0.1 - py) < 0.45) { tgt = m; ex = px; ey = py; break search; }
         }
         fx.push({ k: 'tracer', x: f.x + dx * 0.6, y: f.y - 0.1 + dy * 0.6, x2: ex, y2: ey - 0.05, a: f.aim, t: 0, life: 0.12 });
-        beep('square', 520, 90, 0.11, vol);
+        playSfx(f.me ? weaponSfx(wRef.current.id) : 'shoot', f.me ? {} : { rate: 1.1 });
         if (tgt) hurt(f, tgt, power, dx, dy, 3.5);
         else fx.push({ k: 'spark', x: ex, y: ey, x2: 0, y2: 0, a: 0, t: 0, life: 0.15 });
       } else {
         const range = type === 'club' ? 1.55 : type === 'sword' ? 1.7 : 1.35;
         fx.push({ k: 'slash', x: f.x, y: f.y - 0.1, x2: range, y2: 0, a: f.aim, t: 0, life: 0.2 });
-        beep('sawtooth', 700, 220, 0.1, vol * 0.8);
+        playSfx(f.me ? weaponSfx(wRef.current.id) : 'slash');
         let hits = 0;
         for (const m of mons) {
           if (m.dead) continue;
@@ -365,7 +356,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       if (ph === 'fight') {
         if (waveIdx > 0 && cleared < waveIdx && aliveMons().length === 0) {
           cleared = waveIdx; setLeft(spotsRef.current.filter((x) => !x.done).length);
-          if (cleared >= total) { ph = 'loot'; setPhase('loot'); setBanner('✅ Đã dọn sạch! Đồ đã được cất an toàn'); window.setTimeout(() => setBanner(''), 2600); beep('triangle', 440, 1200, 0.3, 0.1); }
+          if (cleared >= total) { ph = 'loot'; setPhase('loot'); setBanner('✅ Đã dọn sạch! Đồ đã được cất an toàn'); window.setTimeout(() => setBanner(''), 2600); playSfx('win'); }
           else { nextAt = time + 2.4; setBanner(`Ải ${cleared}/${total} xong! Lục kệ sáng rồi chuẩn bị...`); window.setTimeout(() => setBanner(''), 2200); }
         }
         if (waveIdx === cleared && cleared < total && time >= nextAt) { spawnWave(waveIdx); waveIdx++; }
@@ -434,7 +425,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
             if (m.charge >= 1) {
               const dx = (tgt.x - m.x) / (bd || 1), dy = (tgt.y - m.y) / (bd || 1);
               acids.push({ x: m.x + dx * 0.4, y: m.y - 0.15, vx: dx * SPT.projSpeed, vy: dy * SPT.projSpeed, life: SPT.life, dmg: m.dmg });
-              m.charge = 0; m.shot = SPT.cooldown * (0.8 + rng() * 0.4); m.atkA = 0.6; beep('sine', 700, 300, 0.12, 0.04);
+              m.charge = 0; m.shot = SPT.cooldown * (0.8 + rng() * 0.4); m.atkA = 0.6; playSfx('spit');
             }
           } else m.charge = Math.max(0, m.charge - dt * 2);
         }
@@ -450,14 +441,14 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
           m.atkcd = m.kind === 'boss' ? 1.3 : m.kind === 'fast' ? 0.85 : 1.1; m.atkA = 1;
           const dx = (tgt.x - m.x) / (bd || 1), dy = (tgt.y - m.y) / (bd || 1);
           if (tgt.me && time < invul) continue;
-          tgt.kx = dx * (m.kind === 'boss' ? 8 : 4.5); tgt.ky = dy * (m.kind === 'boss' ? 8 : 4.5); beep('sawtooth', 150, 60, 0.12, tgt.me ? 0.08 : 0.025);
+          tgt.kx = dx * (m.kind === 'boss' ? 8 : 4.5); tgt.ky = dy * (m.kind === 'boss' ? 8 : 4.5); if (tgt.me) playSfx('hurt');
           if (tgt.me) {
             const dmg = Math.max(1, Math.round(m.dmg * squadMul * (1 - cbRef.current.def)));
             if (rng() < cbRef.current.dodge) { invul = time + 0.4; pops.push({ x: tgt.x, y: tgt.y - 0.9, text: '💨 Né!', color: '#9fd8ff', t: 0 }); continue; }
             hpNow = Math.max(0, hpNow - dmg); invul = time + 0.4; setHp(Math.round(hpNow));
             shake = Math.max(shake, m.kind === 'boss' ? 0.3 : 0.12);
             pops.push({ x: tgt.x, y: tgt.y - 0.9, text: `❤️ -${dmg}`, color: '#ff6a5a', t: 0, big: dmg >= 18 });
-            if (hpNow <= 0) { isDead = true; setDead(true); beep('sawtooth', 120, 30, 0.6, 0.12); }
+            if (hpNow <= 0) { isDead = true; setDead(true); playSfx('lose'); }
           }
         }
       }
@@ -921,7 +912,6 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
     };
     const down = (e: PointerEvent) => {
       const { px, py } = local(e), { tx, ty } = toTile(px, py);
-      beep('sine', 1, 1, 0.01, 0.0001); // mở khóa AudioContext sau thao tác đầu tiên
       { const i = spotAt(tx, ty); if (i >= 0) { collect(i); return; } }
       if (e.pointerType === 'mouse') {
         if (e.button !== 0) return;
@@ -969,7 +959,6 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', moveEv);
       canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointercancel', up);
       window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', blur);
-      void ac?.close();
       setMusicContext(null, 'over');
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

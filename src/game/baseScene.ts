@@ -8,7 +8,7 @@ import { BASE_MONSTERS, type BaseMonsterKind } from '@/data/baseMonsters';
 import { CYCLE_SEC, lightAt } from '@/systems/clock';
 import { baseOf, characterOf, DEFAULT_COSMETICS, type BasePalette, type CharacterPalette } from '@/data/cosmetics';
 import { computePlayerHit } from '@/systems/combat';
-import { panOf, playSfx } from '@/audio/audio';
+import { panOf, playSfx, rateOf, weaponSfx, type Sfx } from '@/audio/audio';
 import type { PlotStatus } from '@/systems/farming';
 
 type Mode = 'wander' | 'approach' | 'idle';
@@ -88,7 +88,7 @@ export class BaseScene {
   guideSlot = false;
   onSelect: ((slot: number | null) => void) | null = null;
   private firedAt = new Map<string, number>();
-  private lastSfx = 0;
+  private sfxAt: Record<string, number> = {}; private lastStep = 0; private prevSides: number[] = [];
   private mcd = new Map<string, number>();
   private pending: Record<string, number> = {};
   private beams: Beam[] = [];
@@ -252,7 +252,11 @@ export class BaseScene {
     const dt = Math.min(dtRaw, 0.05);
     this.t += dt;
     this.shake = Math.max(0, this.shake - dt * 30);
-    for (let i = 0; i < 4; i++) this.sideShake[i] = Math.max(0, this.sideShake[i] - dt * 8);
+    for (let i = 0; i < 4; i++) {
+      this.sideShake[i] = Math.max(0, this.sideShake[i] - dt * 8);
+      if ((this.prevSides[i] ?? 0) > 0 && (this.fenceSides[i] ?? 1) <= 0) this.sound('fenceBreak', this.W / 2, 0.5);
+      this.prevSides[i] = this.fenceSides[i] ?? 1;
+    }
     this.swing = Math.max(0, this.swing - dt * 5);
     this.cooldown -= dt;
     this.clockAcc += dt;
@@ -270,7 +274,7 @@ export class BaseScene {
         z.phase += dt * z.kind.gait * 0.2;
         if (z.claw) {
           z.clawT -= dt;
-          if (z.clawT <= 0) { z.clawT = 0.7; const sd = z.night ? z.side : this.sideNear(z.x, z.y); this.sideShake[sd] = 2; this.impact(sd, z.x, z.y); }
+          if (z.clawT <= 0) { z.clawT = 0.7; const sd = z.night ? z.side : this.sideNear(z.x, z.y); this.sideShake[sd] = 2; this.impact(sd, z.x, z.y); this.sound('fenceHit', z.x, 0.25); }
         }
         if (z.night) { z.claw = true; z.wait = 9; continue; } // quái đêm bám rào đập liên tục
         if (z.wait <= 0) { z.claw = false; this.pickTarget(z, z.night); if (z.night) this.aimAtSide(z); }
@@ -442,9 +446,16 @@ export class BaseScene {
     return u;
   }
 
-  private fired(id: string, sfx: 'shoot' | 'slash', x = this.W / 2) {
+  private fired(id: string, sfx: Sfx, x = this.W / 2) {
     this.firedAt.set(id, this.t);
-    if (this.t - this.lastSfx > 0.1) { this.lastSfx = this.t; playSfx(sfx, { pan: panOf(x, this.W) }); }
+    this.sound(sfx, x, 0.1);
+  }
+
+  /** Phát âm có pan theo x, giới hạn tần suất theo từng loại âm. */
+  private sound(sfx: Sfx, x: number, gap: number, rate = 1) {
+    if (this.t - (this.sfxAt[sfx] ?? -9) < gap) return;
+    this.sfxAt[sfx] = this.t;
+    playSfx(sfx, { pan: panOf(x, this.W), rate });
   }
 
   private hurt(z: Zombie, dmg: number, color: string) {
@@ -459,6 +470,7 @@ export class BaseScene {
   /** Hạ một con quái ban ngày: mờ dần + phát thưởng trên đầu nó. */
   private slain(z: Zombie, cy: number) {
     z.dying = 0.6;
+    this.sound('mDie', z.x, 0.08, rateOf(z.kind.id));
     this.floaters.push({ x: z.x, y: cy - 26, text: '☠', color: '#e8ece6', size: 16, ttl: 0.9 });
     if (z.reward) {
       this.floaters.push({ x: z.x, y: cy - 42, text: `+${z.reward.amount} ${z.reward.icon}`, color: '#ffe678', size: 14, ttl: 1.2 });
@@ -493,7 +505,7 @@ export class BaseScene {
       if (sup && !night) this.pending[m.id] = (this.pending[m.id] ?? 0) + 1;
       if (d.fx === 'spikes') {
         for (const z of inRange) this.hurt(z, dmg, '#c9ced6');
-        this.fired(m.id, 'slash', mx);
+        this.fired(m.id, 'mSpikes', mx);
         this.beams.push({ kind: 'spikes', x0: mx, y0: my, x1: mx, y1: my, r: range, ttl: 0.25, max: 0.25 });
         continue;
       }
@@ -504,7 +516,7 @@ export class BaseScene {
       if (d.fx === 'flame') {
         for (const z of inRange) if (z === t || Math.hypot(z.x - t.x, z.y - t.y) < 24) this.hurt(z, dmg, '#ff9a3c');
       } else this.hurt(t, dmg, '#ffe9a0');
-      this.fired(m.id, 'shoot', t.x);
+      this.fired(m.id, d.fx === 'flame' ? 'mFlame' : 'mTower', t.x);
       this.beams.push({ kind: d.fx === 'flame' ? 'flame' : 'bolt', x0: mx, y0: my - 6, x1: t.x, y1: ty, r: 0, ttl: d.fx === 'flame' ? 0.35 : 0.16, max: d.fx === 'flame' ? 0.35 : 0.16 });
     }
   }
@@ -604,6 +616,8 @@ export class BaseScene {
       else if (this.path && (this.stuck += dt) > 0.35) { this.path = null; this.chase = null; this.stuck = 0; } // kẹt vật cản
       if (Math.abs(vx) > 0.15) this.faceX = vx > 0 ? 1 : -1;
       this.walk += dt * 11;
+      const st = Math.floor(this.walk / Math.PI);
+      if (st !== this.lastStep) { this.lastStep = st; if (this.moving) this.sound('step', this.px, 0.15); }
     }
     // Gần cạnh rào hỏng / luống cây chín → hiện nút nhanh.
     let side: number | null = null, plot: number | null = null, bs: number = P.interactRange, bp: number = P.interactRange;
@@ -693,6 +707,8 @@ export class BaseScene {
     if (z.night) this.onNightHit?.(h.damage, z.side);
     else z.hp = Math.max(0, z.hp - h.damage);
     z.flash = 1; z.red = false;
+    this.sound(weaponSfx(this.weapon.id), px, 0.08);
+    this.sound(h.crit ? 'crit' : 'mHit', z.x, 0.08, h.crit ? 1 : rateOf(z.kind.id));
     z.kx = (z.x < px ? -1 : 1) * 40;
     this.shake = Math.max(this.shake, h.crit ? 7 : 3.5);
     this.floaters.push({

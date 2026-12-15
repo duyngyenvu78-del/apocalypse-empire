@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { playSfx } from '@/audio/audio';
+import { playSfx, type Sfx } from '@/audio/audio';
 import type { NightReport } from '@/systems/clock';
 import type { ChatChannel } from '@/services/remote/types';
 
@@ -54,6 +54,10 @@ interface UiStore {
 let toastId = 0;
 
 /** Trạng thái giao diện tạm thời – KHÔNG lưu xuống localStorage. */
+/** Chọn tiếng báo lỗi theo nội dung: thiếu kim cương / xu / hết năng lượng. */
+const errorSfx = (t: string): Sfx =>
+  /không đủ kim cương/i.test(t) ? 'noGems' : /không đủ (xu|vàng)/i.test(t) ? 'noCoins' : /hết năng lượng/i.test(t) ? 'energyOut' : 'error';
+
 export const useUiStore = create<UiStore>((set, get) => ({
   tab: 'map',
   baseSub: 'farm',
@@ -84,7 +88,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   setTab: (tab) => set({ tab }),
   setBaseSub: (baseSub) => set({ baseSub }),
   toast: (text, kind = 'ok') => {
-    playSfx(kind === 'error' ? 'error' : text.includes('💎') ? 'gem' : 'toast');
+    playSfx(kind === 'error' ? errorSfx(text) : text.includes('💎') ? 'gem' : 'toast');
     const id = ++toastId;
     set({ toasts: [...get().toasts.slice(-2), { id, text, kind }] });
     setTimeout(() => get().dismissToast(id), 2200);

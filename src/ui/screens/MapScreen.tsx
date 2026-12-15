@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { playSfx } from '@/audio/audio';
 import { RESOURCES } from '@/data/resources';
 import { getWeapon } from '@/data/weapons';
 import { BALANCE, ZONES } from '@/core/balance';
@@ -80,6 +81,18 @@ export function MapScreen() {
     });
   };
   useEffect(() => { if (!march) setHideArrival(false); }, [march]);
+  // Đội đang đi: bước chân đều; tới nơi: tiếng đến nơi (một lần mỗi chuyến).
+  const walking = !!march && now < march.endsAt;
+  useEffect(() => {
+    if (!walking) return;
+    const id = setInterval(() => playSfx('step'), 420);
+    return () => clearInterval(id);
+  }, [walking]);
+  const marchKey = march ? `${march.poiId}@${march.startedAt}` : '';
+  const arrivedFor = useRef('');
+  useEffect(() => {
+    if (arrived && arrivedFor.current !== marchKey) { arrivedFor.current = marchKey; playSfx('arrive'); }
+  }, [arrived, marchKey]);
 
   useEffect(() => {
     const canvas = cv.current!, box = wrap.current!, ctx = canvas.getContext('2d')!, mc = mini.current!, mctx = mc.getContext('2d')!, tip = tipEl.current!;
@@ -435,7 +448,7 @@ export function MapScreen() {
     let moved = 0, pinch = 0, lastMove = 0, lastTap = { t: 0, x: 0, y: 0 };
     const zoomAt = (sx: number, sy: number, k: number) => {
       const [wx, wy] = toWorld(sx, sy);
-      v.zoom *= k; clamp();
+      v.zoom *= k; clamp(); playSfx('zoom');
       v.cx = wx - (sx - w / 2) / v.zoom; v.cy = wy - (sy - h / 2) / v.zoom; clamp(); need = true;
     };
     const pos = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
@@ -475,7 +488,7 @@ export function MapScreen() {
         moved += Math.abs(cur.x - prev.x) + Math.abs(cur.y - prev.y);
         if (moved > FX.dragPx) {
           const dx = -(cur.x - prev.x) / v.zoom, dy = -(cur.y - prev.y) / v.zoom;
-          v.cx += dx; v.cy += dy; clamp();
+          v.cx += dx; v.cy += dy; clamp(); playSfx('drag');
           const dt = Math.max(1, e.timeStamp - lastMove); lastMove = e.timeStamp;
           v.vx = v.vx * 0.5 + (dx / dt) * 0.5; v.vy = v.vy * 0.5 + (dy / dt) * 0.5;
         }
@@ -496,8 +509,8 @@ export function MapScreen() {
       lastTap = { t: e.timeStamp, x: p.x, y: p.y };
       const r = hit(wx, wy);
       if (r.home) return L.onHome();
-      if (r.poi) return L.onPick(r.poi.id, null);
-      L.onPick(null, r.cell ?? null);
+      if (r.poi) { playSfx('select'); return L.onPick(r.poi.id, null); }
+      playSfx('select'); L.onPick(null, r.cell ?? null);
     };
     const leave = () => { tip.style.display = 'none'; };
     const wheel = (e: WheelEvent) => { e.preventDefault(); const r = canvas.getBoundingClientRect(); goal = null; zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015)); };
@@ -515,7 +528,7 @@ export function MapScreen() {
     };
   }, []);
 
-  const zoomBy = (f: number) => { view.current.zoom = Math.max(BALANCE.mapFx.zoomMin, Math.min(BALANCE.mapFx.zoomMax, view.current.zoom * f)); };
+  const zoomBy = (f: number) => { playSfx('zoom'); view.current.zoom = Math.max(BALANCE.mapFx.zoomMin, Math.min(BALANCE.mapFx.zoomMax, view.current.zoom * f)); };
   const sel = pois.find((p) => p.id === selId);
   const report = world.report;
 

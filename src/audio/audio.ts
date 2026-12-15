@@ -2,7 +2,21 @@
 export type Sfx =
   | 'click' | 'tab' | 'open' | 'close' | 'confirm' | 'cancel' | 'error' | 'toggle' | 'toast'
   | 'coin' | 'gem' | 'buy' | 'upgrade' | 'levelup' | 'equip'
-  | 'slash' | 'shoot' | 'roar' | 'pickup' | 'gold' | 'plant' | 'chest' | 'newDay' | 'siren';
+  | 'slash' | 'shoot' | 'roar' | 'pickup' | 'gold' | 'plant' | 'chest' | 'newDay' | 'siren'
+  // mở đầu / đăng nhập
+  | 'type' | 'start' | 'login'
+  // căn cứ
+  | 'step' | 'place' | 'hit' | 'crit' | 'fenceHit' | 'fenceBreak' | 'repair' | 'harvest' | 'dawn'
+  | 'mTower' | 'mSpikes' | 'mFlame'
+  // bản đồ
+  | 'select' | 'depart' | 'arrive' | 'fog' | 'zoom' | 'drag'
+  // chiến đấu
+  | 'battle' | 'knife' | 'club' | 'axe' | 'bow' | 'flare' | 'mHit' | 'mDie' | 'hurt' | 'spit' | 'boom' | 'win' | 'lose'
+  | 'rWalker' | 'rRunner' | 'rBrute' | 'rSpitter' | 'rRiot' | 'rCrawler' | 'rBoss' | 'bossWarn'
+  // cửa hàng / năng lượng / quảng cáo
+  | 'noGems' | 'noCoins' | 'energyOk' | 'energyOut' | 'adStart' | 'adEnd'
+  // âm môi trường (phát rời rạc)
+  | 'bird' | 'cricket' | 'farRoar' | 'crackle' | 'gust';
 export type MusicCtx = 'menu' | 'base-day' | 'base-night' | 'map' | 'battle' | 'boss';
 
 // ───────────── Bảng cấu hình SFX: mỗi âm = danh sách "giọng" (dao động hoặc nhiễu) ─────────────
@@ -17,7 +31,8 @@ interface Voice {
   atk?: number;                // thời gian attack (mặc định 0.01)
   filt?: [BiquadFilterType, number, number?]; // [loại, tần số, Q]
 }
-interface Recipe { v: Voice[]; vib?: number | number[]; duck?: [number, number]; } // duck: [mức còn lại, giây]
+interface Recipe { v: Voice[]; vib?: number | number[]; duck?: [number, number]; gap?: number; } // gap: ms tối thiểu giữa hai lần phát (mặc định 50)
+const notes = (fs: number[], type: OscillatorType, dur: number, vol: number, every: number): Voice[] => fs.map((f, i) => ({ type, f, dur, vol, at: i * every })); // duck: [mức còn lại, giây]
 const SFX: Record<Sfx, Recipe> = {
   click:   { v: [{ type: 'square', f: 520, to: 380, dur: 0.05, vol: 0.05 }], vib: 6 },
   tab:     { v: [{ type: 'triangle', f: 440, to: 620, dur: 0.07, vol: 0.09 }] },
@@ -43,7 +58,78 @@ const SFX: Record<Sfx, Recipe> = {
   chest:   { v: [{ type: 'sawtooth', f: 120, to: 90, dur: 0.18, vol: 0.1 }, ...[523, 659, 784, 1046].map((f, i): Voice => ({ type: 'triangle', f, dur: 0.2, vol: 0.12, at: 0.15 + i * 0.08 }))], vib: [20, 30, 40] },
   siren:   { v: [0, 1, 2].map((i): Voice => ({ type: 'sawtooth', f: 440, to: 740, dur: 0.45, vol: 0.09, at: i * 0.5 })), vib: [200, 100, 200], duck: [0.3, 2.2] },
   newDay:  { v: [392, 523, 659, 784].map((f, i): Voice => ({ type: 'sine', f, dur: 0.35, vol: 0.12, at: i * 0.14 })) },
+  // ── mở đầu / đăng nhập ──
+  type:    { v: [{ n: 1, f: 3200, dur: 0.025, vol: 0.12, filt: ['bandpass', 3200, 3] }, { type: 'square', f: 180, dur: 0.02, vol: 0.02 }], gap: 70 },
+  start:   { v: [{ type: 'sine', f: 90, to: 38, dur: 0.5, vol: 0.4 }, { n: 1, f: 200, dur: 0.18, vol: 0.2, filt: ['lowpass', 400] }], vib: [60], duck: [0.5, 0.8] },
+  login:   { v: [...notes([523, 659, 784, 1046], 'triangle', 0.2, 0.1, 0.08), { type: 'sine', f: 1568, dur: 0.4, vol: 0.05, at: 0.3 }], vib: [20, 30] },
+  // ── căn cứ ──
+  step:    { v: [{ n: 1, f: 380, dur: 0.05, vol: 0.09, filt: ['lowpass', 600] }], gap: 120 },
+  place:   { v: [{ type: 'sine', f: 140, to: 70, dur: 0.15, vol: 0.22 }, { n: 1, f: 1500, dur: 0.07, vol: 0.12, at: 0.02 }, { type: 'triangle', f: 660, dur: 0.1, vol: 0.07, at: 0.1 }], vib: 20 },
+  hit:     { v: [{ n: 1, f: 700, dur: 0.07, vol: 0.2 }, { type: 'square', f: 200, to: 80, dur: 0.07, vol: 0.07 }], gap: 70 },
+  crit:    { v: [{ n: 1, f: 2200, dur: 0.12, vol: 0.28, filt: ['highpass', 1500] }, { type: 'sawtooth', f: 300, to: 60, dur: 0.18, vol: 0.12 }, { type: 'sine', f: 1760, dur: 0.2, vol: 0.07, at: 0.04 }], vib: 25, gap: 80 },
+  fenceHit:{ v: [{ n: 1, f: 300, dur: 0.1, vol: 0.28, filt: ['lowpass', 700] }, { type: 'square', f: 110, to: 70, dur: 0.09, vol: 0.09 }], gap: 220 },
+  fenceBreak:{ v: [{ n: 1, f: 500, dur: 0.5, vol: 0.4, filt: ['lowpass', 1200] }, { type: 'sawtooth', f: 130, to: 40, dur: 0.45, vol: 0.14 }], vib: [60, 30, 60], gap: 400 },
+  repair:  { v: [{ type: 'square', f: 900, to: 600, dur: 0.05, vol: 0.07 }, { type: 'square', f: 900, to: 600, dur: 0.05, vol: 0.07, at: 0.12 }, { n: 1, f: 2500, dur: 0.05, vol: 0.1, at: 0.24, filt: ['highpass', 2000] }], vib: 15 },
+  harvest: { v: [{ n: 1, f: 1200, dur: 0.1, vol: 0.2 }, { type: 'triangle', f: 600, dur: 0.08, vol: 0.1, at: 0.05 }, { type: 'triangle', f: 900, dur: 0.12, vol: 0.1, at: 0.12 }] },
+  dawn:    { v: [{ type: 'sine', f: 784, dur: 1.4, vol: 0.14 }, { type: 'sine', f: 1568, dur: 1, vol: 0.05 }, { type: 'sine', f: 784, dur: 1.4, vol: 0.1, at: 0.7 }, { type: 'sine', f: 1175, dur: 1, vol: 0.05, at: 0.7 }], vib: 40 },
+  mTower:  { v: [{ n: 1, f: 1400, dur: 0.12, vol: 0.3 }, { type: 'square', f: 420, to: 90, dur: 0.1, vol: 0.1 }], gap: 90 },
+  mSpikes: { v: [{ n: 1, f: 4000, dur: 0.08, vol: 0.14, filt: ['highpass', 3000] }, { type: 'triangle', f: 1200, to: 500, dur: 0.1, vol: 0.07 }], gap: 120 },
+  mFlame:  { v: [{ n: 1, f: 900, dur: 0.4, vol: 0.28, atk: 0.06, filt: ['bandpass', 900, 0.5] }, { type: 'sawtooth', f: 90, dur: 0.35, vol: 0.06 }], gap: 160 },
+  // ── bản đồ ──
+  select:  { v: [{ type: 'triangle', f: 700, to: 940, dur: 0.08, vol: 0.09 }, { type: 'sine', f: 1400, dur: 0.1, vol: 0.04, at: 0.04 }] },
+  depart:  { v: [{ type: 'sawtooth', f: 160, to: 320, dur: 0.3, vol: 0.07, filt: ['lowpass', 900] }, ...notes([392, 523, 659], 'triangle', 0.14, 0.09, 0.1)], vib: 20 },
+  arrive:  { v: notes([523, 659, 784], 'sine', 0.35, 0.1, 0.12).concat([{ type: 'triangle', f: 1046, dur: 0.5, vol: 0.07, at: 0.36 }]), vib: [20, 30] },
+  fog:     { v: [{ n: 1, f: 1200, to: 4000, dur: 0.6, vol: 0.12, atk: 0.2 } as Voice, { type: 'sine', f: 880, to: 1760, dur: 0.5, vol: 0.05 }], gap: 300 },
+  zoom:    { v: [{ type: 'sine', f: 500, to: 560, dur: 0.05, vol: 0.025 }], gap: 180 },
+  drag:    { v: [{ n: 1, f: 900, dur: 0.05, vol: 0.03, filt: ['bandpass', 900, 1] }], gap: 260 },
+  // ── chiến đấu ──
+  battle:  { v: [{ type: 'sawtooth', f: 80, to: 160, dur: 0.5, vol: 0.12, filt: ['lowpass', 500] }, { n: 1, f: 500, to: 2000, dur: 0.35, vol: 0.12, atk: 0.15 }, { type: 'square', f: 196, dur: 0.3, vol: 0.06, at: 0.4 }], vib: [40, 30, 60], duck: [0.5, 1] },
+  knife:   { v: [{ n: 1, f: 4200, dur: 0.09, vol: 0.2, filt: ['highpass', 3000] }, { type: 'sawtooth', f: 1400, to: 500, dur: 0.07, vol: 0.04 }] },
+  club:    { v: [{ n: 1, f: 700, dur: 0.14, vol: 0.2, filt: ['lowpass', 900] }, { type: 'sine', f: 150, to: 60, dur: 0.14, vol: 0.2 }], vib: 12 },
+  axe:     { v: [{ n: 1, f: 1800, dur: 0.16, vol: 0.25 }, { type: 'sawtooth', f: 260, to: 70, dur: 0.16, vol: 0.1 }], vib: 10 },
+  bow:     { v: [{ type: 'triangle', f: 220, to: 110, dur: 0.1, vol: 0.14 }, { n: 1, f: 3500, to: 1200, dur: 0.18, vol: 0.1, at: 0.04, filt: ['highpass', 2500] }] },
+  flare:   { v: [{ n: 1, f: 1000, dur: 0.1, vol: 0.3 }, { type: 'sine', f: 400, to: 1800, dur: 0.5, vol: 0.06, at: 0.05 }], vib: 10 },
+  mHit:    { v: [{ type: 'sawtooth', f: 240, to: 110, dur: 0.1, vol: 0.09 }, { n: 1, f: 600, dur: 0.06, vol: 0.14 }], gap: 60 },
+  mDie:    { v: [{ type: 'sawtooth', f: 200, to: 40, dur: 0.35, vol: 0.12, filt: ['lowpass', 700] }, { n: 1, f: 300, dur: 0.25, vol: 0.12 }], gap: 70 },
+  hurt:    { v: [{ type: 'sawtooth', f: 160, to: 55, dur: 0.14, vol: 0.12 }, { n: 1, f: 500, dur: 0.08, vol: 0.14 }], vib: [30], gap: 80 },
+  spit:    { v: [{ type: 'sine', f: 800, to: 260, dur: 0.14, vol: 0.07 }, { n: 1, f: 1800, dur: 0.1, vol: 0.08, filt: ['bandpass', 1800, 2] }] },
+  boom:    { v: [{ type: 'sawtooth', f: 110, to: 22, dur: 0.55, vol: 0.2 }, { n: 1, f: 500, dur: 0.5, vol: 0.4, filt: ['lowpass', 1500] }], vib: [60, 30, 80], duck: [0.5, 0.8], gap: 150 },
+  win:     { v: [...notes([392, 523, 659, 784, 1046], 'triangle', 0.3, 0.1, 0.11), { type: 'sine', f: 1568, dur: 0.7, vol: 0.07, at: 0.55 }], vib: [30, 30, 60], duck: [0.4, 1.6] },
+  lose:    { v: [...notes([392, 330, 262, 196], 'sawtooth', 0.4, 0.07, 0.22).map((v): Voice => ({ ...v, filt: ['lowpass', 700] })), { type: 'sine', f: 55, dur: 1.2, vol: 0.2, at: 0.4 }], vib: [100, 50, 200], duck: [0.3, 2.2] },
+  rWalker: { v: [{ type: 'sawtooth', f: 140, to: 70, dur: 0.55, vol: 0.1, filt: ['lowpass', 600] }, { n: 1, f: 300, dur: 0.4, vol: 0.1 }], gap: 300 },
+  rRunner: { v: [{ type: 'sawtooth', f: 520, to: 260, dur: 0.3, vol: 0.09 }, { type: 'square', f: 700, to: 300, dur: 0.25, vol: 0.04 }], gap: 300 },
+  rBrute:  { v: [{ type: 'sawtooth', f: 70, to: 38, dur: 0.8, vol: 0.18 }, { type: 'square', f: 52, to: 30, dur: 0.8, vol: 0.1 }, { n: 1, f: 250, dur: 0.6, vol: 0.14 }], vib: 40, gap: 400 },
+  rSpitter:{ v: [{ type: 'sawtooth', f: 330, to: 180, dur: 0.4, vol: 0.08, filt: ['bandpass', 500, 4] }, { n: 1, f: 2200, dur: 0.3, vol: 0.06, filt: ['bandpass', 2200, 3] }], gap: 300 },
+  rRiot:   { v: [{ type: 'square', f: 120, to: 90, dur: 0.4, vol: 0.09 }, { n: 1, f: 1500, dur: 0.15, vol: 0.12, filt: ['bandpass', 1500, 4] }], gap: 300 },
+  rCrawler:{ v: [{ type: 'sawtooth', f: 90, to: 55, dur: 0.6, vol: 0.09, filt: ['lowpass', 400] }, { n: 1, f: 180, dur: 0.5, vol: 0.1, filt: ['lowpass', 350] }], gap: 300 },
+  rBoss:   { v: [{ type: 'sawtooth', f: 60, to: 30, dur: 1.4, vol: 0.2 }, { type: 'square', f: 90, to: 38, dur: 1.4, vol: 0.12 }, { n: 1, f: 300, dur: 1.2, vol: 0.2 }, { type: 'sawtooth', f: 180, to: 400, dur: 0.6, vol: 0.06, at: 0.5 }], vib: [100, 50, 150], duck: [0.4, 2], gap: 800 },
+  bossWarn:{ v: [0, 1, 2].map((i): Voice => ({ type: 'square', f: 880, to: 660, dur: 0.14, vol: 0.09, at: i * 0.18 })), vib: [80, 40, 80], gap: 600 },
+  // ── cửa hàng / năng lượng / quảng cáo ──
+  noGems:  { v: [{ type: 'triangle', f: 1568, to: 1100, dur: 0.15, vol: 0.09 }, { type: 'sawtooth', f: 170, to: 110, dur: 0.22, vol: 0.08, at: 0.12, filt: ['lowpass', 800] }], vib: [40, 30, 40] },
+  noCoins: { v: [{ type: 'square', f: 1318, to: 900, dur: 0.12, vol: 0.07 }, { type: 'sawtooth', f: 160, to: 100, dur: 0.22, vol: 0.08, at: 0.1, filt: ['lowpass', 800] }], vib: [40, 30, 40] },
+  energyOk:{ v: [{ type: 'sine', f: 400, to: 1200, dur: 0.25, vol: 0.1 }, { type: 'triangle', f: 1568, dur: 0.18, vol: 0.08, at: 0.2 }], vib: 15 },
+  energyOut:{ v: [{ type: 'sawtooth', f: 300, to: 80, dur: 0.4, vol: 0.09, filt: ['lowpass', 700] }, { type: 'sine', f: 60, dur: 0.3, vol: 0.12, at: 0.15 }], vib: [50, 30, 50] },
+  adStart: { v: [{ type: 'square', f: 440, dur: 0.08, vol: 0.06 }, { type: 'square', f: 660, dur: 0.14, vol: 0.06, at: 0.09 }] },
+  adEnd:   { v: [{ type: 'square', f: 660, dur: 0.08, vol: 0.06 }, { type: 'square', f: 440, dur: 0.14, vol: 0.06, at: 0.09 }] },
+  // ── âm môi trường ──
+  bird:    { v: [{ type: 'sine', f: 2600, to: 3400, dur: 0.07, vol: 0.05 }, { type: 'sine', f: 3200, to: 2400, dur: 0.09, vol: 0.05, at: 0.09 }, { type: 'sine', f: 2800, to: 3600, dur: 0.07, vol: 0.04, at: 0.22 }] },
+  cricket: { v: [0, 1, 2].map((i): Voice => ({ type: 'sine', f: 4300, dur: 0.05, vol: 0.025, at: i * 0.07 })), gap: 400 },
+  farRoar: { v: [{ type: 'sawtooth', f: 95, to: 50, dur: 1.2, vol: 0.06, atk: 0.3, filt: ['lowpass', 350] }, { n: 1, f: 200, dur: 1, vol: 0.05, atk: 0.3, filt: ['lowpass', 300] }], gap: 3000 },
+  crackle: { v: [{ n: 1, f: 3000, dur: 0.02, vol: 0.12, filt: ['highpass', 2000] }, { n: 1, f: 2000, dur: 0.015, vol: 0.09, at: 0.05, filt: ['highpass', 1500] }], gap: 150 },
+  gust:    { v: [{ n: 1, f: 500, to: 900, dur: 2.2, vol: 0.06, atk: 0.9, filt: ['bandpass', 600, 0.7] }], gap: 2000 },
 };
+
+/** Âm vũ khí theo mẫu (id dạng "knife_3" → "knife"). */
+const WEAPON_SFX: Record<string, Sfx> = { knife: 'knife', club: 'club', sword: 'slash', axe: 'axe', gun: 'shoot', bow: 'bow', flare: 'flare' };
+export const weaponSfx = (id: string): Sfx => WEAPON_SFX[id.split('_')[0] ?? ''] ?? 'slash';
+/** Âm gầm + cao độ (rate) theo loài quái: dùng chung cho gầm, trúng đòn, chết. */
+const SPECIES: Record<string, { roar: Sfx; rate: number }> = {
+  walker: { roar: 'rWalker', rate: 1 }, runner: { roar: 'rRunner', rate: 1.25 }, toxic: { roar: 'rSpitter', rate: 0.9 },
+  spitter: { roar: 'rSpitter', rate: 1.1 }, riot: { roar: 'rRiot', rate: 0.85 }, crawler: { roar: 'rCrawler', rate: 0.8 },
+  brute: { roar: 'rBrute', rate: 0.65 }, boss: { roar: 'rBoss', rate: 0.5 },
+};
+export const roarOf = (sp: string): Sfx => (SPECIES[sp] ?? SPECIES.walker!).roar;
+export const rateOf = (sp: string): number => (SPECIES[sp] ?? SPECIES.walker!).rate;
 
 // ───────────── Cài đặt (lưu localStorage) ─────────────
 export interface AudioSettings { master: number; music: number; sfx: number; vibrate: boolean }
@@ -113,7 +199,7 @@ let active = 0;
 const lastAt = new Map<string, number>();
 let noiseBuf: AudioBuffer | null = null;
 
-export interface SfxOpts { pan?: number } // -1 (trái) … 1 (phải)
+export interface SfxOpts { pan?: number; rate?: number } // pan: -1 (trái) … 1 (phải); rate: nhân cao độ
 /** Pan từ vị trí x (0..width) của quái. */
 export const panOf = (x: number, width: number): number => Math.max(-1, Math.min(1, (x / width) * 2 - 1)) * 0.8;
 
@@ -124,17 +210,26 @@ export function playSfx(name: Sfx, opts: SfxOpts = {}): void {
   const c = ensureCtx();
   if (!c || !graph) return;
   const now = performance.now();
-  if (now - (lastAt.get(name) ?? -1e9) < 50) return; // bỏ âm lặp trong 50ms
+  if (now - (lastAt.get(name) ?? -1e9) < (r.gap ?? 50)) return; // bỏ âm lặp quá sát
   if (active >= MAX_VOICES) return;
   lastAt.set(name, now);
   const out: AudioNode = opts.pan ? (() => { const p = c.createStereoPanner(); p.pan.value = opts.pan!; p.connect(graph!.sfx); return p; })() : graph.sfx;
-  const pitch = 1 + (Math.random() * 0.1 - 0.05); // ±5%
+  const pitch = (1 + (Math.random() * 0.1 - 0.05)) * (opts.rate ?? 1); // ±5%
   for (const v of r.v) voice(c, v, pitch, out);
   if (r.duck) duck(r.duck[0], r.duck[1]);
 }
 
 function vibrate(p?: number | number[]) {
   if (p && 'vibrate' in navigator) try { navigator.vibrate(p); } catch { /* bỏ qua */ }
+}
+
+function noise(c: AudioContext): AudioBuffer {
+  if (!noiseBuf) {
+    noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  return noiseBuf;
 }
 
 function voice(c: AudioContext, v: Voice, pitch: number, out: AudioNode) {
@@ -145,12 +240,7 @@ function voice(c: AudioContext, v: Voice, pitch: number, out: AudioNode) {
   g.gain.exponentialRampToValueAtTime(0.0001, end);
   let src: AudioScheduledSourceNode;
   if (v.n) {
-    if (!noiseBuf) {
-      noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate);
-      const d = noiseBuf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    }
-    const s = c.createBufferSource(); s.buffer = noiseBuf; src = s;
+    const s = c.createBufferSource(); s.buffer = noise(c); src = s;
   } else {
     const o = c.createOscillator();
     o.type = v.type ?? 'sine';
@@ -182,7 +272,9 @@ function duck(level: number, sec: number) {
   graph.duck.gain.setTargetAtTime(1, t + sec, 0.4);
   clearTimeout(duckTimer);
 }
+let adOn = false;
 export function setAdPlaying(on: boolean): void {
+  if (adOn !== on) { adOn = on; if (ctx) playSfx(on ? 'adStart' : 'adEnd'); }
   if (!ctx || !graph) return;
   graph.duck.gain.cancelScheduledValues(ctx.currentTime);
   graph.duck.gain.setTargetAtTime(on ? 0.0001 : 1, ctx.currentTime, 0.1);
@@ -223,6 +315,51 @@ function loadTrack(k: MusicCtx): Promise<AudioBuffer | null> {
   return p;
 }
 
+// ───────────── Âm môi trường: gió nền (nhiễu lọc) + âm rời rạc ngẫu nhiên ─────────────
+type EnvKey = 'dark' | 'day' | 'night' | 'wild';
+/** wind: [tâm lọc Hz, âm lượng, tốc độ dao động gió]; ev: [âm, giây tối thiểu, giây tối đa giữa hai lần]. */
+const ENV: Record<EnvKey, { wind: [number, number, number]; ev: [Sfx, number, number][] }> = {
+  dark:  { wind: [320, 0.5, 0.08], ev: [['gust', 5, 10]] },
+  day:   { wind: [700, 0.28, 0.12], ev: [['bird', 2.5, 7]] },
+  night: { wind: [380, 0.3, 0.1], ev: [['cricket', 1.2, 3.5], ['crackle', 0.5, 2], ['farRoar', 10, 22]] },
+  wild:  { wind: [550, 0.4, 0.1], ev: [['gust', 6, 12], ['bird', 8, 18]] },
+};
+const ENV_OF: Record<MusicCtx, EnvKey | null> = { 'menu': 'dark', 'base-day': 'day', 'base-night': 'night', 'map': 'wild', 'battle': null, 'boss': null };
+let env: { key: EnvKey; stop: () => void } | null = null;
+
+function syncEnv(key: EnvKey | null) {
+  if ((env?.key ?? null) === key) return;
+  env?.stop(); env = null;
+  if (!key || !ctx || !graph) return;
+  const c = ctx, E = ENV[key], t = c.currentTime;
+  const src = c.createBufferSource(); src.buffer = noise(c); src.loop = true;
+  const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = E.wind[0]; bp.Q.value = 0.6;
+  const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(E.wind[1] * 0.5, t + 1.5);
+  const lfo = c.createOscillator(), lg = c.createGain();
+  lfo.frequency.value = E.wind[2]; lg.gain.value = E.wind[1] * 0.35; lfo.connect(lg).connect(g.gain);
+  src.connect(bp).connect(g).connect(graph.music);
+  src.start(); lfo.start();
+  const timers = new Set<number>();
+  const arm = ([sfx, a, b]: [Sfx, number, number]) => {
+    const id = window.setTimeout(() => {
+      timers.delete(id);
+      if (!document.hidden && !adOn) playSfx(sfx, { pan: Math.random() * 1.6 - 0.8 });
+      arm([sfx, a, b]);
+    }, (a + Math.random() * (b - a)) * 1000);
+    timers.add(id);
+  };
+  E.ev.forEach(arm);
+  env = {
+    key,
+    stop: () => {
+      timers.forEach(clearTimeout);
+      const n = c.currentTime;
+      g.gain.cancelScheduledValues(n); g.gain.setValueAtTime(g.gain.value, n); g.gain.linearRampToValueAtTime(0, n + 1.2);
+      setTimeout(() => { try { src.stop(); lfo.stop(); } catch { /* đã dừng */ } g.disconnect(); }, 1400);
+    },
+  };
+}
+
 interface Playing { key: MusicCtx; gain: GainNode; stop: () => void }
 let playing: Playing | null = null;
 let baseCtx: MusicCtx = 'menu';
@@ -240,6 +377,7 @@ export function setMusicContext(k: MusicCtx | null, layer: 'base' | 'over' = 'ba
 function syncMusic() {
   const want = musicPaused > 0 || document.hidden ? null : (overCtx ?? baseCtx);
   if (!ctx || !graph) return; // chờ mở khóa
+  syncEnv(want ? ENV_OF[want] : null);
   if ((playing?.key ?? null) === want) return;
   const my = ++token;
   const old = playing; playing = null;

@@ -5,8 +5,7 @@ import { BALANCE, IDLE } from '@/core/balance';
 import { SAVE_VERSION, addResources, createInitialState, migrateGame } from '@/core/stateUtils';
 import type { AdPlacement, BuildingId, CropId, GameState, LocationId, MachineKind, ResourceId, WearSlot } from '@/core/types';
 import type { ShopOffer } from '@/data/shop';
-import { playSfx, type Sfx } from '@/audio/audio';
-import { getWeapon } from '@/data/weapons';
+import { playSfx, weaponSfx, type Sfx } from '@/audio/audio';
 import { allianceService, chatService, leaderboardService, paymentService, saveStorage, showRewardedAd, territoryService } from '@/services';
 import { SAVE_KEY } from '@/services/storage/localStorageAdapter';
 import { applyAdReward, adsLeft } from '@/systems/ads';
@@ -139,6 +138,7 @@ export const useGameStore = create<GameStore>()(
         const lootSum = (g: GameState) => (g.run ? Object.values(g.run.loot).reduce((a, b) => a + (b ?? 0), 0) + g.run.gold : 0);
         if (r.state.gold > before.gold || lootSum(r.state) > lootSum(before)) playSfx(r.state.gold > before.gold ? 'gold' : 'pickup');
         if (r.state.run?.enemy && r.state.run.enemy.defId !== before.run?.enemy?.defId) playSfx('roar');
+        if (r.state.world.explored.length > before.world.explored.length) playSfx('fog');
         if (sfx) playSfx(sfx);
         if (r.message) ui.toast(r.message);
         return true;
@@ -148,9 +148,10 @@ export const useGameStore = create<GameStore>()(
         const ui = useUiStore.getState();
         if (events.includes('dusk')) { ui.toast('🚨 Đêm đang đến! Củng cố hàng rào!', 'error'); playSfx('siren'); }
         if (events.includes('nightStart')) playSfx('roar');
-        if (events.includes('breach')) ui.toast('💥 Rào bị phá! Quái cướp lương thực và xu.', 'error');
+        if (events.includes('breach')) { ui.toast('💥 Rào bị phá! Quái cướp lương thực và xu.', 'error'); playSfx('fenceBreak'); }
+        if (events.includes('nightEnd')) playSfx('dawn');
         if (report) {
-          playSfx('newDay');
+          setTimeout(() => playSfx('newDay'), 1000);
           ui.showNightReport(report);
           void leaderboardService.submitScore(leaderboardEntryOf(get().game));
         }
@@ -158,24 +159,24 @@ export const useGameStore = create<GameStore>()(
 
       const actions: GameActions = {
         plant: (i, c) => void (apply((g) => plant(g, i, c)) && playSfx('plant')),
-        harvest: (i) => void apply((g) => harvest(g, i)),
+        harvest: (i) => void apply((g) => harvest(g, i), 'harvest'),
         buyPlot: () => void apply(buyPlot, 'buy'),
         craft: (id) => void apply((g) => craft(g, id), 'upgrade'),
-        healAtBase: () => void apply(useMedicineAtBase),
+        healAtBase: () => void apply(useMedicineAtBase, 'pickup'),
         buy: (o) => void apply((g) => buyOffer(g, o), 'buy'),
         equip: (id) => void apply((g) => equip(g, id), 'equip'),
         sellWeapon: (id) => void apply((g) => sellWeapon(g, id)),
         sellResource: (id, n) => void apply((g) => sellResource(g, id, n)),
-        startExpedition: (loc) => void apply((g) => exp.startExpedition(g, loc)),
+        startExpedition: (loc) => void apply((g) => exp.startExpedition(g, loc), 'battle'),
         attack: () => {
-          playSfx(getWeapon(get().game.equipped).usesAmmo ? 'shoot' : 'slash');
+          playSfx(weaponSfx(get().game.equipped));
           apply((g) => exp.attack(g));
         },
         useMedicine: () => void apply((g) => exp.useMedicine(g)),
         flee: () => void apply((g) => exp.flee(g)),
         proceed: () => void apply((g) => exp.proceed(g)),
         upgradeGear: (id) => void apply((g) => upgradeGear(g, id), 'upgrade'),
-        repairGear: (id) => void apply((g) => repairGear(g, id)),
+        repairGear: (id) => void apply((g) => repairGear(g, id), 'repair'),
         unequip: (slot) => void apply((g) => unequip(g, slot)),
         useItem: (id) => void apply((g) => exp.useItem(g, id)),
         build: (id) => void apply((g) => bld.startBuilding(g, id), 'upgrade'),
@@ -186,11 +187,11 @@ export const useGameStore = create<GameStore>()(
           void apply((g) => bld.speedUpBuilding(g));
         },
         assignSurvivor: (role, delta) => void apply((g) => assignSurvivor(g, role, delta)),
-        scout: (dir) => void apply((g) => wm.scout(g, dir)),
-        startTrip: (poi, squad) => void apply((g) => wm.startTrip(g, poi, Date.now(), squad)),
-        walkTo: (x, y) => void apply((g) => wm.startWalk(g, x, y)),
+        scout: (dir) => void apply((g) => wm.scout(g, dir), 'depart'),
+        startTrip: (poi, squad) => void apply((g) => wm.startTrip(g, poi, Date.now(), squad), 'depart'),
+        walkTo: (x, y) => void apply((g) => wm.startWalk(g, x, y), 'depart'),
         endWalk: () => void apply((g) => wm.endWalk(g)),
-        callHome: () => void apply((g) => wm.startReturn(g)),
+        callHome: () => void apply((g) => wm.startReturn(g), 'depart'),
         finishTrip: (poi) => {
           if (!apply((g) => wm.finishTrip(g, poi))) return;
           playSfx('pickup');
@@ -236,7 +237,7 @@ export const useGameStore = create<GameStore>()(
             if (err) return ui.toast(err, 'error');
             if (!(await showRewardedAd('energy'))) return ui.toast('Bạn cần xem đủ quảng cáo để nhận thưởng.', 'error');
           }
-          void apply((g) => buyEnergy(g, how));
+          void apply((g) => buyEnergy(g, how), 'energyOk');
         },
         purchase: async (productId) => {
           const ui = useUiStore.getState();
@@ -266,7 +267,7 @@ export const useGameStore = create<GameStore>()(
           if (w.state !== before) set({ game: trackQuests(before, w.state) });
           if (d.isNew) { playSfx('newDay'); useUiStore.getState().showDaySplash(w.state.day); }
         },
-        repairFence: (side) => void apply((g) => repairFence(g, side)),
+        repairFence: (side) => void apply((g) => repairFence(g, side), 'repair'),
         engage: () => {
           const r = spendEnergy(get().game, BALANCE.dayMonsters.energyPerEngage);
           if (!r.ok) { useUiStore.getState().toast(r.error, 'error'); return false; }
@@ -329,12 +330,12 @@ export const useGameStore = create<GameStore>()(
           useUiStore.getState().setTutorialOpen(false);
         },
         dismissOnboarding: () => set({ game: { ...get().game, onboarding: { ...get().game.onboarding, dismissed: true } } }),
-        buildMachine: (k, slot) => void apply((g) => mach.buildMachine(g, k, slot)),
+        buildMachine: (k, slot) => void apply((g) => mach.buildMachine(g, k, slot), 'place'),
         dismantleMachine: (id) => void apply((g) => mach.dismantleMachine(g, id)),
-        placeStock: (id, slot) => void apply((g) => mach.placeStock(g, id, slot)),
-        openSlot: (slot) => void apply((g) => mach.openSlot(g, slot)),
-        upgradeMachine: (id) => void apply((g) => mach.startUpgrade(g, id)),
-        refillMachine: (id) => void apply((g) => mach.refill(g, id)),
+        placeStock: (id, slot) => void apply((g) => mach.placeStock(g, id, slot), 'place'),
+        openSlot: (slot) => void apply((g) => mach.openSlot(g, slot), 'place'),
+        upgradeMachine: (id) => void apply((g) => mach.startUpgrade(g, id), 'upgrade'),
+        refillMachine: (id) => void apply((g) => mach.refill(g, id), 'pickup'),
         speedUpMachine: async (id) => {
           const err = mach.canSpeedUp(get().game, id);
           if (err) return useUiStore.getState().toast(err, 'error');

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { initAudioOnFirstGesture } from '@/audio/audio';
+import { initAudioOnFirstGesture, playSfx } from '@/audio/audio';
 import { useUiStore } from '@/store/uiStore';
 import {
   cloudEnabled, currentUser, pullMerge, switchAccount, resetPassword, setNewPassword, signIn, signInGoogle, signInGuest, signUp, startAutosync, supabase,
@@ -55,6 +55,7 @@ function Login({ recovery, onDone }: { recovery: boolean; onDone: () => void }) 
     localStorage.setItem(TERMS_KEY, '1');
     localStorage.setItem(REMEMBER_KEY, remember ? '1' : '0');
     sessionStorage.setItem(ALIVE_KEY, '1');
+    playSfx('login');
     onDone();
   };
   const soon = () => setMsg({ text: SOON });
