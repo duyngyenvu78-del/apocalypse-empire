@@ -72,7 +72,7 @@ export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: numb
 
     let raf = 0, last = performance.now();
     const loop = (now: number) => {
-      s.update((now - last) / 1000);
+      if (!useUiStore.getState().tutorialOpen) s.update((now - last) / 1000); // hướng dẫn: quái đứng yên
       last = now;
       s.draw(ctx);
       raf = requestAnimationFrame(loop);

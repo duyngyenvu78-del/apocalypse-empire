@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { initAudioOnFirstGesture } from '@/audio/audio';
 import { useUiStore } from '@/store/uiStore';
 import {
-  cloudEnabled, currentUser, pullMerge, resetPassword, setNewPassword, signIn, signInGoogle, signInGuest, signUp, startAutosync, supabase,
+  cloudEnabled, currentUser, pullMerge, switchAccount, resetPassword, setNewPassword, signIn, signInGoogle, signInGuest, signUp, startAutosync, supabase,
 } from '@/services/cloud';
 import { Intro } from './Intro';
 import { Backdrop } from './Backdrop';
@@ -132,10 +132,15 @@ export function EntryGate({ children }: { children: ReactNode }) {
     if (user) {
       sessionStorage.setItem(ALIVE_KEY, '1');
       setStage('sync');
+      await switchAccount(user.id); // mỗi tài khoản một save riêng
       await Promise.race([pullMerge().catch(() => {}), new Promise((r) => setTimeout(r, 6000))]);
       return setStage('enter');
     }
-    setStage(!cloudEnabled && localStorage.getItem(OFFLINE_KEY) && localStorage.getItem(TERMS_KEY) === '1' ? 'enter' : 'login');
+    if (!cloudEnabled && localStorage.getItem(OFFLINE_KEY) && localStorage.getItem(TERMS_KEY) === '1') {
+      await switchAccount('guest');
+      return setStage('enter');
+    }
+    setStage('login');
   }, [recovery]);
 
   const afterIntro = useCallback(() => {
@@ -143,6 +148,17 @@ export function EntryGate({ children }: { children: ReactNode }) {
     setFromIntro(true);
     void proceed();
   }, [proceed]);
+
+  // Đăng xuất: xóa cờ nhớ phiên/tự vào game rồi quay về màn Đăng nhập (save giữ nguyên).
+  const sessionEnd = useUiStore((s) => s.sessionEnd);
+  useEffect(() => {
+    if (!sessionEnd) return;
+    localStorage.removeItem(REMEMBER_KEY);
+    localStorage.removeItem(OFFLINE_KEY);
+    sessionStorage.removeItem(ALIVE_KEY);
+    setFromIntro(false);
+    setStage('login');
+  }, [sessionEnd]);
 
   useEffect(() => { if (stage === 'game' && cloudEnabled) return startAutosync(); }, [stage]);
 

@@ -36,6 +36,12 @@ interface UiStore {
   /** Kênh chat muốn mở sẵn (n tăng mỗi lần yêu cầu để ChatPanel đổi kênh dù cùng giá trị). */
   chatTarget: { channel: ChatChannel; n: number };
   openChat: (channel: ChatChannel) => void;
+  /** Hướng dẫn spotlight đang chạy (tạm dừng đồng hồ & quái). */
+  tutorialOpen: boolean;
+  setTutorialOpen: (o: boolean) => void;
+  /** Tăng mỗi lần đăng xuất để EntryGate quay về màn Đăng nhập. */
+  sessionEnd: number;
+  endSession: () => void;
   setTab: (t: TabId) => void;
   setBaseSub: (s: 'farm' | 'work' | 'mach' | 'bld') => void;
   toast: (text: string, kind?: Toast['kind']) => void;
@@ -67,6 +73,13 @@ export const useUiStore = create<UiStore>((set, get) => ({
   setChatOpen: (chatOpen) => set({ chatOpen }),
   chatTarget: { channel: 'world', n: 0 },
   openChat: (channel) => set({ chatOpen: true, chatTarget: { channel, n: get().chatTarget.n + 1 } }),
+  tutorialOpen: false,
+  setTutorialOpen: (tutorialOpen) => set({ tutorialOpen }),
+  sessionEnd: 0,
+  endSession: () => set({
+    tab: 'map', baseSub: 'farm', toasts: [], nightReport: null, daySplash: null, idlePopup: false, topupOpen: false,
+    energyOpen: false, chatOpen: false, introOpen: false, storyOpen: false, tutorialOpen: false, sessionEnd: get().sessionEnd + 1,
+  }),
   setTab: (tab) => set({ tab }),
   setBaseSub: (baseSub) => set({ baseSub }),
   toast: (text, kind = 'ok') => {

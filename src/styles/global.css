@@ -374,3 +374,10 @@ button.plot { color: inherit; }
 .story-foot { position: absolute; left: 0; right: 0; bottom: max(28px, env(safe-area-inset-bottom)); display: flex; justify-content: center; }
 .story-next { min-height: 44px; opacity: .85; }
 @media (prefers-reduced-motion: reduce) { .story-text, .story-text p { transition: none; animation: none; } }
+
+/* ---------- Hướng dẫn spotlight ---------- */
+.tour { position: fixed; inset: 0; z-index: 900; }
+.tour-mask { position: absolute; inset: 0; pointer-events: none; }
+.tour-ring { position: absolute; border: 2px solid #ffe27a; border-radius: 10px; box-shadow: 0 0 14px #ffe27a88; pointer-events: none; }
+.tour-tip { position: absolute; overflow-y: auto; background: var(--panel); border: 1px solid #ffe27a; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 8px 24px #000a; }
+.tour-tip p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }

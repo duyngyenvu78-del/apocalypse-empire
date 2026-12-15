@@ -337,6 +337,8 @@ export interface GameState {
   onboarding: { claimed: number; dismissed: boolean };
   /** Đã xem màn cốt truyện mở đầu (save cũ mặc định true). */
   seenPrologue: boolean;
+  /** Đã xem/bỏ qua hướng dẫn spotlight (save cũ mặc định true). */
+  seenTutorial: boolean;
   /** Chuyến đi đang diễn ra (null khi ở căn cứ). */
   run: Run | null;
 }

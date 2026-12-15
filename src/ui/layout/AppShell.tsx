@@ -2,7 +2,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { isMuted, playSfx, setMuted, subscribeMuted } from '@/audio/audio';
 import { BALANCE, foodNeedOf, maxHpOf } from '@/core/balance';
 import { isNightAt } from '@/systems/clock';
-import { useActions, useGame } from '@/store/gameStore';
+import { useActions, useGame, useGameStore } from '@/store/gameStore';
+import { Tutorial } from '../components/Tutorial';
 import { type TabId, useUiStore } from '@/store/uiStore';
 import { AdOverlay } from '../components/AdOverlay';
 import { ProgressBar } from '../components/ProgressBar';
@@ -55,9 +56,9 @@ function TopBar() {
   const dusk = !night && C.daySec - t <= C.duskWarnSec;
   return (
     <>
-    <header className="topbar">
+    <header className="topbar" data-tour="topbar">
       <div className="topbar-row">
-        <button className="avatar-btn" aria-label="Hồ sơ" onClick={() => setOpen(true)}>
+        <button className="avatar-btn" data-tour="avatar" aria-label="Hồ sơ" onClick={() => setOpen(true)}>
           <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.cosmetics.equipped.character} size={40} />
         </button>
         <div className="day-badge">NGÀY <b>{g.day}</b></div>
@@ -123,6 +124,10 @@ export function AppShell() {
   const act = useActions();
   const chatOpen = useUiStore((s) => s.chatOpen);
   const setChatOpen = useUiStore((s) => s.setChatOpen);
+  const tutorialOpen = useUiStore((s) => s.tutorialOpen);
+
+  // Người mới: tự chạy hướng dẫn khi vào game lần đầu.
+  useEffect(() => { if (!useGameStore.getState().game.seenTutorial) useUiStore.getState().setTutorialOpen(true); }, []);
 
   // Đồng hồ ngày-đêm: chỉ chạy khi game đang hiển thị; mở game / quay lại tab thì chốt ngày thật.
   useEffect(() => {
@@ -131,7 +136,7 @@ export function AppShell() {
     const id = setInterval(() => {
       const now = performance.now(), dt = (now - last) / 1000;
       last = now;
-      if (!document.hidden) { act.checkDays(); act.tick(dt); }
+      if (!document.hidden) { act.checkDays(); if (!useUiStore.getState().tutorialOpen) act.tick(dt); }
     }, 1000);
     // Ẩn/đóng tab: chốt mốc thời gian (lưu lastSeen/energyAt); hiện lại: tính thời gian trôi qua + popup thu hoạch.
     const onVis = () => { last = performance.now(); if (!document.hidden) act.checkDays(); act.syncTime(); };
@@ -165,7 +170,7 @@ export function AppShell() {
           </main>
           <nav className="tabbar">
             {TABS.map((t) => (
-              <button key={t.id} className={`${tab === t.id ? 'on' : ''} ${guideTab === t.id && tab !== t.id ? 'guide-pulse' : ''}`} onClick={() => setTab(t.id)}>
+              <button key={t.id} data-tour={`tab-${t.id}`} className={`${tab === t.id ? 'on' : ''} ${guideTab === t.id && tab !== t.id ? 'guide-pulse' : ''}`} onClick={() => setTab(t.id)}>
                 <span className="ico">{t.icon}</span>
                 {t.label}
                 {t.id === 'quests' && claimable > 0 && <i className="dot" />}
@@ -184,6 +189,7 @@ export function AppShell() {
       <DaySplash />
       <Toasts />
       <AdOverlay />
+      {tutorialOpen && <Tutorial />}
     </div>
   );
 }

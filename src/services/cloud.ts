@@ -5,7 +5,8 @@
  */
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 import { useGameStore } from '@/store/gameStore';
-import { getSaveTs, SAVE_KEY, SAVE_TS_KEY, setSaveTs } from './storage/localStorageAdapter';
+import { createInitialState } from '@/core/stateUtils';
+import { getSaveTs, saveKeyOf, setActiveSaveId, setSaveTs } from './storage/localStorageAdapter';
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -52,17 +53,22 @@ export async function linkEmail(email: string, password: string): Promise<void> 
 export async function linkGoogle(): Promise<void> {
   fail((await sb().auth.linkIdentity({ provider: 'google', options: { redirectTo: location.origin } })).error);
 }
-/** Đăng xuất và xoá save cục bộ để tài khoản khác trên máy này không bị trộn dữ liệu. */
-export async function signOutAndWipe(): Promise<void> {
+/** Chuyển sang save của tài khoản `id` ("guest" khi chưa đăng nhập). Chưa có save thì bắt đầu mới — không bao giờ dùng lẫn save tài khoản khác. */
+export async function switchAccount(id: string): Promise<void> {
+  setActiveSaveId(id);
+  if (localStorage.getItem(saveKeyOf()) !== null) await useGameStore.persist.rehydrate();
+  else useGameStore.setState({ game: createInitialState() });
+}
+
+/** Lưu lần cuối + đồng bộ cloud rồi đăng xuất. KHÔNG xóa save cục bộ. */
+export async function signOutKeepSave(): Promise<void> {
+  useGameStore.getState().actions.syncTime();
   await push().catch(() => {});
-  await supabase?.auth.signOut();
-  localStorage.removeItem(SAVE_KEY);
-  localStorage.removeItem(SAVE_TS_KEY);
-  location.reload();
+  await supabase?.auth.signOut({ scope: 'local' }).catch(() => {});
 }
 
 async function push(): Promise<void> {
-  const raw = localStorage.getItem(SAVE_KEY);
+  const raw = localStorage.getItem(saveKeyOf());
   const user = await currentUser();
   if (!raw || !user) return;
   const { error } = await sb().from('saves').upsert({
@@ -79,10 +85,10 @@ export async function pullMerge(): Promise<void> {
   if (!supabase || !user) return;
   const { data, error } = await supabase.from('saves').select('data, updated_at').eq('user_id', user.id).maybeSingle();
   if (error) return;
-  const hasLocal = localStorage.getItem(SAVE_KEY) !== null;
+  const hasLocal = localStorage.getItem(saveKeyOf()) !== null;
   const cloudTs = data ? Date.parse(data.updated_at) : 0;
   if (data && cloudTs > (hasLocal ? getSaveTs() : 0)) {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(data.data));
+    localStorage.setItem(saveKeyOf(), JSON.stringify(data.data));
     await useGameStore.persist.rehydrate();
     setSaveTs(cloudTs);
   } else if (hasLocal) {

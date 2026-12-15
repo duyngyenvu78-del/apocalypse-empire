@@ -5,14 +5,47 @@ import { myAllianceName } from '@/systems/territory';
 import { getCosmetic } from '@/data/cosmetics';
 import { useGame } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
-import { cloudEnabled, currentUser, isGuest, linkEmail, linkGoogle, signOutAndWipe } from '@/services/cloud';
+import { cloudEnabled, currentUser, isGuest, linkEmail, linkGoogle, signOutKeepSave } from '@/services/cloud';
 import type { User } from '@supabase/supabase-js';
 import { Avatar } from './Avatar';
 import { Modal } from './Modal';
 import { fmt } from '../format';
 
 const DOW = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
-/** Tài khoản đám mây: hiện email, cho khách liên kết email/Google, đăng xuất. */
+/** Đăng xuất: hộp xác nhận (khách bị cảnh báo mất tiến độ + nút Liên kết). Save được lưu/đồng bộ lần cuối và KHÔNG bị xóa. */
+function LogoutRow({ guest, onLink }: { guest: boolean; onLink: () => void }) {
+  const [ask, setAsk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const doLogout = async () => {
+    setBusy(true);
+    try { await signOutKeepSave(); } catch { /* vẫn đăng xuất cục bộ */ }
+    useUiStore.getState().endSession();
+  };
+  return (
+    <>
+      <div className="item">
+        <div className="grow muted">Tài khoản</div>
+        <button className="btn sm danger" onClick={() => setAsk(true)}>Đăng xuất</button>
+      </div>
+      {ask && (
+        <div className="overlay" style={{ zIndex: 60 }} onClick={(e) => { e.stopPropagation(); setAsk(false); }}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3>Đăng xuất?</h3>
+            {guest && <p style={{ color: '#ffb0a6' }}>Tài khoản khách không thể khôi phục sau khi đăng xuất — hãy liên kết email/Google trước.</p>}
+            <p className="muted">Tiến độ sẽ được lưu lại trước khi thoát.</p>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              {guest && <button className="btn primary grow" disabled={busy} onClick={() => { setAsk(false); onLink(); }}>Liên kết</button>}
+              <button className="btn danger grow" disabled={busy} onClick={() => void doLogout()}>{busy ? '...' : 'Đăng xuất'}</button>
+              <button className="btn grow" disabled={busy} onClick={() => setAsk(false)}>Hủy</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Tài khoản đám mây: hiện email, cho khách liên kết email/Google; luôn có nút Đăng xuất. */
 function AccountRow() {
   const [user, setUser] = useState<User | null>(null);
   const [form, setForm] = useState(false);
@@ -20,15 +53,13 @@ function AccountRow() {
   const [pw, setPw] = useState('');
   const [msg, setMsg] = useState('');
   useEffect(() => { void currentUser().then(setUser); }, []);
-  if (!cloudEnabled || !user) return null;
+  if (!cloudEnabled || !user) return <LogoutRow guest={false} onLink={() => {}} />;
   const guest = isGuest(user);
   const run = async (fn: () => Promise<void>, ok?: string) => { try { await fn(); setMsg(ok ?? ''); } catch (e) { setMsg((e as Error).message); } };
   return (
     <div className="card" style={{ marginTop: 10 }}>
-      <div className="row" style={{ gap: 8 }}>
-        <div className="grow"><span className="muted">Tài khoản</span><br /><b>{guest ? '👤 Khách (chưa liên kết)' : user.email ?? 'Google'}</b></div>
-        <button className="btn sm danger" onClick={() => { if (!guest || confirm('Khách đăng xuất sẽ mất tiến độ nếu chưa liên kết tài khoản. Tiếp tục?')) void signOutAndWipe(); }}>Đăng xuất</button>
-      </div>
+      <div className="grow"><span className="muted">Tài khoản</span><br /><b>{guest ? '👤 Khách (chưa liên kết)' : user.email ?? 'Google'}</b></div>
+      <LogoutRow guest={guest} onLink={() => setForm(true)} />
       {guest && !form && (
         <div className="row" style={{ gap: 8, marginTop: 8 }}>
           <button className="btn sm grow" onClick={() => setForm(true)}>Liên kết email</button>
@@ -90,6 +121,10 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
       <div className="item">
         <div className="grow muted">Cốt truyện</div>
         <button className="btn sm" onClick={() => { useUiStore.getState().setStoryOpen(true); onClose(); }}>📖 Xem lại cốt truyện</button>
+      </div>
+      <div className="item">
+        <div className="grow muted">Hướng dẫn</div>
+        <button className="btn sm" onClick={() => { onClose(); useUiStore.getState().setTutorialOpen(true); }}>🧭 Xem lại hướng dẫn</button>
       </div>
       <AccountRow />
       <div className="row" style={{ marginTop: 10, gap: 8 }}>

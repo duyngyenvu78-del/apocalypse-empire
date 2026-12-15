@@ -32,6 +32,8 @@ import { claimIdle, idleDoubleLeft, idleSync, startIdle, stopIdle } from '@/syst
 import { applyPurchase } from '@/systems/purchases';
 import { useUiStore } from './uiStore';
 
+const TUTORIAL_GOLD = 50;
+
 interface GameActions {
   plant: (plot: number, crop: CropId) => void;
   harvest: (plot: number) => void;
@@ -82,6 +84,8 @@ interface GameActions {
   claimObjective: () => void;
   dismissOnboarding: () => void;
   markPrologueSeen: () => void;
+  /** Kết thúc hướng dẫn: luôn đặt seenTutorial; chỉ hoàn thành lần đầu mới tặng xu. */
+  finishTutorial: (completed: boolean) => void;
   buildMachine: (kind: MachineKind, slot: number) => void;
   openSlot: (slot: number) => void;
   upgradeMachine: (id: string) => void;
@@ -299,6 +303,14 @@ export const useGameStore = create<GameStore>()(
         claimQuest: (id) => void (apply((g) => claimQuest(g, id)) && playSfx('gold')),
         claimObjective: () => void (apply(claimObjective) && playSfx('gold')),
         markPrologueSeen: () => { if (!get().game.seenPrologue) set({ game: { ...get().game, seenPrologue: true } }); },
+        finishTutorial: (completed) => {
+          const g = get().game;
+          if (!g.seenTutorial) {
+            set({ game: { ...g, seenTutorial: true, gold: g.gold + (completed ? TUTORIAL_GOLD : 0) } });
+            if (completed) { useUiStore.getState().toast(`🎁 Hoàn thành hướng dẫn: +${TUTORIAL_GOLD} xu`); playSfx('gold'); }
+          }
+          useUiStore.getState().setTutorialOpen(false);
+        },
         dismissOnboarding: () => set({ game: { ...get().game, onboarding: { ...get().game.onboarding, dismissed: true } } }),
         buildMachine: (k, slot) => void apply((g) => mach.buildMachine(g, k, slot)),
         openSlot: (slot) => void apply((g) => mach.openSlot(g, slot)),

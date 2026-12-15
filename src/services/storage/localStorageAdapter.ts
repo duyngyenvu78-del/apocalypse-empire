@@ -7,7 +7,7 @@ import type { StateStorage } from 'zustand/middleware';
 export const localStorageAdapter: StateStorage = {
   getItem: (key) => {
     try {
-      return localStorage.getItem(key);
+      return localStorage.getItem(realKey(key));
     } catch {
       return null;
     }
@@ -15,15 +15,16 @@ export const localStorageAdapter: StateStorage = {
   setItem: (key, value) => {
     try {
       // Đóng dấu thời gian khi nội dung save thật sự đổi (để hợp nhất với cloud: bản mới hơn thắng).
-      if (key === SAVE_KEY && localStorage.getItem(key) !== value) localStorage.setItem(SAVE_TS_KEY, String(Date.now()));
-      localStorage.setItem(key, value);
+      const k = realKey(key);
+      if (key === SAVE_KEY && localStorage.getItem(k) !== value) localStorage.setItem(saveTsKeyOf(), String(Date.now()));
+      localStorage.setItem(k, value);
     } catch {
       /* storage đầy hoặc bị chặn – bỏ qua để game vẫn chạy */
     }
   },
   removeItem: (key) => {
     try {
-      localStorage.removeItem(key);
+      localStorage.removeItem(realKey(key));
     } catch {
       /* ignore */
     }
@@ -32,5 +33,13 @@ export const localStorageAdapter: StateStorage = {
 
 export const SAVE_KEY = 'apocalypse-empire.save';
 export const SAVE_TS_KEY = 'apocalypse-empire.save.ts';
-export const getSaveTs = (): number => Number(localStorage.getItem(SAVE_TS_KEY)) || 0;
-export const setSaveTs = (t: number): void => localStorage.setItem(SAVE_TS_KEY, String(t));
+
+/** Save theo từng tài khoản: "guest" dùng khóa gốc (save có sẵn coi là của khách), tài khoản khác dùng khóa riêng theo userId. */
+let activeId = 'guest';
+export const setActiveSaveId = (id: string): void => { activeId = id; };
+export const saveKeyOf = (id: string = activeId): string => (id === 'guest' ? SAVE_KEY : `${SAVE_KEY}@${id}`);
+export const saveTsKeyOf = (id: string = activeId): string => (id === 'guest' ? SAVE_TS_KEY : `${SAVE_TS_KEY}@${id}`);
+const realKey = (key: string): string => (key === SAVE_KEY ? saveKeyOf() : key);
+
+export const getSaveTs = (): number => Number(localStorage.getItem(saveTsKeyOf())) || 0;
+export const setSaveTs = (t: number): void => localStorage.setItem(saveTsKeyOf(), String(t));
