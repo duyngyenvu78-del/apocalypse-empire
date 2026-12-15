@@ -4,6 +4,7 @@ import { useActions, useGame } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
 import { playerLevel } from '@/systems/progress';
 import { Avatar } from './Avatar';
+import { Character3D } from './Character3D';
 import { Modal } from './Modal';
 
 /** Màn Chọn nhân vật: xem trước, kỹ năng, khóa/mở theo cấp. Nhân vật miễn phí; bộ đồ đang mặc áp lên bản xem trước. */
@@ -33,7 +34,7 @@ export function CharacterModal() {
         })}
       </div>
       <div className="char-info">
-        <div className="char-prev"><Avatar characterId={c.id} outfitId={outfit} size={84} /></div>
+        <div className="char-prev" style={{ width: 150 }}><Character3D characterId={c.id} outfitId={outfit} height={190} controls /></div>
         <div className="grow">
           <b style={{ fontSize: 16 }}>{c.icon} {c.name}</b>
           <div className="muted small">Kiểu chơi: {c.style}</div>

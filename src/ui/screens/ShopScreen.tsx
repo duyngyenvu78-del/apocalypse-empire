@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { COSMETIC_PRICE } from '@/core/balance';
 import { byKind, priceOf, type Cosmetic } from '@/data/cosmetics';
 import { Avatar } from '../components/Avatar';
+import { Character3D } from '../components/Character3D';
 import { AD_DEFS, FREE_CHEST, GEAR_OFFERS, GEM_OFFERS, GOLD_OFFERS, type ShopOffer } from '@/data/shop';
 import { useActions, useGame } from '@/store/gameStore';
 import { chestStatus } from '@/systems/ads';
@@ -107,7 +108,7 @@ function OutfitShelf() {
       <Chips value={tier} onChange={setTier} items={TIER_CHIPS} />
       {pv && (
         <div className="card row" style={{ gap: 12, alignItems: 'center' }}>
-          <Avatar characterId={pv.char ?? g.equippedCharacter} outfitId={pv.id} frameId={g.cosmetics.equipped.frame} size={96} />
+          <div style={{ width: 120, flexShrink: 0 }}><Character3D characterId={pv.char ?? g.equippedCharacter} outfitId={pv.id} frameId={g.cosmetics.equipped.frame} height={170} /></div>
           <div className="grow"><b>{pv.icon} {pv.name}</b><div className="muted small">{pv.desc}</div></div>
           <button className="btn sm ghost" onClick={() => setPrev('')}>Đóng</button>
         </div>

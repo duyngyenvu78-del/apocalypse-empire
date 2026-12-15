@@ -8,6 +8,7 @@ import { Intro } from './Intro';
 import { Backdrop } from './Backdrop';
 import { Story } from './Story';
 import { useGameStore } from '@/store/gameStore';
+import { Character3D } from '../components/Character3D';
 
 const INTRO_KEY = 'apocalypse-empire.introSeen';
 const OFFLINE_KEY = 'apocalypse-empire.offline';
@@ -71,6 +72,7 @@ function Login({ recovery, onDone }: { recovery: boolean; onDone: () => void }) 
   return (
     <div className="gate login2">
       <h1 className="gate-title">APOCALYPSE<br />EMPIRE</h1>
+      <div style={{ width: 'min(240px, 60%)' }}><Character3D characterId={useGameStore.getState().game.equippedCharacter} outfitId="" height={200} optional /></div>
       <div className="login-panel">
         <form className="login-col" onSubmit={(e) => { e.preventDefault(); if (off) soon(); else void submit(); }}>
           <b>{title}</b>

@@ -8,6 +8,7 @@ import { RENAME_GEM_COST } from '@/core/balance';
 import { normalizeName, validateName } from '@/systems/cosmetics';
 import { useUiStore } from '@/store/uiStore';
 import { Avatar } from './Avatar';
+import { Character3D } from './Character3D';
 import { Modal } from './Modal';
 import { fmt } from '../format';
 
@@ -135,6 +136,7 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
           </div>
         </div>
       </div>
+      <Character3D characterId={g.equippedCharacter} outfitId={g.equippedOutfit} height={220} optional />
       <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
         <button className="btn sm" style={{ minHeight: 44 }} onClick={() => setPicking((v) => !v)}>🖼️ Avatar có sẵn</button>
         {g.profile.avatarUrl && <button className="btn sm danger" style={{ minHeight: 44 }} onClick={() => saveAvatar('')}>Xóa ảnh</button>}
