@@ -1,4 +1,4 @@
-import { BALANCE, BUILDINGS, hpScale, rewardScale } from '@/core/balance';
+import { BALANCE, BUILDINGS, DEFAULT_SKIN, STRUCT_SKIN, hpScale, rewardScale } from '@/core/balance';
 import type { BuildingId, Enemy, GameState, WeaponDef } from '@/core/types';
 import { MACHINES, machineDamage, machineRange } from '@/data/machines';
 import type { MachineView } from '@/systems/machines';
@@ -97,6 +97,7 @@ export class BaseScene {
   private t = 0;
   private shake = 0;
   private sideShake = [0, 0, 0, 0];
+  private skinKey = '';
   private respawn = 0;
   private swing = 0;
   private cooldown = 0;
@@ -115,11 +116,22 @@ export class BaseScene {
   private cssW = 0; private cssH = 0;
 
   /** Áp skin nhân vật/căn cứ đang mặc; chỉ vẽ lại nền khi skin căn cứ đổi. */
-  setLook(charId: string, baseId: string) {
+  setLook(charId: string, baseId: string, fenceSkin: string = DEFAULT_SKIN.fence, houseSkin: string = DEFAULT_SKIN.house) {
+    const key = `${baseId}|${fenceSkin}|${houseSkin}`;
+    if (key !== this.skinKey) {
+      this.skinKey = key;
+      const f = STRUCT_SKIN[fenceSkin], h = STRUCT_SKIN[houseSkin], b = baseOf(baseId);
+      this.look.baseId = ''; // buộc dựng lại nền
+      this.look.base = {
+        ...b,
+        ...(f?.c[0] ? { fence: f.c[0], fenceTop: f.c[1], post: f.c[2] } : {}),
+        ...(h?.c[0] ? { tent: h.c[0], tentDoor: h.c[1] } : {}),
+      };
+    }
     if (charId !== this.look.charId) this.look.char = characterOf(charId);
     this.look.charId = charId;
     if (baseId !== this.look.baseId) {
-      this.look.baseId = baseId; this.look.base = baseOf(baseId);
+      this.look.baseId = baseId;
       if (this.bg) this.buildBackground();
     }
   }

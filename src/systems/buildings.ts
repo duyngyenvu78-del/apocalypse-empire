@@ -1,4 +1,4 @@
-import { BALANCE, BUILDING, BUILDINGS, bLv, buildingCost } from '@/core/balance';
+import { BALANCE, BUILDING, BUILDINGS, STRUCT, STRUCT_SKIN, bLv, buildingCost, gemPriceOf, structCost } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { addResources, hasResources } from '@/core/stateUtils';
 import type { BuildingId, GameState } from '@/core/types';
@@ -52,6 +52,31 @@ export function speedUpBuilding(g: GameState, now = Date.now()): Result {
     ...g, adsDate: dayKeyOf(now), adsToday: { ...used, speedUp: (used.speedUp ?? 0) + 1 },
     buildings: { ...g.buildings, queue: { ...q, endsAt: q.endsAt - cut } },
   }, `⏩ Giảm ${Math.round(Math.min(cut, left) / 1000)} giây.`);
+}
+
+/* ---------------- Tường rào & Nhà ở (cấp 1-10, nâng tức thì) + skin thẩm mỹ ---------------- */
+export function upgradeStruct(g: GameState, k: 'fence' | 'house'): Result {
+  const lv = k === 'fence' ? g.fenceLv : g.houseLv;
+  if (lv >= STRUCT[k].maxLevel) return fail('Đã đạt cấp tối đa.');
+  const c = structCost(k, lv + 1), name = k === 'fence' ? 'Tường rào' : 'Nhà ở';
+  if (g.gold < c.gold || !hasResources(g.resources, c.res)) return fail('Không đủ xu hoặc vật liệu.');
+  return ok({ ...g, gold: g.gold - c.gold, resources: addResources(g.resources, c.res, -1), [k === 'fence' ? 'fenceLv' : 'houseLv']: lv + 1 }, `⬆️ ${name} lên cấp ${lv + 1}.`);
+}
+export const skinGemPrice = (id: string): number => gemPriceOf(STRUCT_SKIN[id]?.gems ?? 0);
+
+export function buySkin(g: GameState, id: string, how: 'gold' | 'gems'): Result {
+  const s = STRUCT_SKIN[id];
+  if (!s) return fail('Skin không tồn tại.');
+  if (g.ownedSkins.includes(id)) return fail('Bạn đã sở hữu skin này.');
+  const price = how === 'gold' ? s.gold : skinGemPrice(id);
+  if ((how === 'gold' ? g.gold : g.gems) < price) return fail(how === 'gold' ? 'Không đủ xu.' : 'Không đủ Kim cương.');
+  return ok({ ...g, [how]: g[how] - price, ownedSkins: [...g.ownedSkins, id] }, `Đã mua ${s.name}`);
+}
+export function equipSkin(g: GameState, id: string): Result {
+  const s = STRUCT_SKIN[id];
+  if (!s) return fail('Skin không tồn tại.');
+  if (!g.ownedSkins.includes(id)) return fail('Bạn chưa sở hữu skin này.');
+  return ok({ ...g, [s.kind === 'fence' ? 'equippedFenceSkin' : 'equippedHouseSkin']: id }, `Đã dùng ${s.name}`);
 }
 
 /* ---------------- Hiệu ứng (dùng ở các hệ thống khác) ---------------- */

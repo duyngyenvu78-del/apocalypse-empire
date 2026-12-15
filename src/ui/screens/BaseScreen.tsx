@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BALANCE, BUILDING, BUILDINGS, GEAR, bLv, buildingCost, foodNeedOf, maxHpOf, nightPlan, sideNeed, slotSide } from '@/core/balance';
+import { BALANCE, BUILDING, BUILDINGS, GEAR, STRUCT, STRUCT_SKINS, fenceArmorOf, fenceMaxOf, houseCapOf, houseEnergyOf, houseHealOf, structCost, bLv, buildingCost, foodNeedOf, maxHpOf, nightPlan, sideNeed, slotSide } from '@/core/balance';
 import type { GearSlot } from '@/core/types';
 import { adsUsedToday, fenceMax, fenceTotal, isNightAt, repairCost } from '@/systems/clock';
 import { MACHINES, MACHINE_LIST, machineUpgradeCost, machineUpgradeGold } from '@/data/machines';
@@ -21,7 +21,7 @@ import { fmt } from '../format';
 import { upgradeSec } from '@/core/balance';
 import { ObjectiveTracker } from '../components/ObjectiveTracker';
 import { guideOf } from '@/systems/onboarding';
-import { isUnlocked } from '@/systems/buildings';
+import { isUnlocked, skinGemPrice } from '@/systems/buildings';
 import { gearDur, gearLevel, repairCost as gearRepairCost, upgradeCap, upgradeCost } from '@/systems/gear';
 import { recipeCost, requiredArmory } from '@/systems/crafting';
 import { ProgressBar } from '../components/ProgressBar';
@@ -319,6 +319,52 @@ function Workshop() {
   );
 }
 
+/** Nâng cấp Tường rào / Nhà ở (chỉ số theo CẤP) + skin thẩm mỹ (không chỉ số). */
+function Structures() {
+  const g = useGame((s) => s);
+  const act = useActions();
+  const rows = [
+    { k: 'fence' as const, icon: '🧱', name: 'Tường rào', lv: g.fenceLv, fx: (l: number) => `Máu tối đa ×${(fenceMaxOf(1, l) / fenceMaxOf(1, 1)).toFixed(2)} · giáp −${Math.round(fenceArmorOf(l) * 100)}% sát thương` },
+    { k: 'house' as const, icon: '🏠', name: 'Nhà ở', lv: g.houseLv, fx: (l: number) => `Dân +${houseCapOf(l)} · hồi máu khi nghỉ +${Math.round(houseHealOf(l) * 100)}% · hồi năng lượng khi nghỉ +${Math.round(houseEnergyOf(l) * 100)}% (chưa kích hoạt)` },
+  ];
+  return (
+    <div className="card" style={{ marginBottom: 10 }}>
+      <b>🏰 Tường rào & Nhà ở</b>
+      {rows.map((r) => {
+        const max = r.lv >= STRUCT[r.k].maxLevel, c = structCost(r.k, r.lv + 1);
+        const can = !max && g.gold >= c.gold && hasResources(g.resources, c.res);
+        return (
+          <div className="item" key={r.k} style={{ alignItems: 'flex-start' }}>
+            <div className="icon-lg">{r.icon}</div>
+            <div className="grow">
+              <b>{r.name}</b> <span className="badge" style={{ color: 'var(--gold)' }}>Cấp {r.lv}/{STRUCT[r.k].maxLevel}</span>
+              <div className="small" style={{ color: 'var(--ok)' }}>{r.fx(r.lv)}</div>
+              {!max && <><div className="small">Cấp {r.lv + 1}: {r.fx(r.lv + 1)}</div><CostList cost={c.res} have={g.resources} /><div className="small muted">🪙 {fmt(c.gold)}</div></>}
+            </div>
+            <button className="btn gold sm" disabled={!can} onClick={() => act.upgradeStruct(r.k)}>{max ? 'Tối đa' : '⬆️ Nâng'}</button>
+          </div>
+        );
+      })}
+      <b style={{ display: 'block', marginTop: 8 }}>🎨 Skin (thuần thẩm mỹ, không có chỉ số)</b>
+      {STRUCT_SKINS.map((s) => {
+        const owned = g.ownedSkins.includes(s.id), on = (s.kind === 'fence' ? g.equippedFenceSkin : g.equippedHouseSkin) === s.id;
+        return (
+          <div className="item" key={s.id}>
+            <div className="icon-lg">{s.icon}</div>
+            <div className="grow"><b>{s.name}</b><div className="small muted">{s.kind === 'fence' ? 'Tường rào' : 'Nhà ở'}</div></div>
+            {owned
+              ? <button className="btn sm" disabled={on} onClick={() => act.equipSkin(s.id)}>{on ? 'Đang dùng' : 'Mặc'}</button>
+              : <span className="row" style={{ gap: 4 }}>
+                  <button className="btn gold sm" disabled={g.gold < s.gold} onClick={() => act.buySkin(s.id, 'gold')}>🪙 {fmt(s.gold)}</button>
+                  <button className="btn sm" disabled={g.gems < skinGemPrice(s.id)} onClick={() => act.buySkin(s.id, 'gems')}>💎 {skinGemPrice(s.id)}</button>
+                </span>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function Buildings() {
   const g = useGame((s) => s);
   const act = useActions();
@@ -328,6 +374,7 @@ function Buildings() {
   const speedLeft = (AD_DEFS.speedUp.dailyLimit ?? 0) - (adsUsedToday(g).speedUp ?? 0);
   return (
     <>
+      <Structures />
       <div className="card">
         <b>🏗️ Hàng đợi xây dựng (1 việc một lúc)</b>
         {q ? (

@@ -1,4 +1,4 @@
-import { BALANCE } from '@/core/balance';
+import { BALANCE, houseCapOf } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { addResources, toLeaderboardEntry } from '@/core/stateUtils';
 import type { GameState } from '@/core/types';
@@ -12,7 +12,7 @@ export type SurvivorRole = 'workers' | 'guards';
 /** Số dân tối đa: tăng khi mở thêm ô máy và nâng Tháp quan sát. */
 export const survivorCap = (g: GameState): number => {
   const S = BALANCE.survivors, extraSlots = Math.max(0, g.machines.open.length - BALANCE.machines.slotsInitial);
-  return S.capBase + Math.floor(extraSlots / S.slotsPerCap) + g.world.tower * S.capPerTower + fxHousing(g);
+  return S.capBase + Math.floor(extraSlots / S.slotsPerCap) + g.world.tower * S.capPerTower + fxHousing(g) + houseCapOf(g.houseLv);
 };
 export const idleSurvivors = (g: GameState): number => g.survivors.count - g.survivors.workers - g.survivors.guards;
 /** Số Tháp súng đã đặt = số lính canh tối đa. */

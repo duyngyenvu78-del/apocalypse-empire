@@ -203,9 +203,20 @@ export function nightPlan(day: number): number[] {
 }
 /** Sức máy cần có để giữ một hướng có `count` quái. */
 export const sideNeed = (day: number, count: number): number => Math.round((count * BALANCE.night.monsterHp * hpScale(day)) / BALANCE.night.hpPerPower);
-export const fenceMaxOf = (day: number): number => BALANCE.fence.maxBase + BALANCE.fence.maxPerDay * (day - 1);
+export const fenceMaxOf = (day: number, lv = 1): number => (BALANCE.fence.maxBase + BALANCE.fence.maxPerDay * (day - 1)) * (1 + STRUCT.fence.hpPerLv * (lv - 1));
 /** Máu tối đa của MỘT cạnh rào. */
-export const fenceSideMaxOf = (day: number): number => fenceMaxOf(day) / BALANCE.fence.sides;
+export const fenceSideMaxOf = (day: number, lv = 1): number => fenceMaxOf(day, lv) / BALANCE.fence.sides;
+/** Giáp rào: % sát thương quái gây lên rào bị giảm (theo CẤP rào). */
+export const fenceArmorOf = (lv: number): number => STRUCT.fence.armorPerLv * (lv - 1);
+/** Nhà ở theo CẤP: sức chứa dân, % hồi máu thêm khi nghỉ đêm, % tốc độ hồi năng lượng khi nghỉ (đã lưu giá trị, chưa có hệ thống nghỉ-hồi-năng-lượng nên chưa áp dụng). */
+export const houseCapOf = (lv: number): number => STRUCT.house.capPerLv * (lv - 1);
+export const houseHealOf = (lv: number): number => STRUCT.house.healPerLv * (lv - 1);
+export const houseEnergyOf = (lv: number): number => STRUCT.house.energyPerLv * (lv - 1);
+/** Chi phí nâng Tường rào / Nhà ở lên cấp `to`: xu = gold × growth^(to-2); vật liệu = res × to. */
+export const structCost = (k: 'fence' | 'house', to: number): { gold: number; res: Partial<Record<ResourceId, number>> } => {
+  const d = STRUCT[k];
+  return { gold: Math.round(d.gold * d.growth ** (to - 2)), res: Object.fromEntries(Object.entries(d.res).map(([r, v]) => [r, (v ?? 0) * to])) as Partial<Record<ResourceId, number>> };
+};
 export const upgradeGold = (base: number, level: number): number => Math.round(base * BALANCE.machines.upgradeGoldGrowth ** (level - 1));
 export const upgradeSec = (level: number): number => Math.round(BALANCE.machines.upgradeSecBase * BALANCE.machines.upgradeSecGrowth ** (level - 1));
 
@@ -380,6 +391,27 @@ export const QUESTS: QuestDef[] = [
   { id: 'q_harvest', title: 'Thu hoạch 2 ô đất', icon: '🌾', metric: 'harvest', target: 2, reward: { gems: 2 } },
   { id: 'q_survive', title: 'Sống sót thêm 1 ngày', icon: '🌙', metric: 'days', target: 1, reward: { resources: { fragLegend: 1, medicine: 1 } } },
 ];
+
+/* ============================ NÂNG CẤP TƯỜNG RÀO & NHÀ Ở (cấp 1-10, tức thì, xu + vật liệu) ============================ */
+export const STRUCT = {
+  fence: { maxLevel: 10, gold: 150, growth: 1.55, res: { wood: 6, scrap: 6 } as Partial<Record<ResourceId, number>>, hpPerLv: 0.2, armorPerLv: 0.04 }, // cấp 10: máu ×2.8, giáp 36%
+  house: { maxLevel: 10, gold: 120, growth: 1.5, res: { wood: 6, scrap: 4 } as Partial<Record<ResourceId, number>>, capPerLv: 1, healPerLv: 0.02, energyPerLv: 0.05 },
+};
+
+/** Skin Tường rào / Nhà ở: THUẦN THẨM MỸ (không chỉ số). gold hoặc gems (giá gốc, nhân gemPriceMult khi bán) ; mặc định gold = 0. */
+export interface StructSkin { id: string; kind: 'fence' | 'house'; name: string; icon: string; gold: number; gems: number; c: [string, string, string] }
+export const STRUCT_SKINS: StructSkin[] = [
+  { id: 'fence_wood', kind: 'fence', name: 'Rào Gỗ', icon: '🪵', gold: 0, gems: 0, c: ['', '', ''] },
+  { id: 'fence_steel', kind: 'fence', name: 'Rào Thép Gia Cố', icon: '⛓️', gold: 900, gems: 40, c: ['#6b7580', '#aab6c2', '#3a424a'] },
+  { id: 'fence_concrete', kind: 'fence', name: 'Tường Bê Tông Quân Sự', icon: '🧱', gold: 2200, gems: 80, c: ['#7d7f78', '#b5b7ac', '#4c4d48'] },
+  { id: 'fence_tech', kind: 'fence', name: 'Lưới Điện Công Nghệ Cao', icon: '⚡', gold: 5000, gems: 140, c: ['#26e6ff', '#c8fbff', '#16334a'] },
+  { id: 'house_tent', kind: 'house', name: 'Lều Dã Chiến', icon: '⛺', gold: 0, gems: 0, c: ['', '', ''] },
+  { id: 'house_container', kind: 'house', name: 'Nhà Container', icon: '📦', gold: 900, gems: 40, c: ['#b5562f', '#2a1a14', '#8a3f20'] },
+  { id: 'house_bunker', kind: 'house', name: 'Boong-ke Thép', icon: '🛡️', gold: 2200, gems: 80, c: ['#58626c', '#20262c', '#3a424a'] },
+  { id: 'house_villa', kind: 'house', name: 'Biệt Thự Năng Lượng Mặt Trời', icon: '☀️', gold: 5000, gems: 140, c: ['#e8e2c8', '#2a4a7a', '#3c6fd0'] },
+];
+export const STRUCT_SKIN: Record<string, StructSkin> = Object.fromEntries(STRUCT_SKINS.map((s) => [s.id, s]));
+export const DEFAULT_SKIN = { fence: 'fence_wood', house: 'house_tent' } as const;
 
 /* ============================ TRANG TRÍ (Kim cương, thuần thẩm mỹ) ============================ */
 export const COSMETIC_PRICE: Record<string, number> = {

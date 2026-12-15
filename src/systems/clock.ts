@@ -1,4 +1,4 @@
-import { BALANCE, atkScale, fenceMaxOf, fenceSideMaxOf, foodNeedOf, hpScale, maxHpOf, nightCount, nightPlan, rewardScale, slotSide } from '@/core/balance';
+import { BALANCE, atkScale, fenceArmorOf, fenceMaxOf, fenceSideMaxOf, houseHealOf, foodNeedOf, hpScale, maxHpOf, nightCount, nightPlan, rewardScale, slotSide } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { clampHp } from '@/core/stateUtils';
 import type { CycleState, GameState, NightState } from '@/core/types';
@@ -61,7 +61,7 @@ export function checkDailyReset(s: GameState, now = Date.now()): DailyResult {
       ...s, day, bestDay: Math.max(s.bestDay, day), dayKey: key,
       adsToday: {}, adsDate: key,
       energy: Math.max(s.energy, BALANCE.energyPerDay),
-      fenceSides: s.fenceSides.map((h) => Math.min(fenceSideMaxOf(day), h)),
+      fenceSides: s.fenceSides.map((h) => Math.min(fenceSideMaxOf(day, s.fenceLv), h)),
     },
   };
 }
@@ -168,7 +168,7 @@ function nightStep(g: GameState, seg: number, elapsed: number, events: ClockEven
   if (alive > 0) {
     let lost = 0, broke = false;
     for (let i = 0; i < sides.length; i++) {
-      const loss = Math.min(sides[i], aliveBy[i] * n.monsterFenceDps * atkScale(nt.day) * seg);
+      const loss = Math.min(sides[i], aliveBy[i] * n.monsterFenceDps * atkScale(nt.day) * seg * (1 - fenceArmorOf(g.fenceLv)));
       sides[i] -= loss; lost += loss;
       if (aliveBy[i] > 0 && sides[i] <= 0.01) broke = true;
     }
@@ -176,7 +176,7 @@ function nightStep(g: GameState, seg: number, elapsed: number, events: ClockEven
     if (broke && !nt.breached) {
       const keep = 1 - fxStorage(g), goldLost = Math.round(gold * n.breachGoldPct * keep), foodLost = Math.round(food * n.breachFoodPct * keep);
       gold -= goldLost; food -= foodLost;
-      for (let i = 0; i < sides.length; i++) if (sides[i] <= 0.01) sides[i] = Math.round(fenceSideMaxOf(nt.day) * BALANCE.fence.minAfterBreach);
+      for (let i = 0; i < sides.length; i++) if (sides[i] <= 0.01) sides[i] = Math.round(fenceSideMaxOf(nt.day, g.fenceLv) * BALANCE.fence.minAfterBreach);
       // Quái cướp xong bỏ đi: đêm này không bị đập thêm, game tiếp tục.
       nt = { ...nt, breached: true, goldLost, foodLost, total: nt.killed, spawned: nt.killed, dirTotal: [...nt.dirKilled], dirSpawned: [...nt.dirKilled], attacking: false };
       events.push('breach');
@@ -203,12 +203,12 @@ function endNight(g0: GameState): { state: GameState; report: NightReport } {
   let hp = g.hp, food = g.resources.food + fxKitchen(g), restHeal = 0, starved = false;
   const meds = fxClinicMeds(g);
   lines.push(nightCount(day) > 0 ? `🧟 Hạ ${kills} quái.` : '🌙 Đêm yên tĩnh, không có quái tấn công.');
-  if (nt && nt.fenceLost >= 1) lines.push(`🧱 Rào hư ${Math.round(nt.fenceLost)} máu (còn ${Math.round(fenceTotal(g))}/${fenceMaxOf(g.day)}).`);
+  if (nt && nt.fenceLost >= 1) lines.push(`🧱 Rào hư ${Math.round(nt.fenceLost)} máu (còn ${Math.round(fenceTotal(g))}/${Math.round(fenceMaxOf(g.day, g.fenceLv))}).`);
   if (nt?.breached) lines.push(`💥 Rào bị phá! Mất ${nt.foodLost} 🥫 và ${nt.goldLost} 🪙. Hãy sửa rào và nâng cấp máy.`);
   if (fxKitchen(g) > 0) lines.push(`🍳 Bếp nấu thêm ${fxKitchen(g)} 🥫.`);
   if (food >= need) {
     food -= need;
-    restHeal = Math.round(max * (BALANCE.nightRestHealPct + fxClinicHeal(g)));
+    restHeal = Math.round(max * (BALANCE.nightRestHealPct + fxClinicHeal(g) + houseHealOf(g.houseLv)));
     hp += restHeal;
     lines.push(`🥫 Ăn ${need} lương thực.`, `😴 Nghỉ ngơi hồi ${restHeal} máu.`);
   } else {
@@ -241,7 +241,7 @@ function advance(g: GameState, seg: number, events: ClockEvent[]): GameState {
     out = {
       ...out,
       plots: out.plots.some((p) => p.cropId) ? out.plots.map((p) => (p.cropId ? { ...p, grown: p.grown + seg * (1 + fxGreenhouse(out)) } : p)) : out.plots,
-      fenceSides: out.fenceSides.map((h) => Math.min(fenceSideMaxOf(out.day), h + (BALANCE.fence.dayRegenPerSec / BALANCE.fence.sides) * seg)),
+      fenceSides: out.fenceSides.map((h) => Math.min(fenceSideMaxOf(out.day, out.fenceLv), h + (BALANCE.fence.dayRegenPerSec / BALANCE.fence.sides) * seg)),
     };
     if (!cyc.warned && t1 >= C.daySec - C.duskWarnSec) { out = { ...out, cycle: { ...out.cycle, warned: true } }; events.push('dusk'); }
   } else out = nightStep(out, seg, (t0 + t1) / 2 - C.daySec, events);
@@ -285,8 +285,8 @@ export function settleOpenedGame(s: GameState): ClockResult {
   return { state: g, events, report };
 }
 
-export const fenceMax = (s: GameState): number => fenceMaxOf(s.day);
-export const fenceSideMax = (s: GameState): number => fenceSideMaxOf(s.day);
+export const fenceMax = (s: GameState): number => Math.round(fenceMaxOf(s.day, s.fenceLv));
+export const fenceSideMax = (s: GameState): number => fenceSideMaxOf(s.day, s.fenceLv);
 export const fenceTotal = (s: GameState): number => s.fenceSides.reduce((a, b) => a + b, 0);
 /** Cạnh rào đã hỏng (còn thiếu ≥ 1 máu). */
 export const sideDamaged = (s: GameState, side: number): boolean => fenceSideMax(s) - (s.fenceSides[side] ?? 0) >= 1;

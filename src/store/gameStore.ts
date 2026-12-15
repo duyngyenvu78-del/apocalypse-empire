@@ -79,6 +79,9 @@ interface GameActions {
   closeRun: () => void;
   watchAd: (placement: AdPlacement) => Promise<void>;
   doubleRest: (restHeal: number) => Promise<boolean>;
+  upgradeStruct: (k: 'fence' | 'house') => void;
+  buySkin: (id: string, how: 'gold' | 'gems') => void;
+  equipSkin: (id: string) => void;
   buyCosmetic: (id: string) => void;
   equipCosmetic: (id: string) => void;
   buyAllianceItem: (id: string) => void;
@@ -303,6 +306,9 @@ export const useGameStore = create<GameStore>()(
           return apply((s) => doubleRest(s, restHeal));
         },
 
+        upgradeStruct: (k) => void apply((g) => bld.upgradeStruct(g, k)),
+        buySkin: (id, how) => void apply((g) => bld.buySkin(g, id, how)),
+        equipSkin: (id) => void apply((g) => bld.equipSkin(g, id)),
         buyCosmetic: (id) => void apply((g) => buyCosmetic(g, id)),
         equipCosmetic: (id) => void apply((g) => equipCosmetic(g, id)),
         buyAllianceItem: (id) => void apply((g) => buyAllianceItem(g, id)),

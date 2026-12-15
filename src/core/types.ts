@@ -332,6 +332,12 @@ export interface GameState {
   survivors: { count: number; workers: number; guards: number };
   /** Máu từng cạnh rào [trên, phải, dưới, trái]; mỗi cạnh tối đa = fenceMaxOf(day) / 4. */
   fenceSides: number[];
+  /** Cấp Tường rào / Nhà ở (1-10) – chỉ số đến từ cấp; skin thuần thẩm mỹ. */
+  fenceLv: number;
+  houseLv: number;
+  ownedSkins: string[];
+  equippedFenceSkin: string;
+  equippedHouseSkin: string;
   cycle: CycleState;
   world: WorldState;
   territory: TerritoryState;
