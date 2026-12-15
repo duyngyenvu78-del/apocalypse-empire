@@ -20,6 +20,23 @@ export const BALANCE = {
     growSecPerDay: 90, // 1 "growDays" của cây = bấy nhiêu giây ban ngày
   },
 
+  /** Chiến đấu bên trong công trình (PoiScene). hits = số đòn gốc để hạ; spd = ô/giây; dmg = sát thương lên người chơi. */
+  poi: {
+    monsters: {
+      norm: { hits: 3, spd: 1.75, dmg: 9, size: 1 }, // Walker / Crawler
+      fast: { hits: 2, spd: 3.0, dmg: 7, size: 0.85 }, // Runner
+      tank: { hits: 7, spd: 1.3, dmg: 14, size: 1.25 }, // Brute
+      boss: { hits: 28, spd: 1.55, dmg: 28, size: 1.9 }, // Mutant Boss
+      spit: { hits: 3, spd: 1.35, dmg: 8, size: 1.0 }, // Spitter: bắn axit tầm xa
+      riot: { hits: 6, spd: 1.45, dmg: 12, size: 1.1 }, // Riot Zombie: giáp chống bạo động
+    },
+    riotArmor: 0.35, // giảm sát thương nhận vào khi giáp còn nguyên
+    riotArmorBreak: 0.5, // dưới tỉ lệ máu này giáp vỡ -> giảm còn một nửa
+    crawlerChance: 0.3, // tỉ lệ quái thường là Crawler (bò)
+    spitter: { range: 5.6, keep: 3.4, cooldown: 2.4, windup: 0.55, projSpeed: 5.2, dmg: 8, life: 1.6 },
+    drum: { hits: 2, radius: 2.4, monsterHits: 5, playerDmg: 20, allyKnock: 6 }, // thùng phuy nổ: sát thương lan
+  },
+
   /** Quái ban ngày: ít, chậm, đánh tốn năng lượng, có thưởng. */
   dayMonsters: {
     limitBase: 2, extraEveryDays: 10, maxExtra: 2,

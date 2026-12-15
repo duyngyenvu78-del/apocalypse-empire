@@ -11,7 +11,9 @@ import type { Friend } from '@/services/remote/types';
 import { showRewardedAd } from '@/services';
 import { useActions, useGame } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
-import { guardiansOf } from '@/systems/worldmap';
+import { BALANCE } from '@/core/balance';
+import { drawMonster, type Species } from './monsterArt';
+import { bakeDecor, drawAmbience, drawBoom, drawDrum } from './poiScenery';
 
 interface Item { icon: string; text: string; res?: string; n?: number; gold?: number }
 interface Spot { prop: Prop; items: Item[]; done: boolean; wave: number }
@@ -20,20 +22,18 @@ interface Fighter {
   x: number; y: number; vx: number; vy: number; kx: number; ky: number;
   aim: number; atk: number; moving: boolean; dirX: number; dirY: number;
 }
-type MonKind = 'norm' | 'fast' | 'tank' | 'boss';
-interface Mon { icon: string; kind: MonKind; max: number; spd: number; dmg: number; size: number; x: number; y: number; hp: number; path: [number, number][]; repath: number; dead: number; hit: number; kx: number; ky: number; atkcd: number }
+type MonKind = 'norm' | 'fast' | 'tank' | 'boss' | 'spit' | 'riot';
+interface Mon { sp: Species; seed: number; face: 1 | -1; atkA: number; charge: number; shot: number; mv: boolean; kind: MonKind; max: number; spd: number; dmg: number; size: number; x: number; y: number; hp: number; path: [number, number][]; repath: number; dead: number; hit: number; kx: number; ky: number; atkcd: number }
 interface Pop { x: number; y: number; text: string; color: string; t: number; big?: boolean }
-interface Fx { k: 'slash' | 'tracer' | 'spark'; x: number; y: number; x2: number; y2: number; a: number; t: number; life: number }
+interface Drum { x: number; y: number; hp: number; wob: number; gone: boolean; fuse: number }
+interface Acid { x: number; y: number; vx: number; vy: number; life: number; dmg: number }
+interface Fx { k: 'slash' | 'tracer' | 'spark' | 'boom'; x: number; y: number; x2: number; y2: number; a: number; t: number; life: number }
 type WType = 'knife' | 'club' | 'sword' | 'gun';
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 const COOLDOWN: Record<WType, number> = { knife: 0.26, club: 0.5, sword: 0.4, gun: 0.3 };
-const MON_BASE: Record<MonKind, { hits: number; spd: number; dmg: number; size: number }> = {
-  norm: { hits: 3, spd: 1.75, dmg: 9, size: 1 },
-  fast: { hits: 2, spd: 3.0, dmg: 7, size: 0.85 },
-  tank: { hits: 7, spd: 1.3, dmg: 14, size: 1.25 },
-  boss: { hits: 28, spd: 1.55, dmg: 28, size: 1.9 },
-};
+const MON_BASE: Record<MonKind, { hits: number; spd: number; dmg: number; size: number }> = BALANCE.poi.monsters;
+const BOSS_NAME = 'Dị Nhân Đột Biến';
 const MAX_HP = 100;
 const POWER_REF_ATK = 10; // ATK tham chiếu: đúng bằng thì sát thương trong cảnh = 1 đòn gốc
 const PACKS = ['#5a6b3a', '#7a4a2a', '#3a5a7a', '#6a3a5a'];
@@ -95,6 +95,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
     const blocked = new Array<boolean>(C * R).fill(false);
     for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) if (x === 0 || x === C - 1 || y === 0) blocked[y * C + x] = true;
     for (const p of layout.props) for (let y = p.y; y < p.y + p.h; y++) for (let x = p.x; x < p.x + p.w; x++) blocked[y * C + x] = true;
+    for (const [dx0, dy0] of layout.drums ?? []) blocked[dy0 * C + dx0] = true;
     const free = (x: number, y: number) => x >= 0 && y >= 0 && x < C && y < R && !blocked[y * C + x];
     const bfs = (sx: number, sy: number, goal: (x: number, y: number) => boolean): [number, number][] => {
       const prev = new Map<number, number>([[sy * C + sx, -1]]), q = [sy * C + sx];
@@ -157,7 +158,6 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
     const reach = new Set<number>();
     { const q = [14 * C + 5]; reach.add(q[0]!); for (let i = 0; i < q.length; i++) { const k = q[i]!; for (const [dx, dy] of DIRS) { const nx = (k % C) + dx, ny = Math.floor(k / C) + dy; if (free(nx, ny) && !reach.has(ny * C + nx)) { reach.add(ny * C + nx); q.push(ny * C + nx); } } } }
     const cand = [...reach].filter((k) => Math.floor(k / C) <= 9);
-    const guards = guardiansOf(poi, day).flatMap((g) => Array<string>(g.count).fill(g.icon));
     const mons: Mon[] = [];
     let cleared = 0, waveIdx = 0, nextAt = 0.6, hpNow = MAX_HP, invul = 0, frozen = false, isDead = false;
     const squadMul = Math.max(0.45, 1 - 0.14 * squad.length);
@@ -167,7 +167,10 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       let n = wi === 0 ? 4 + Math.floor(rng() * 2) : 6 + Math.floor(rng() * 4);
       if (last) n = Math.max(5, n - 2);
       const kinds: MonKind[] = [];
-      for (let i = 0; i < n; i++) kinds.push(wi === 0 ? 'norm' : rng() < 0.4 ? 'fast' : rng() < 0.45 ? 'tank' : 'norm');
+      for (let i = 0; i < n; i++) {
+        const q = rng();
+        kinds.push(wi === 0 ? 'norm' : q < 0.25 ? 'fast' : q < 0.4 ? 'spit' : q < 0.55 ? 'riot' : q < 0.72 ? 'tank' : 'norm');
+      }
       if (last) kinds.push('boss');
       const me = fighters[0]!;
       const far = cand.filter((k) => Math.hypot((k % C) + 0.5 - me.x, Math.floor(k / C) + 0.5 - me.y) > 4.5);
@@ -176,7 +179,8 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       for (const kind of kinds) {
         const b = MON_BASE[kind], k = pool[Math.floor(rng() * pool.length)] ?? 3 * C + 5;
         const max = Math.max(1, Math.round(b.hits * (1 + 0.15 * wi + 0.1 * lvl) * 10) / 10);
-        mons.push({ icon: kind === 'boss' ? '👹' : kind === 'fast' ? '🐺' : kind === 'tank' ? '🧌' : (guards[Math.floor(rng() * Math.max(1, guards.length))] ?? '🧟'), kind, max, hp: max, spd: b.spd * (1 + 0.05 * wi), dmg: b.dmg * grow, size: b.size, x: (k % C) + 0.5, y: Math.floor(k / C) + 0.5, path: [], repath: rng(), dead: 0, hit: 0, kx: 0, ky: 0, atkcd: 0.8 + rng() });
+        const sp: Species = kind === 'boss' ? 'boss' : kind === 'fast' ? 'runner' : kind === 'tank' ? 'brute' : kind === 'spit' ? 'spitter' : kind === 'riot' ? 'riot' : rng() < BALANCE.poi.crawlerChance ? 'crawler' : 'walker';
+        mons.push({ sp, seed: Math.floor(rng() * 1000), face: 1, atkA: 0, charge: 0, shot: 1 + rng(), mv: false, kind, max, hp: max, spd: b.spd * (1 + 0.05 * wi), dmg: b.dmg * grow, size: b.size, x: (k % C) + 0.5, y: Math.floor(k / C) + 0.5, path: [], repath: rng(), dead: 0, hit: 0, kx: 0, ky: 0, atkcd: 0.8 + rng() });
       }
       setWave(wi + 1); setAlive(kinds.length);
       setBanner(last ? `⚠️ Ải ${wi + 1}/${total} — MINI-BOSS xuất hiện!` : `Ải ${wi + 1}/${total} — ${kinds.length} quái`);
@@ -185,9 +189,12 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
     const lootable = (sp: Spot) => sp.wave < cleared;
     const syncCarried = () => setCarried(spotsRef.current.filter((x) => x.done).flatMap((x) => x.items));
     const pops: Pop[] = [];
+    const drums: Drum[] = (layout.drums ?? []).map(([x, y]) => ({ x: x + 0.5, y: y + 0.5, hp: BALANCE.poi.drum.hits, wob: 0, gone: false, fuse: 0 }));
+    const acids: Acid[] = [];
+    const scorches: { x: number; y: number }[] = [];
     const fx: Fx[] = [];
     const trail: { t: number; x: number; y: number }[] = [];
-    let ph: 'fight' | 'loot' = 'fight', time = 0, shake = 0, raf = 0, last = 0, w = 1, h = 1, dpr = 1, floorDirty = true;
+    let ph: 'fight' | 'loot' = 'fight', time = 0, shake = 0, raf = 0, hidden = false, last = 0, w = 1, h = 1, dpr = 1, floorDirty = true;
     const floor = document.createElement('canvas');
 
     // ---------- Đầu vào ----------
@@ -245,13 +252,55 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       return best;
     };
 
+    // ---------- Gây sát thương lên người chơi từ axit / vụ nổ ----------
+    const hurtMe = (raw: number, dx: number, dy: number, kb: number, shk: number) => {
+      const me = fighters[0]!;
+      if (time < invul || isDead) return;
+      me.kx = dx * kb; me.ky = dy * kb;
+      if (rng() < cbRef.current.dodge) { invul = time + 0.4; pops.push({ x: me.x, y: me.y - 0.9, text: '💨 Né!', color: '#9fd8ff', t: 0 }); return; }
+      const dmg = Math.max(1, Math.round(raw * squadMul * (1 - cbRef.current.def)));
+      hpNow = Math.max(0, hpNow - dmg); invul = time + 0.4; setHp(Math.round(hpNow));
+      shake = Math.max(shake, shk);
+      pops.push({ x: me.x, y: me.y - 0.9, text: `❤️ -${dmg}`, color: '#ff6a5a', t: 0, big: dmg >= 18 });
+      if (hpNow <= 0) { isDead = true; setDead(true); beep('sawtooth', 120, 30, 0.6, 0.12); }
+    };
+    const drumAt = (tx: number, ty: number) => drums.find((d) => !d.gone && Math.floor(d.x) === tx && Math.floor(d.y) === ty);
+    const explode = (d: Drum) => {
+      if (d.gone) return;
+      const D = BALANCE.poi.drum;
+      d.gone = true; blocked[Math.floor(d.y) * C + Math.floor(d.x)] = false;
+      scorches.push({ x: d.x, y: d.y });
+      fx.push({ k: 'boom', x: d.x, y: d.y, x2: D.radius, y2: 0, a: 0, t: 0, life: 0.6 });
+      shake = Math.max(shake, 0.4); beep('sawtooth', 110, 22, 0.55, 0.15); beep('square', 60, 20, 0.4, 0.1);
+      for (const m of mons) {
+        if (m.dead) continue;
+        const dist = Math.hypot(m.x - d.x, m.y - d.y); if (dist > D.radius) continue;
+        const dx = (m.x - d.x) / (dist || 1), dy = (m.y - d.y) / (dist || 1), amt = D.monsterHits * (1 - 0.5 * (dist / D.radius));
+        m.hp -= amt; m.hit = 0.3; m.kx = dx * 8; m.ky = dy * 8; m.path = [];
+        pops.push({ x: m.x, y: m.y - 0.7, text: `🔥 ${Math.round(amt * 10)}`, color: '#ff9a3a', t: 0, big: true });
+        if (m.hp <= 0) { m.dead = 0.001; pops.push({ x: m.x, y: m.y - 0.6, text: '💀', color: '#fff', t: 0 }); }
+      }
+      setAlive(mons.filter((q) => q.dead === 0).length);
+      for (const f of fighters) {
+        const dist = Math.hypot(f.x - d.x, f.y - d.y); if (dist > D.radius) continue;
+        const dx = (f.x - d.x) / (dist || 1), dy = (f.y - d.y) / (dist || 1);
+        if (f.me) hurtMe(D.playerDmg * (1 - 0.5 * (dist / D.radius)), dx, dy, D.allyKnock, 0.3);
+        else { f.kx = dx * D.allyKnock; f.ky = dy * D.allyKnock; }
+      }
+      for (const o of drums) if (!o.gone && o !== d && o.fuse <= 0 && Math.hypot(o.x - d.x, o.y - d.y) < D.radius * 0.85) o.fuse = 0.15 + Math.random() * 0.15;
+    };
+    const hitDrum = (d: Drum, n: number) => { d.hp -= n; d.wob = 0.25; beep('square', 240, 120, 0.06, 0.05); if (d.hp <= 0) explode(d); };
+
     // ---------- Chiến đấu ----------
     const hurt = (f: Fighter, m: Mon, power: number, dx: number, dy: number, kb: number) => {
       const wp = wRef.current;
       const crit = f.me ? rng() < Math.max(0.08, wp.critRate) : rng() < 0.06;
       if (f.me) power *= Math.max(0.6, Math.min(3, wp.atk / POWER_REF_ATK));
       const num = Math.max(1, Math.round((f.me ? wp.atk : wp.atk * 0.55) * (0.85 + rng() * 0.3) * (crit ? 2 : 1)));
-      m.hp -= power * (crit ? 1.7 : 1);
+      const D = BALANCE.poi, wasWhole = m.hp / m.max >= D.riotArmorBreak;
+      const armor = m.kind === 'riot' ? (wasWhole ? D.riotArmor : D.riotArmor * 0.5) : 0;
+      m.hp -= power * (crit ? 1.7 : 1) * (1 - armor);
+      if (m.kind === 'riot' && wasWhole && m.hp / m.max < D.riotArmorBreak && m.hp > 0) pops.push({ x: m.x, y: m.y - 1.0, text: '🛡️ Vỡ giáp!', color: '#9fd8ff', t: 0, big: true });
       const boss = m.kind === 'boss', heavy = m.kind === 'tank';
       m.hit = boss ? 0.08 : 0.2; const kk = boss ? 0.15 : heavy ? 0.5 : 1; m.kx = dx * kb * kk; m.ky = dy * kb * kk; if (!boss) { m.path = []; m.repath = 0.35; }
       pops.push({ x: m.x + (rng() - 0.5) * 0.4, y: m.y - 0.7, text: `${num}`, color: crit ? '#ff9a3a' : '#ffffff', t: 0, big: crit });
@@ -272,6 +321,8 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
         let ex = f.x + dx * 7, ey = f.y + dy * 7, tgt: Mon | undefined;
         search: for (let t = 0.5; t <= 7; t += 0.12) {
           const px = f.x + dx * t, py = f.y + dy * t;
+          const dr = drumAt(tile(px, C), tile(py, R));
+          if (dr) { ex = px; ey = py; hitDrum(dr, 1); break; }
           if (!free(tile(px, C), tile(py, R))) { ex = px; ey = py; break; }
           for (const m of mons) if (!m.dead && Math.hypot(m.x - px, m.y - 0.1 - py) < 0.45) { tgt = m; ex = px; ey = py; break search; }
         }
@@ -290,6 +341,12 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
           if (d > range) continue;
           let da = Math.atan2(m.y - f.y, m.x - f.x) - f.aim; da = Math.atan2(Math.sin(da), Math.cos(da));
           if (Math.abs(da) < 1.1 || d < 0.7) { hurt(f, m, power * (type === 'club' ? 1.25 : 1), dx, dy, type === 'club' ? 7 : 5); hits++; }
+        }
+        for (const d of drums) {
+          if (d.gone) continue;
+          const dd = Math.hypot(d.x - f.x, d.y - f.y); if (dd > range + 0.35) continue;
+          let da = Math.atan2(d.y - f.y, d.x - f.x) - f.aim; da = Math.atan2(Math.sin(da), Math.cos(da));
+          if (Math.abs(da) < 1.1 || dd < 0.9) { hitDrum(d, 1); hits++; }
         }
         if (hits) shake = Math.max(shake, 0.08);
       }
@@ -360,23 +417,35 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       for (const m of mons) {
         m.hit = Math.max(0, m.hit - dt);
         if (m.dead > 0) { m.dead += dt; continue; }
-        m.repath -= dt; m.atkcd -= dt;
+        m.repath -= dt; m.atkcd -= dt; m.shot -= dt; m.atkA = Math.max(0, m.atkA - dt * 3); m.mv = false;
         m.kx *= Math.exp(-dt * 7); m.ky *= Math.exp(-dt * 7);
         if (Math.abs(m.kx) + Math.abs(m.ky) > 0.2) slide(m, m.kx * dt, m.ky * dt, 0.3);
         let tgt: Fighter | undefined, bd = 99;
         for (const f of fighters) { const d = Math.hypot(f.x - m.x, f.y - m.y); if (d < bd) { bd = d; tgt = f; } }
         if (!tgt) continue;
-        const reachD = 0.9 * (m.size > 1 ? 1.25 : 1);
-        if ((m.hit <= 0 || m.kind === 'boss') && bd < 9 && bd > reachD) {
+        const reachD = 0.9 * (m.size > 1 ? 1.25 : 1), SPT = BALANCE.poi.spitter, spit = m.kind === 'spit';
+        if (Math.abs(tgt.x - m.x) > 0.12) m.face = tgt.x >= m.x ? 1 : -1;
+        if (spit) {
+          if (bd < SPT.keep * 0.8 && m.hit <= 0) { slide(m, ((m.x - tgt.x) / (bd || 1)) * m.spd * dt, ((m.y - tgt.y) / (bd || 1)) * m.spd * dt, 0.3); m.mv = true; }
+          if (bd <= SPT.range && m.shot <= 0 && m.hit <= 0) {
+            m.charge = Math.min(1, m.charge + dt / SPT.windup);
+            if (m.charge >= 1) {
+              const dx = (tgt.x - m.x) / (bd || 1), dy = (tgt.y - m.y) / (bd || 1);
+              acids.push({ x: m.x + dx * 0.4, y: m.y - 0.15, vx: dx * SPT.projSpeed, vy: dy * SPT.projSpeed, life: SPT.life, dmg: m.dmg });
+              m.charge = 0; m.shot = SPT.cooldown * (0.8 + rng() * 0.4); m.atkA = 0.6; beep('sine', 700, 300, 0.12, 0.04);
+            }
+          } else m.charge = Math.max(0, m.charge - dt * 2);
+        }
+        if ((m.hit <= 0 || m.kind === 'boss') && bd < 9 && bd > (spit ? SPT.range * 0.85 : reachD)) {
           if (m.repath <= 0 || m.path.length === 0) {
             const tx = tile(tgt.x, C), ty = tile(tgt.y, R);
             m.path = bfs(tile(m.x, C), tile(m.y, R), (x, y) => x === tx && y === ty);
             m.repath = 0.5;
           }
-          move(m, m.spd * (m.hit > 0 ? 0.4 : 1), dt);
+          m.mv = move(m, m.spd * (m.hit > 0 ? 0.4 : 1), dt);
         }
         if (bd <= reachD + 0.1 && m.atkcd <= 0) {
-          m.atkcd = m.kind === 'boss' ? 1.3 : m.kind === 'fast' ? 0.85 : 1.1;
+          m.atkcd = m.kind === 'boss' ? 1.3 : m.kind === 'fast' ? 0.85 : 1.1; m.atkA = 1;
           const dx = (tgt.x - m.x) / (bd || 1), dy = (tgt.y - m.y) / (bd || 1);
           if (tgt.me && time < invul) continue;
           tgt.kx = dx * (m.kind === 'boss' ? 8 : 4.5); tgt.ky = dy * (m.kind === 'boss' ? 8 : 4.5); beep('sawtooth', 150, 60, 0.12, tgt.me ? 0.08 : 0.025);
@@ -390,6 +459,19 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
           }
         }
       }
+
+      // --- Axit của Spitter + thùng phuy nổ ---
+      for (let i = acids.length - 1; i >= 0; i--) {
+        const a = acids[i]!; a.x += a.vx * dt; a.y += a.vy * dt; a.life -= dt;
+        let gone = a.life <= 0 || !free(tile(a.x, C), tile(a.y, R));
+        if (!gone) for (const f of fighters) if (Math.hypot(f.x - a.x, f.y + 0.1 - a.y) < 0.5) {
+          gone = true; fx.push({ k: 'spark', x: a.x, y: a.y, x2: 0, y2: 0, a: 0, t: 0, life: 0.2 });
+          if (f.me) { hurtMe(a.dmg, a.vx / BALANCE.poi.spitter.projSpeed, a.vy / BALANCE.poi.spitter.projSpeed, 3, 0.1); pops.push({ x: f.x, y: f.y - 1.2, text: '☣️ Axit!', color: '#9aff5a', t: 0 }); }
+          break;
+        }
+        if (gone) acids.splice(i, 1);
+      }
+      for (const d of drums) { d.wob = Math.max(0, d.wob - dt); if (d.fuse > 0 && !d.gone) { d.fuse -= dt; if (d.fuse <= 0) explode(d); } }
 
       // --- Tách nhau ra: đồng đội/quái không chồng lên nhau ---
       for (let i = 0; i < fighters.length; i++) for (let j = i + 1; j < fighters.length; j++) {
@@ -472,6 +554,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
         }
       }
       if (clean) { fr2(ox + 5.5 * s - s * 0.12, oy + s, s * 0.24, (R - 1) * s, 'rgba(70,150,210,.3)'); }
+      if (layout.decor) { const dr = seededRng(777 + poi.id.length); bakeDecor(fc, layout.decor, s, ox, oy, dr); }
       // bóng đổ của tường lên sàn
       let g = fc.createLinearGradient(0, oy + s, 0, oy + s * 1.7); g.addColorStop(0, 'rgba(0,0,0,.38)'); g.addColorStop(1, 'rgba(0,0,0,0)'); fc.fillStyle = g; fc.fillRect(ox + s, oy + s, (C - 2) * s, s * 0.7);
       g = fc.createLinearGradient(ox + s, 0, ox + s * 1.6, 0); g.addColorStop(0, 'rgba(0,0,0,.3)'); g.addColorStop(1, 'rgba(0,0,0,0)'); fc.fillStyle = g; fc.fillRect(ox + s, oy + s, s * 0.6, (R - 1) * s);
@@ -632,7 +715,26 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
         }
         case 'pump': body('#c8402a', '#e8604a'); rect(x + ww * 0.2, y + hh * 0.3, ww * 0.6, hh * 0.2, '#223'); rect(x + ww * 0.25, y + hh * 0.34, ww * 0.5, hh * 0.1, '#7bd88f'); break;
         case 'barrel': ell(x + ww / 2 + 3, y + hh * 0.92, ww * 0.42, hh * 0.14, 'rgba(0,0,0,.32)'); ctx.fillStyle = '#b0521e'; ctx.beginPath(); ctx.arc(x + ww / 2, y + hh / 2, ww * 0.4, 0, 7); ctx.fill(); ctx.strokeStyle = '#7a3510'; ctx.lineWidth = 2; ctx.stroke(); ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.beginPath(); ctx.arc(x + ww / 2, y + hh / 2, ww * 0.25, 0, 7); ctx.stroke(); break;
-        case 'car': body('#566676', '#7a8a9a'); rect(x + ww * 0.15, y + hh * 0.3, ww * 0.7, hh * 0.18, '#223a4a'); rect(x + ww * 0.15, y + hh * 0.62, ww * 0.7, hh * 0.1, '#223a4a'); rect(x + ww * 0.1, y + hh * 0.8, ww * 0.25, hh * 0.08, '#8a4a2a'); break;
+        case 'car': { // xe cháy rụi: khung đen sạm, gỉ cam, kính vỡ, mất bánh
+          shadow();
+          rr(x + pad, y + pad, ww - pad * 2, hh - pad * 2, 5, '#2a2828');
+          rr(x + pad + 2, y + pad + 2, ww - pad * 2 - 4, hh - pad * 2 - 4, 4, '#3a3532');
+          rect(x + ww * 0.14, y + hh * 0.28, ww * 0.72, hh * 0.2, '#0c0e10'); rect(x + ww * 0.14, y + hh * 0.62, ww * 0.72, hh * 0.1, '#0c0e10');
+          ctx.strokeStyle = 'rgba(200,220,230,.4)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + ww * 0.2, y + hh * 0.3); ctx.lineTo(x + ww * 0.45, y + hh * 0.46); ctx.moveTo(x + ww * 0.7, y + hh * 0.3); ctx.lineTo(x + ww * 0.55, y + hh * 0.45); ctx.stroke();
+          ell(x + ww * 0.3, y + hh * 0.2, ww * 0.18, hh * 0.05, '#8a4a22'); ell(x + ww * 0.7, y + hh * 0.78, ww * 0.2, hh * 0.05, '#7a3a18'); ell(x + ww * 0.5, y + hh * 0.5, ww * 0.25, hh * 0.04, 'rgba(0,0,0,.35)');
+          rect(x + pad, y + pad, ww - pad * 2, 2, '#5a504a');
+          for (const k of [0.12, 0.86]) { ell(x + ww * 0.04, y + hh * k, ww * 0.05, hh * 0.06, '#111'); ell(x + ww * 0.96, y + hh * k, ww * 0.05, hh * 0.06, '#111'); }
+          const fl = 0.6 + 0.4 * Math.sin(time * 11 + p.x); ctx.fillStyle = `rgba(255,${120 + Math.round(fl * 80)},30,${0.55 * fl})`; ctx.beginPath(); ctx.ellipse(x + ww * 0.5, y + hh * 0.22, ww * 0.12, hh * 0.05 + fl * 4, 0, 0, 7); ctx.fill();
+          break;
+        }
+        case 'container': { // container hàng rỉ sét
+          shadow();
+          rr(x + pad, y + pad, ww - pad * 2, hh - pad * 2, 2, '#7a3a2a');
+          ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = 1.5; for (let k = 1; k < p.w * 4; k++) { ctx.beginPath(); ctx.moveTo(x + (k * ww) / (p.w * 4), y + pad + 2); ctx.lineTo(x + (k * ww) / (p.w * 4), y + hh - pad - 2); ctx.stroke(); }
+          rect(x + pad, y + pad, ww - pad * 2, hh * 0.18, '#9a5a3c'); rect(x + pad, y + hh - pad - hh * 0.14, ww - pad * 2, hh * 0.14, 'rgba(0,0,0,.3)');
+          rect(x + ww * 0.28, y + hh * 0.38, ww * 0.18, hh * 0.1, 'rgba(236,232,220,.55)'); ell(x + ww * 0.7, y + hh * 0.6, ww * 0.12, hh * 0.08, '#8a4a22'); ell(x + ww * 0.2, y + hh * 0.7, ww * 0.08, hh * 0.06, '#6a2e1c');
+          break;
+        }
         case 'crate': body('#8a6a3a', '#a98650'); ctx.strokeStyle = '#5a4222'; ctx.lineWidth = 2; ctx.strokeRect(x + pad + 2, y + pad + 2, ww - pad * 2 - 4, hh - pad * 2 - 4); ctx.beginPath(); ctx.moveTo(x + pad + 2, y + pad + 2); ctx.lineTo(x + ww - pad - 2, y + hh - pad - 2); ctx.stroke(); break;
         case 'machine': body('#4a5662', '#6a7886'); for (let i = 0; i < p.w; i++) { ctx.fillStyle = i % 2 ? '#6fbf68' : '#e8c24a'; ctx.beginPath(); ctx.arc(x + s * (i + 0.5), y + hh * 0.55, s * 0.18, 0, 7); ctx.fill(); } break;
         case 'conveyor': rect(x + 3, y + s * 0.26, ww, hh - s * 0.4, 'rgba(0,0,0,.25)'); rect(x, y + s * 0.2, ww, hh - s * 0.4, '#2a2d30'); ctx.strokeStyle = '#e8c24a'; ctx.lineWidth = 2; for (let i = 0; i < p.w * 2; i++) { const cx = x + s * (i * 0.5 + 0.25) + ((time * 20) % (s * 0.5)); if (cx > x + ww - 6) continue; ctx.beginPath(); ctx.moveTo(cx, y + s * 0.35); ctx.lineTo(cx + 5, y + s * 0.5); ctx.lineTo(cx, y + s * 0.65); ctx.stroke(); } break;
@@ -709,29 +811,36 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       if (shake > 0) ctx.translate((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5);
       ctx.drawImage(floor, 0, 0, w, h);
       // đồ vật + người + quái (sắp xếp theo y để che khuất đúng)
+      for (const sc of scorches) { const g = ctx.createRadialGradient(ox + sc.x * s, oy + sc.y * s, 0, ox + sc.x * s, oy + sc.y * s, s * 1.3); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(ox + sc.x * s, oy + sc.y * s, s * 1.3, s * 0.9, 0, 0, 7); ctx.fill(); }
       const spotOf = new Map(spotsRef.current.map((sp, i) => [sp.prop, i]));
       const items: { y: number; f: () => void }[] = [];
       for (const p of layout.props) items.push({ y: p.y + p.h - 0.01, f: () => { const i = spotOf.get(p); drawProp(p, s, ox, oy, i !== undefined && lootable(spotsRef.current[i]!) && !spotsRef.current[i]!.done ? 1 : 0); } });
       for (const f of fighters) items.push({ y: f.y, f: () => drawPerson(f, s, ox, oy) });
+      for (const d of drums) if (!d.gone) items.push({ y: d.y + 0.4, f: () => drawDrum(ctx, ox + d.x * s, oy + d.y * s, s, time, d.wob * 4, d.hp / BALANCE.poi.drum.hits) });
       for (const m of mons) items.push({ y: m.y, f: () => {
-        const px = ox + m.x * s, py = oy + m.y * s, a = m.dead ? Math.max(0, 1 - m.dead / 0.8) : 1; if (a <= 0) return;
-        ctx.globalAlpha = a; ell(px + s * 0.05, py + s * 0.32, s * 0.34, s * 0.12, 'rgba(0,0,0,.4)');
-        const jig = m.hit > 0 ? (Math.random() - 0.5) * 5 : 0, ey = py - s * 0.1 + Math.sin(time * 6 + m.x) * 2;
-        ctx.font = `${Math.round(s * 0.85 * m.size)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(m.icon, px + jig, ey - (m.size - 1) * s * 0.2);
-        if (m.hit > 0) { ctx.fillStyle = `rgba(255,30,20,${Math.min(0.6, m.hit * 4)})`; ctx.beginPath(); ctx.arc(px + jig, ey, s * 0.4 * m.size, 0, 7); ctx.fill(); }
-        if (!m.dead) { const bw = s * 0.7 * m.size, by = py - s * (0.68 + (m.size - 1) * 0.45), bh = m.kind === 'boss' ? 7 : 4; rect(px - bw / 2, by, bw, bh, '#000a'); rect(px - bw / 2, by, bw * Math.max(0, m.hp / m.max), bh, m.kind === 'boss' ? '#d63cff' : m.kind === 'tank' ? '#e0a03a' : '#e0574a'); }
-        ctx.globalAlpha = 1;
+        if (m.dead > 0.8) return;
+        const px = ox + m.x * s, py = oy + m.y * s, a = m.dead ? Math.max(0, 1 - m.dead / 0.8) : 1;
+        drawMonster(ctx, { sp: m.sp, seed: m.seed, poiKind: kind, px, py: py + s * (0.32 - 0.3168 * m.size), s, size: m.size, t: time, face: m.face, moving: m.mv, hpFrac: m.hp / m.max, hit: m.hit, dead: m.dead, atk: m.atkA, charge: m.charge });
+        if (!m.dead) {
+          const bw = s * 0.7 * Math.max(1, m.size * 0.9), by = py - s * (0.68 + (m.size - 1) * 0.5), bh = m.kind === 'boss' ? 7 : 4;
+          ctx.globalAlpha = a; rect(px - bw / 2, by, bw, bh, '#000a'); rect(px - bw / 2, by, bw * Math.max(0, m.hp / m.max), bh, m.kind === 'boss' ? '#d63cff' : m.kind === 'tank' ? '#e0a03a' : m.kind === 'riot' ? '#6aa0d8' : m.kind === 'spit' ? '#8adb3a' : '#e0574a'); ctx.globalAlpha = 1;
+        }
       } });
       items.sort((a, b) => a.y - b.y).forEach((o) => o.f());
       // đường ngắm
       const me = fighters[0]!;
       ctx.strokeStyle = 'rgba(255,226,122,.35)'; ctx.lineWidth = 2; ctx.setLineDash([4, 6]);
       ctx.beginPath(); ctx.moveTo(ox + me.x * s + Math.cos(me.aim) * s * 0.7, oy + (me.y - 0.1) * s + Math.sin(me.aim) * s * 0.7); ctx.lineTo(ox + me.x * s + Math.cos(me.aim) * s * 1.8, oy + (me.y - 0.1) * s + Math.sin(me.aim) * s * 1.8); ctx.stroke(); ctx.setLineDash([]);
+      for (const a of acids) {
+        const ax = ox + a.x * s, ay = oy + a.y * s;
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; const g = ctx.createRadialGradient(ax, ay, 0, ax, ay, s * 0.3); g.addColorStop(0, 'rgba(180,255,90,.9)'); g.addColorStop(1, 'rgba(80,200,30,0)'); ctx.fillStyle = g; ctx.fillRect(ax - s * 0.3, ay - s * 0.3, s * 0.6, s * 0.6); ctx.restore();
+        ctx.fillStyle = '#b6ff5a'; ctx.beginPath(); ctx.arc(ax, ay, s * 0.09, 0, 7); ctx.fill(); ctx.fillStyle = '#4a9a1a'; ctx.beginPath(); ctx.arc(ax - s * 0.02, ay + s * 0.02, s * 0.05, 0, 7); ctx.fill();
+      }
       // hiệu ứng đòn đánh
       for (const e of fx) {
         const k = e.t / e.life, px = ox + e.x * s, py = oy + e.y * s;
-        if (e.k === 'slash') {
+        if (e.k === 'boom') drawBoom(ctx, px, py, e.x2 * s, k);
+        else if (e.k === 'slash') {
           ctx.lineCap = 'round'; ctx.strokeStyle = `rgba(255,255,255,${0.9 * (1 - k)})`; ctx.lineWidth = s * 0.16 * (1 - k * 0.5);
           ctx.beginPath(); ctx.arc(px, py, e.x2 * s * 0.8, e.a - 1.0 + k * 0.5, e.a + 1.0 + k * 0.3); ctx.stroke();
           ctx.strokeStyle = `rgba(160,220,255,${0.8 * (1 - k)})`; ctx.lineWidth = s * 0.06; ctx.beginPath(); ctx.arc(px, py, e.x2 * s * 0.9, e.a - 0.9 + k * 0.5, e.a + 0.9 + k * 0.3); ctx.stroke();
@@ -759,6 +868,17 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
         ctx.globalAlpha = Math.max(0, 1 - p.t / 1.4); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,10,.9)'; ctx.fillStyle = p.color;
         const px = ox + p.x * s, py = oy + (p.y - p.t * 0.8) * s; ctx.strokeText(p.text, px, py); ctx.fillText(p.text, px, py); ctx.globalAlpha = 1;
       }
+      drawAmbience(ctx, kind, layout, s, ox, oy, time);
+      // thanh máu lớn của Boss
+      const bossM = mons.find((m) => m.kind === 'boss' && m.dead === 0);
+      if (bossM) {
+        const bw = Math.min(w * 0.6, 440), bx = (w - bw) / 2, by = h - 34, pulse = 0.5 + 0.5 * Math.sin(time * 4);
+        rect(bx - 3, by - 3, bw + 6, 20, 'rgba(10,4,16,.85)'); rect(bx, by, bw, 14, '#2a1235');
+        const g = ctx.createLinearGradient(bx, 0, bx + bw, 0); g.addColorStop(0, '#8a1fd6'); g.addColorStop(1, '#ff3cc8'); ctx.fillStyle = g; ctx.fillRect(bx, by, bw * Math.max(0, bossM.hp / bossM.max), 14);
+        ctx.strokeStyle = `rgba(230,130,255,${0.5 + pulse * 0.4})`; ctx.lineWidth = 2; ctx.strokeRect(bx - 3, by - 3, bw + 6, 20);
+        ctx.font = 'bold 12px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,0,10,.95)'; ctx.fillStyle = '#f3c6ff';
+        ctx.strokeText(`☠ ${BOSS_NAME}`, w / 2, by - 5); ctx.fillText(`☠ ${BOSS_NAME}`, w / 2, by - 5);
+      }
       // tối góc cho có chiều sâu
       const vg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.75);
       vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.4)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
@@ -772,8 +892,18 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
         ctx.fillStyle = 'rgba(255,226,122,.6)'; ctx.beginPath(); ctx.arc(joy.kx, joy.ky, JR * 0.42, 0, 7); ctx.fill();
       }
     };
-    const loop = (t: number) => { const dt = Math.min(0.05, (t - last) / 1000 || 0.016); last = t; step(dt); draw(); raf = requestAnimationFrame(loop); };
+    const loop = (t: number) => {
+      if (hidden) { raf = 0; return; }
+      const dt = Math.min(0.05, (t - last) / 1000 || 0.016); last = t; step(dt); draw(); raf = requestAnimationFrame(loop);
+    };
     raf = requestAnimationFrame(loop);
+    // Dừng hẳn vòng lặp khi ẩn tab (không tốn CPU/pin), chạy lại khi quay về.
+    const onVis = () => {
+      hidden = document.hidden;
+      if (hidden) { cancelAnimationFrame(raf); raf = 0; keys.clear(); mouse.down = false; }
+      else if (!raf) { last = performance.now(); raf = requestAnimationFrame(loop); }
+    };
+    document.addEventListener('visibilitychange', onVis);
 
     // ---------- Sự kiện ----------
     const local = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return { px: e.clientX - r.left, py: e.clientY - r.top }; };
@@ -833,7 +963,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
     canvas.addEventListener('pointercancel', up);
     window.addEventListener('keydown', kd); window.addEventListener('keyup', ku); window.addEventListener('blur', blur);
     return () => {
-      cancelAnimationFrame(raf); ro.disconnect();
+      cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener('visibilitychange', onVis);
       canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', moveEv);
       canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointercancel', up);
       window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', blur);
