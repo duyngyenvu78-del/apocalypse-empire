@@ -2,12 +2,12 @@ import { useEffect, useRef } from 'react';
 import { startIntroMusic } from '@/audio/audio';
 
 const DURATION = 19;
-const SCENES: { at: number; text: string; sub?: string }[] = [
-  { at: 0, text: 'Năm 2031...', sub: 'Thế giới vẫn còn bình yên.' },
-  { at: 4, text: 'Một đêm, bầu trời đỏ rực.', sub: 'Thứ gì đó đã rơi xuống từ trên cao.' },
-  { at: 8, text: 'Dịch bệnh lan nhanh.', sub: 'Thành phố sụp đổ chỉ sau vài ngày.' },
-  { at: 12, text: 'Bạn là người sống sót cuối cùng.', sub: 'Một ngọn lửa. Một cây rìu. Hết.' },
-  { at: 15.5, text: 'APOCALYPSE EMPIRE', sub: 'Xây căn cứ. Cứu người. Giành lại thế giới.' },
+const SCENES: { at: number }[] = [
+  { at: 0 },
+  { at: 4 },
+  { at: 8 },
+  { at: 12 },
+  { at: 15.5 },
 ];
 const lerp = (a: number, b: number, k: number) => a + (b - a) * Math.min(1, Math.max(0, k));
 const mix = (a: number[], b: number[], k: number) => `rgb(${a.map((v, i) => Math.round(lerp(v, b[i], k))).join(',')})`;
@@ -104,18 +104,9 @@ function draw(ctx: CanvasRenderingContext2D, W: number, H: number, t: number) {
   const v = ctx.createRadialGradient(W / 2, H / 2, W * 0.3, W / 2, H / 2, H * 0.7);
   v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.55)');
   ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
-  // Chữ
-  const a = Math.max(0, Math.min(1, Math.min((t - local - 0.4) / 0.7, (end - t - 0.2) / 0.5)));
-  ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.shadowColor = '#000'; ctx.shadowBlur = 8;
-  const big = sc === 4;
-  ctx.font = `800 ${big ? W * 0.095 : W * 0.065}px system-ui, sans-serif`;
-  ctx.fillText(SCENES[sc].text, W / 2, H * (big ? 0.2 : 0.14), W * 0.92);
-  ctx.font = `500 ${W * 0.04}px system-ui, sans-serif`; ctx.fillStyle = '#e8ddc4';
-  ctx.fillText(SCENES[sc].sub ?? '', W / 2, H * (big ? 0.2 : 0.14) + W * 0.075, W * 0.92);
-  ctx.globalAlpha = 1; ctx.shadowBlur = 0;
 }
 
-/** Đoạn mở đầu ~19s: 5 khung hình động vẽ bằng Canvas + chữ + nhạc tạo bằng Web Audio. */
+/** Đoạn mở đầu ~19s: 5 khung hình động vẽ bằng Canvas (không chữ) + nhạc tạo bằng Web Audio. */
 export function Intro({ onDone }: { onDone: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {

@@ -29,6 +29,8 @@ interface UiStore {
   chatOpen: boolean;
   /** Đang xem lại đoạn mở đầu (từ Cài đặt). */
   introOpen: boolean;
+  storyOpen: boolean;
+  setStoryOpen: (o: boolean) => void;
   setIntroOpen: (o: boolean) => void;
   setChatOpen: (o: boolean) => void;
   /** Kênh chat muốn mở sẵn (n tăng mỗi lần yêu cầu để ChatPanel đổi kênh dù cùng giá trị). */
@@ -59,6 +61,8 @@ export const useUiStore = create<UiStore>((set, get) => ({
   setEnergyOpen: (energyOpen) => set({ energyOpen }),
   chatOpen: false,
   introOpen: false,
+  storyOpen: false,
+  setStoryOpen: (storyOpen) => set({ storyOpen }),
   setIntroOpen: (introOpen) => set({ introOpen }),
   setChatOpen: (chatOpen) => set({ chatOpen }),
   chatTarget: { channel: 'world', n: 0 },

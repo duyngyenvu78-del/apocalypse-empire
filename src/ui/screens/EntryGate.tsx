@@ -6,6 +6,8 @@ import {
 } from '@/services/cloud';
 import { Intro } from './Intro';
 import { Backdrop } from './Backdrop';
+import { Story } from './Story';
+import { useGameStore } from '@/store/gameStore';
 
 const INTRO_KEY = 'apocalypse-empire.introSeen';
 const OFFLINE_KEY = 'apocalypse-empire.offline';
@@ -114,6 +116,8 @@ export function EntryGate({ children }: { children: ReactNode }) {
   const [fromIntro, setFromIntro] = useState(false);
   const introOpen = useUiStore((s) => s.introOpen);
   const setIntroOpen = useUiStore((s) => s.setIntroOpen);
+  const storyOpen = useUiStore((s) => s.storyOpen);
+  const setStoryOpen = useUiStore((s) => s.setStoryOpen);
 
   useEffect(() => {
     const sub = supabase?.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') setRecovery(true); });
@@ -157,12 +161,14 @@ export function EntryGate({ children }: { children: ReactNode }) {
         <Backdrop from={fromIntro ? 0 : 0.6} />
         {stage === 'login' && <Login recovery={recovery} onDone={() => { setRecovery(false); void proceed(); }} />}
         {stage === 'sync' && <div className="gate transparent"><div className="tap-hint">Đang đồng bộ tiến độ…</div></div>}
-        {stage === 'enter' && (
+        {stage === 'enter' && (useGameStore.getState().game.seenPrologue ? (
           <div className="gate transparent enter">
             <h1 className="gate-title">APOCALYPSE<br />EMPIRE</h1>
-            <button className="btn primary enter-btn" onClick={() => setStage('game')}>ENTER THE WASTELAND</button>
+            <button className="btn primary enter-btn" onClick={() => setStage('game')}>BẮT ĐẦU HÀNH TRÌNH</button>
           </div>
-        )}
+        ) : (
+          <Story onStart={() => { useGameStore.getState().actions.markPrologueSeen(); setStage('game'); }} />
+        ))}
       </div>
     );
   }
@@ -170,6 +176,7 @@ export function EntryGate({ children }: { children: ReactNode }) {
     <>
       {children}
       {introOpen && <Intro onDone={() => setIntroOpen(false)} />}
+      {storyOpen && <Story replay onStart={() => setStoryOpen(false)} />}
     </>
   );
 }

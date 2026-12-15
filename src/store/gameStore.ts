@@ -81,6 +81,7 @@ interface GameActions {
   claimQuest: (id: string) => void;
   claimObjective: () => void;
   dismissOnboarding: () => void;
+  markPrologueSeen: () => void;
   buildMachine: (kind: MachineKind, slot: number) => void;
   openSlot: (slot: number) => void;
   upgradeMachine: (id: string) => void;
@@ -297,6 +298,7 @@ export const useGameStore = create<GameStore>()(
         buyAllianceItem: (id) => void apply((g) => buyAllianceItem(g, id)),
         claimQuest: (id) => void (apply((g) => claimQuest(g, id)) && playSfx('gold')),
         claimObjective: () => void (apply(claimObjective) && playSfx('gold')),
+        markPrologueSeen: () => { if (!get().game.seenPrologue) set({ game: { ...get().game, seenPrologue: true } }); },
         dismissOnboarding: () => set({ game: { ...get().game, onboarding: { ...get().game.onboarding, dismissed: true } } }),
         buildMachine: (k, slot) => void apply((g) => mach.buildMachine(g, k, slot)),
         openSlot: (slot) => void apply((g) => mach.openSlot(g, slot)),

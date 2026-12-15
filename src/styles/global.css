@@ -362,3 +362,15 @@ button.plot { color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   .hero-breath, .hero-look, .gate-stack.fade-in, .tap-hint { animation: none; }
 }
+
+/* ---------- Cốt truyện mở đầu ---------- */
+.story { position: absolute; inset: 0; width: 100vw; height: 100dvh; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: max(24px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); background: rgba(0, 0, 0, .62); cursor: pointer; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif; }
+.story.replay { position: fixed; z-index: 1200; background: rgba(0, 0, 0, .94); }
+.story-text { width: min(680px, 100%); text-align: center; display: grid; gap: clamp(12px, 3vh, 24px); transition: opacity .5s; animation: gateFade .6s ease-out both; }
+.story-text.out { opacity: 0; }
+.story-text p { margin: 0; font-size: clamp(18px, 4.6vw, 30px); line-height: 1.5; font-weight: 600; color: #f1e6cc; text-shadow: 0 2px 14px #000, 0 0 22px rgba(224, 90, 40, .35); opacity: 0; transition: opacity .6s; text-wrap: balance; }
+.story-text p.on { opacity: 1; }
+.story-skip { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); min-width: 44px; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .3); background: rgba(0, 0, 0, .45); color: #e8ddc4; font-size: 14px; cursor: pointer; }
+.story-foot { position: absolute; left: 0; right: 0; bottom: max(28px, env(safe-area-inset-bottom)); display: flex; justify-content: center; }
+.story-next { min-height: 44px; opacity: .85; }
+@media (prefers-reduced-motion: reduce) { .story-text, .story-text p { transition: none; animation: none; } }

@@ -335,6 +335,8 @@ export interface GameState {
   allianceShop: { weekKey: string; spent: number; bought: Record<string, number> };
   /** Mục tiêu người mới: `claimed` = số mục tiêu đã nhận thưởng (0-5); `dismissed` = đã ẩn gợi ý sau khi xong. */
   onboarding: { claimed: number; dismissed: boolean };
+  /** Đã xem màn cốt truyện mở đầu (save cũ mặc định true). */
+  seenPrologue: boolean;
   /** Chuyến đi đang diễn ra (null khi ở căn cứ). */
   run: Run | null;
 }

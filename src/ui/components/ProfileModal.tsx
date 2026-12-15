@@ -87,6 +87,10 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
         <div className="grow muted">Đoạn mở đầu</div>
         <button className="btn sm" onClick={() => { useUiStore.getState().setIntroOpen(true); onClose(); }}>▶ Xem lại</button>
       </div>
+      <div className="item">
+        <div className="grow muted">Cốt truyện</div>
+        <button className="btn sm" onClick={() => { useUiStore.getState().setStoryOpen(true); onClose(); }}>📖 Xem lại cốt truyện</button>
+      </div>
       <AccountRow />
       <div className="row" style={{ marginTop: 10, gap: 8 }}>
         <button className="btn grow" onClick={() => { useUiStore.getState().setTab('profile'); onClose(); }}>Trang phục & đổi tên</button>
