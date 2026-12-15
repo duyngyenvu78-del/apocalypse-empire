@@ -60,6 +60,7 @@ button:disabled { cursor: not-allowed; }
 .edge-tabs { position: absolute; right: 4px; top: 128px; display: flex; flex-direction: column; gap: 6px; z-index: 30; }
 .edge-tabs button { position: relative; width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--line); background: #0f140fcc; font-size: 17px; padding: 0; }
 .edge-tabs .dot { position: absolute; top: 3px; right: 3px; margin: 0; }
+.chip-plus { margin-left: 2px; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--accent); background: #26321f; color: #fff; font-weight: 900; font-size: 14px; line-height: 1; padding: 0; display: inline-grid; place-items: center; }
 .chip.warn { border-color: var(--warn); color: var(--warn); }
 
 /* ---------- Nội dung ---------- */

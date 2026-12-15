@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { NightReport } from '@/systems/clock';
 import type { ChatChannel } from '@/services/remote/types';
 
-export type TabId = 'base' | 'map' | 'quests' | 'inventory' | 'shop' | 'social' | 'profile';
+export type TabId = 'idle' | 'base' | 'map' | 'quests' | 'inventory' | 'shop' | 'social' | 'profile';
 export interface Toast {
   id: number;
   text: string;
@@ -17,6 +17,14 @@ interface UiStore {
   nightReport: NightReport | null;
   /** Màn "NGÀY X" (ngày sinh tồn mới). null = không chiếu. */
   daySplash: number | null;
+  /** Popup "Thu hoạch khi vắng mặt". */
+  idlePopup: boolean;
+  setIdlePopup: (o: boolean) => void;
+  /** Bảng nạp (Cửa hàng nạp) / bảng mua năng lượng. */
+  topupOpen: boolean;
+  setTopupOpen: (o: boolean) => void;
+  energyOpen: boolean;
+  setEnergyOpen: (o: boolean) => void;
   /** Khung chat nổi (nút góc màn hình). */
   chatOpen: boolean;
   /** Đang xem lại đoạn mở đầu (từ Cài đặt). */
@@ -43,6 +51,12 @@ export const useUiStore = create<UiStore>((set, get) => ({
   toasts: [],
   nightReport: null,
   daySplash: null,
+  idlePopup: false,
+  setIdlePopup: (idlePopup) => set({ idlePopup }),
+  topupOpen: false,
+  setTopupOpen: (topupOpen) => set({ topupOpen }),
+  energyOpen: false,
+  setEnergyOpen: (energyOpen) => set({ energyOpen }),
   chatOpen: false,
   introOpen: false,
   setIntroOpen: (introOpen) => set({ introOpen }),

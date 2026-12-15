@@ -1,13 +1,13 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { Result } from '@/core/result';
-import { BALANCE } from '@/core/balance';
+import { BALANCE, IDLE } from '@/core/balance';
 import { SAVE_VERSION, addResources, createInitialState, migrateGame } from '@/core/stateUtils';
 import type { AdPlacement, BuildingId, CropId, GameState, LocationId, MachineKind, ResourceId, WearSlot } from '@/core/types';
 import type { ShopOffer } from '@/data/shop';
 import { playSfx } from '@/audio/audio';
 import { getWeapon } from '@/data/weapons';
-import { allianceService, chatService, leaderboardService, saveStorage, showRewardedAd, territoryService } from '@/services';
+import { allianceService, chatService, leaderboardService, paymentService, saveStorage, showRewardedAd, territoryService } from '@/services';
 import { SAVE_KEY } from '@/services/storage/localStorageAdapter';
 import { applyAdReward, adsLeft } from '@/systems/ads';
 import { craft } from '@/systems/crafting';
@@ -27,6 +27,9 @@ import { checkWeeklyReset as settleTerritoryWeek, needsWeeklyReset, supplyPoint,
 import { checkDailyReset, checkWeeklyReset, hitNight, repairFence, settleOpenedGame, spendEnergy, stepClock, type ClockEvent, type NightReport } from '@/systems/clock';
 import type { Poi } from '@/data/worldMap';
 import { doubleRest, useMedicineAtBase } from '@/systems/survival';
+import { buyEnergy, energyAdError, settleEnergy, type EnergyHow } from '@/systems/energy';
+import { claimIdle, idleDoubleLeft, idleSync, startIdle, stopIdle } from '@/systems/idle';
+import { applyPurchase } from '@/systems/purchases';
 import { useUiStore } from './uiStore';
 
 interface GameActions {
@@ -88,6 +91,14 @@ interface GameActions {
   supplyPoint: (pointId: string, res: ResourceId) => void;
   /** Đồng bộ liên minh hiện tại và chốt tuần nếu đã hết (gọi khi mở bản đồ). */
   syncTerritory: () => Promise<void>;
+  /** Hồi năng lượng + cộng thời gian treo theo đồng hồ thật. Gọi mỗi nhịp, khi ẩn/hiện tab và khi mở game. */
+  syncTime: () => void;
+  startIdle: (poiId: string) => void;
+  stopIdle: () => void;
+  claimIdle: (double: boolean) => Promise<void>;
+  buyEnergy: (how: EnergyHow) => Promise<void>;
+  /** Nạp qua lớp thanh toán trừu tượng (bản chính: "Sắp ra mắt"). */
+  purchase: (productId: string) => Promise<void>;
   rename: (name: string) => void;
   resetSave: () => void;
 }
@@ -178,14 +189,55 @@ export const useGameStore = create<GameStore>()(
           const g = bld.settleBuildings(mach.settleMachines(r.state));
           set({ game: r.report ? trackQuests(before, g) : g });
           handleClockEvents(r.events, r.report);
+          actions.syncTime();
+        },
+        syncTime: () => {
+          const now = Date.now(), g0 = get().game;
+          const e = settleEnergy(g0, now);
+          const { state, gapMs } = idleSync(e, now);
+          if (state !== g0) set({ game: state });
+          if (gapMs >= IDLE.popupGapSec * 1000 && (state.idle?.banked ?? 0) >= IDLE.claimMinSec * 1000) useUiStore.getState().setIdlePopup(true);
+        },
+        startIdle: (id) => void apply((g) => startIdle(g, id)),
+        stopIdle: () => void apply(stopIdle),
+        claimIdle: async (double) => {
+          const ui = useUiStore.getState();
+          actions.syncTime();
+          if (double) {
+            if (idleDoubleLeft(get().game) <= 0) return ui.toast('Hết lượt nhân đôi hôm nay.', 'error');
+            if (claimIdle(get().game, false).ok === false) return void apply((g) => claimIdle(g, false));
+            if (!(await showRewardedAd('idleDouble'))) return ui.toast('Bạn cần xem đủ quảng cáo để nhận thưởng.', 'error');
+          }
+          if (apply((g) => claimIdle(g, double))) { playSfx('gold'); ui.setIdlePopup(false); }
+        },
+        buyEnergy: async (how) => {
+          const ui = useUiStore.getState();
+          if (how === 'ad') {
+            const err = energyAdError(get().game);
+            if (err) return ui.toast(err, 'error');
+            if (!(await showRewardedAd('energy'))) return ui.toast('Bạn cần xem đủ quảng cáo để nhận thưởng.', 'error');
+          }
+          void apply((g) => buyEnergy(g, how));
+        },
+        purchase: async (productId) => {
+          const ui = useUiStore.getState();
+          const r = await paymentService.purchase(productId);
+          if (r.status === 'success') return void apply((g) => applyPurchase(g, r));
+          if (r.status === 'unavailable') return ui.toast('Thanh toán sắp ra mắt.');
+          if (r.status === 'failed') return ui.toast(r.message, 'error');
         },
         openGame: () => {
           actions.checkDays();
           const opened = bld.settleBuildings(get().game);
           if (opened !== get().game) set({ game: opened });
-          const r = settleOpenedGame(get().game);
-          if (r.state !== get().game) set({ game: trackQuests(get().game, r.state) });
-          handleClockEvents(r.events.filter((e) => e === 'nightEnd'), r.report);
+          // Đang treo và vắng mặt đủ lâu: căn cứ không bị tấn công (không tua nốt đêm dở). Không treo: tua đêm như cũ.
+          const g0 = get().game, away = g0.idle ? Date.now() - g0.idle.lastSeen : 0;
+          if (!(g0.idle && away >= IDLE.popupGapSec * 1000)) {
+            const r = settleOpenedGame(get().game);
+            if (r.state !== get().game) set({ game: trackQuests(get().game, r.state) });
+            handleClockEvents(r.events.filter((e) => e === 'nightEnd'), r.report);
+          }
+          actions.syncTime();
           void actions.syncTerritory();
         },
         checkDays: () => {
@@ -223,7 +275,8 @@ export const useGameStore = create<GameStore>()(
             if (!(await showRewardedAd(placement))) return ui.toast('Bạn cần xem đủ quảng cáo để nhận thưởng.', 'error');
             return void apply(exp.doubleReward);
           }
-          if (placement === 'doubleRest' || placement === 'speedUp') return;
+          if (placement === 'energy') return actions.buyEnergy('ad');
+          if (placement === 'doubleRest' || placement === 'speedUp' || placement === 'idleDouble') return;
           if (adsLeft(g, placement) <= 0) return ui.toast('Hết lượt xem hôm nay. Quay lại vào ngày mai!', 'error');
           // Kiểm tra điều kiện TRƯỚC khi chiếu quảng cáo, tránh bắt người chơi xem rồi không nhận được gì.
           if (applyAdReward(g, placement).ok === false) return void apply((s) => applyAdReward(s, placement));

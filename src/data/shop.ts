@@ -1,4 +1,4 @@
-import { BALANCE, FRAGMENTS, TIER_ORDER, TIERS } from '@/core/balance';
+import { BALANCE, FRAGMENTS, TIER_ORDER, TIERS, gemPriceOf, ENERGY_SHOP, IDLE } from '@/core/balance';
 import type { AdPlacement, Resources, WeaponTier } from '@/core/types';
 import { RESOURCES } from './resources';
 import { WEAPONS, gearBrief } from './weapons';
@@ -49,18 +49,18 @@ export const GOLD_OFFERS: ShopOffer[] = [
 
 /** Hàng bán bằng Kim cương: trang bị Sử thi/Huyền thoại (đường tắt) + tiện ích. Thần thoại không bán. */
 export const GEM_OFFERS: ShopOffer[] = [
-  { id: 'gem_energy', name: 'Hồi đầy thể lực', icon: '⚡', desc: 'Về đủ thể lực của ngày', currency: 'gems', price: 4, reward: { kind: 'energy', amount: 99 } },
-  { id: 'gem_heal', name: 'Hồi đầy máu', icon: '❤️', desc: 'Hồi 100% HP', currency: 'gems', price: 2, reward: { kind: 'fullHeal' } },
-  { id: 'gem_gold', name: 'Túi vàng', icon: '🪙', desc: '+450 Vàng', currency: 'gems', price: 10, reward: { kind: 'gold', amount: 450 } },
+  { id: 'gem_energy', name: 'Hồi đầy thể lực', icon: '⚡', desc: 'Về đủ thể lực của ngày', currency: 'gems', price: gemPriceOf(4), reward: { kind: 'energy', amount: 99 } },
+  { id: 'gem_heal', name: 'Hồi đầy máu', icon: '❤️', desc: 'Hồi 100% HP', currency: 'gems', price: gemPriceOf(2), reward: { kind: 'fullHeal' } },
+  { id: 'gem_gold', name: 'Túi vàng', icon: '🪙', desc: '+450 Vàng', currency: 'gems', price: gemPriceOf(10), reward: { kind: 'gold', amount: 450 } },
   {
     id: 'gem_crate', name: 'Thùng tiếp tế', icon: '📦', desc: '10 thực phẩm, 3 thuốc, 20 đạn',
-    currency: 'gems', price: 8, reward: { kind: 'resources', items: { food: 10, medicine: 3, ammo: 20 } },
+    currency: 'gems', price: gemPriceOf(8), reward: { kind: 'resources', items: { food: 10, medicine: 3, ammo: 20 } },
   },
   // Đường tắt cho người ngại cày: mảnh ghép (cũng nhận miễn phí từ bản đồ/nhiệm vụ/rương).
   ...(Object.values(FRAGMENTS) as NonNullable<(typeof FRAGMENTS)[WeaponTier]>[]).map<ShopOffer>((f) => ({
     id: `gem_${f.resource}`, name: `${RESOURCES[f.resource].name} ×${f.gemBundle}`, icon: RESOURCES[f.resource].icon,
     desc: 'Đường tắt – mảnh này cũng nhận miễn phí khi chơi',
-    currency: 'gems' as const, price: f.gemPrice, reward: { kind: 'resources' as const, items: { [f.resource]: f.gemBundle } },
+    currency: 'gems' as const, price: gemPriceOf(f.gemPrice), reward: { kind: 'resources' as const, items: { [f.resource]: f.gemBundle } },
   })),
   ...WEAPONS.filter((w) => w.tier === 'advanced' || w.tier === 'rare').map<ShopOffer>((w) => ({
     id: `gem_${w.id}`,
@@ -86,7 +86,8 @@ export interface AdDef {
 export const AD_DEFS: Record<AdPlacement, AdDef> = {
   gold: { id: 'gold', title: 'Nhận Vàng', desc: 'Xem quảng cáo nhận Vàng (tăng theo ngày)', icon: '🪙', dailyLimit: 5 },
   gems: { id: 'gems', title: 'Nhận Kim cương', desc: '+3 💎', icon: '💎', dailyLimit: 3 },
-  energy: { id: 'energy', title: 'Thêm thể lực', desc: '+1 ⚡ thể lực', icon: '⚡', dailyLimit: 2 },
+  energy: { id: 'energy', title: 'Thêm thể lực', desc: `+${ENERGY_SHOP.ad.amount} ⚡ thể lực`, icon: '⚡', dailyLimit: ENERGY_SHOP.ad.dailyLimit },
+  idleDouble: { id: 'idleDouble', title: 'Nhân đôi thu hoạch treo', desc: 'Nhân đôi thưởng khi vắng mặt', icon: '✨', dailyLimit: IDLE.doubleAdsPerDay },
   chest: { id: 'chest', title: 'Rương sinh tồn', desc: 'Ngẫu nhiên vũ khí hoặc vật phẩm', icon: '🎁' },
   heal: { id: 'heal', title: 'Băng bó khẩn cấp', desc: 'Hồi máu khi nguy kịch', icon: '❤️', dailyLimit: 3 },
   doubleLoot: { id: 'doubleLoot', title: 'Nhân đôi chiến lợi phẩm', desc: 'Nhân đôi thưởng chuyến đi', icon: '✨' },

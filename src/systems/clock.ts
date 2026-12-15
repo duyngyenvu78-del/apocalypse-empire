@@ -227,15 +227,8 @@ function endNight(g0: GameState): { state: GameState; report: NightReport } {
 /** Cho đồng hồ chạy `segIn` giây (đã chia theo mốc sáng/đêm, không vượt qua mốc nào). */
 function advance(g: GameState, seg: number, events: ClockEvent[]): GameState {
   const t0 = g.cycle.t, t1 = t0 + seg;
-  let cyc: CycleState = { ...g.cycle, t: t1 };
-  let energy = g.energy, acc = cyc.energyAcc;
-  if (energy < BALANCE.energy.max) {
-    acc += seg;
-    while (acc >= BALANCE.energy.regenSec && energy < BALANCE.energy.max) { acc -= BALANCE.energy.regenSec; energy++; }
-    if (energy >= BALANCE.energy.max) acc = 0;
-  } else acc = 0;
-  cyc = { ...cyc, energyAcc: acc };
-  let out: GameState = { ...g, energy, cycle: cyc };
+  const cyc: CycleState = { ...g.cycle, t: t1 }; // năng lượng hồi theo đồng hồ thật (systems/energy.ts), không theo đồng hồ game
+  let out: GameState = { ...g, cycle: cyc };
   if (t0 < C.daySec) {
     // Ban ngày: cây lớn, rào tự sửa chậm.
     out = {

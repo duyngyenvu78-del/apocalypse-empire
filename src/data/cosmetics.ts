@@ -1,4 +1,4 @@
-import { COSMETIC_PRICE } from '@/core/balance';
+import { COSMETIC_PRICE, gemPriceOf } from '@/core/balance';
 
 /**
  * Trang trí thuần thẩm mỹ: mỗi skin chỉ là bảng màu/cấu hình, scene & Avatar tự áp dụng.
@@ -49,7 +49,7 @@ export const COSMETICS: Cosmetic[] = [
 const BY_ID: Record<string, Cosmetic> = Object.fromEntries(COSMETICS.map((c) => [c.id, c]));
 
 export const getCosmetic = (id: string): Cosmetic | undefined => BY_ID[id];
-export const priceOf = (id: string): number => COSMETIC_PRICE[id] ?? 0; // 0 = mặc định, miễn phí
+export const priceOf = (id: string): number => (COSMETIC_PRICE[id] ? gemPriceOf(COSMETIC_PRICE[id]) : 0); // 0 = mặc định, miễn phí; đã nhân gemPriceMult
 export const byKind = <K extends CosmeticKind>(k: K): Extract<Cosmetic, { kind: K }>[] =>
   COSMETICS.filter((c): c is Extract<Cosmetic, { kind: K }> => c.kind === k);
 

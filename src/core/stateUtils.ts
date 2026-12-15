@@ -23,9 +23,10 @@ import type { LeaderboardEntry } from '@/services/remote/types';
  * 10 – ngày tính theo GAME_TIMEZONE (giờ VN); profile.createdAt (ngày bắt đầu chơi), save cũ lấy mặc định = hôm nay.
  * 11 – thêm survivors (dân sống sót); save cũ lấy mặc định.
  * 12 – trang bị theo dữ liệu (gear: ô mũ/áo/giày/phụ kiện, cấp nâng, độ bền) + công trình căn cứ (buildings); Tháp quan sát cũ → công trình cấp tương ứng.
+ * 13 – thêm Treo (idle), xp, energyAt (hồi năng lượng theo đồng hồ thật), energyShop, iap; save cũ lấy mặc định.
  * Đổi cấu trúc save: tăng số này và bổ sung bước vào migrateGame().
  */
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 
 /** 3 ô máy miễn phí mở sẵn: giữa cạnh trên, phải, dưới (mỗi cạnh một ô để có phòng thủ nhiều hướng). */
 export const FREE_SLOTS = [1, 4, 7];
@@ -48,6 +49,11 @@ export function createInitialState(): GameState {
     day: 1,
     bestDay: 1,
     energy: BALANCE.energyPerDay,
+    energyAt: Date.now(),
+    energyShop: { date: '', gold: 0, gems: 0, adReadyAt: 0 },
+    xp: 0,
+    idle: null,
+    iap: { starter: false },
     hp: maxHpOf(1),
     gold: s.gold,
     gems: s.gems,
@@ -100,6 +106,8 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     ...legacy,
     version: SAVE_VERSION,
     profile: { ...d.profile, ...old.profile, createdAt: old.profile?.createdAt ?? Date.now() },
+    energyShop: { ...d.energyShop, ...old.energyShop },
+    iap: { ...d.iap, ...old.iap },
     resources: { ...d.resources, ...old.resources }, // tài nguyên mới (mảnh ghép) = 0
     // Save cũ chưa có bộ đếm: suy ra từ dữ liệu sẵn có để người chơi cũ không bị bắt làm lại từ đầu.
     stats: {

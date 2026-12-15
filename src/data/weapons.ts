@@ -1,4 +1,4 @@
-import { BALANCE, FRAGMENTS, GEAR, QUESTS, TIERS, TIER_ORDER, type GearTemplate } from '@/core/balance';
+import { BALANCE, FRAGMENTS, GEAR, QUESTS, gemPriceOf, TIERS, TIER_ORDER, type GearTemplate } from '@/core/balance';
 import type { GearSlot, WeaponDef, WeaponTier } from '@/core/types';
 
 /**
@@ -47,7 +47,7 @@ function build(t: GearTemplate, tier: WeaponTier, i: number): WeaponDef {
     heal: r2(Math.min(0.95, (t.heal ?? 0) * T.gearMult)),
     set: setOf(t.id),
     goldPrice,
-    gemPrice: Math.ceil(goldPrice / BALANCE.goldPerGem),
+    gemPrice: gemPriceOf(Math.ceil(goldPrice / BALANCE.goldPerGem)),
     sellPrice: Math.floor(goldPrice * BALANCE.sellRatio),
   };
 }

@@ -7,7 +7,7 @@ import type { BuildingId, GameState, GearSlot, ResourceId, WeaponTier, WeaponTyp
 export const BALANCE = {
   start: { gold: 100, gems: 10, food: 12, medicine: 2, ammo: 30, scrap: 8, wood: 5 }, // scrap/wood: đủ đặt Tháp súng đầu tiên
   energyPerDay: 3, // năng lượng khi bắt đầu / khi sang ngày sinh tồn mới (tối thiểu)
-  energy: { max: 5, regenSec: 75 }, // tự hồi 1 điểm mỗi regenSec giây (chỉ khi game mở), tối đa max
+  energy: { max: 5, regenSec: 75 }, // tự hồi 1 điểm mỗi regenSec giây THEO ĐỒNG HỒ THẬT (kể cả khi thoát game), tới tối đa max
 
   /** Chu kỳ ngày-đêm của đồng hồ game (giây). Không liên quan "ngày sinh tồn" (ngày thật). */
   cycle: {
@@ -71,6 +71,7 @@ export const BALANCE = {
   buyMult: 1.8, // giá mua vật phẩm = value × buyMult
   goldPerAtk: 15, // giá vũ khí ≈ atk × goldPerAtk × hệ số loại × hệ số cấp
   goldPerGem: 20, // quy đổi giá vàng → giá kim cương cho vũ khí Hiếm
+  gemPriceMult: 1.2, // MỌI món bán bằng kim cương nhân hệ số này (làm tròn lên) – xem gemPriceOf()
   resourceSellRatio: 0.85, // bán nguyên liệu = 85% giá trị
   sellRatio: 0.4, // bán vũ khí = 40% giá vàng
 
@@ -142,6 +143,9 @@ export const BALANCE = {
     adCutMinSec: 60,
   },
 } as const;
+
+/** Giá kim cương hiển thị/trừ thật = giá gốc × gemPriceMult (làm tròn lên). Mọi món bán bằng 💎 phải đi qua hàm này. */
+export const gemPriceOf = (base: number): number => Math.ceil(base * BALANCE.gemPriceMult);
 
 /** Sức mạnh một máy theo cấp (dùng cho phòng thủ đêm & sát thương). */
 export const machineMult = (level: number): number => BALANCE.machines.powerGrowth ** (level - 1);
@@ -445,3 +449,44 @@ export const TERRITORY = {
   ],
   frameId: 'frame_conqueror', // khung giới hạn: chỉ nhận khi giữ điểm, không bán
 } as const;
+
+
+/* ============================ MUA NĂNG LƯỢNG ⚡ ============================
+ * Trần cứng `cap` cao hơn mức tự hồi (BALANCE.energy.max): mua/xem quảng cáo không vượt được trần này.
+ * Giới hạn lượt reset 00:00 giờ Việt Nam (theo dayKey).
+ */
+export const ENERGY_SHOP = {
+  cap: 12,
+  ad: { amount: 2, dailyLimit: 4, cooldownMs: 5 * 60 * 1000 },
+  /** Xu: giá lượt thứ k (k = số lần đã mua hôm nay) = base + step × k. */
+  gold: { amount: 2, dailyLimit: 5, base: 150, step: 100 },
+  /** Kim cương: giá gốc (chưa nhân gemPriceMult). */
+  gems: { amount: 5, dailyLimit: 3, price: 5 },
+};
+
+/* ============================ TREO (thu hoạch khi vắng mặt) ============================
+ * Không mô phỏng từng trận: thưởng = tỉ lệ/giờ × giờ treo (≤ trần). Công thức ở systems/idle.ts.
+ * KHÔNG có kim cương trong thưởng treo. Căn cứ không bị tấn công trong lúc vắng mặt.
+ */
+export const IDLE = {
+  baseCapHours: 8, // trần tích lũy mặc định
+  capPerStorageLv: 1, // mỗi cấp Kho +1 giờ
+  popupGapSec: 60, // vắng mặt ≥ ngần này giây thì hiện popup khi quay lại
+  claimMinSec: 60, // dưới ngưỡng này (ví dụ khi đổi điểm treo) coi như chưa có gì
+  rollsPerHour: 6, // số lần nhặt đồ mỗi giờ ở hiệu suất 100%
+  goldPerHour: 60, // xu/giờ cơ bản × rewardScale × hệ số khu × hệ số loại điểm
+  foodPerHour: 1.5, // lương thực/giờ cơ bản (lương)
+  xpPerHour: 40, // kinh nghiệm/giờ × (1 + 0.1 × cấp khu)
+  fragPerHour: 0.25, // mảnh Sử thi/giờ (từ ngày mở bậc Sử thi); mảnh Huyền thoại bằng một nửa (từ ngày mở bậc đó)
+  effMin: 0.35, // hiệu suất tối thiểu (trang bị yếu); tối đa 1
+  doubleAdsPerDay: 3, // lượt xem quảng cáo nhân đôi/ngày
+  doubleMult: 2,
+  /** Điểm treo: chỉ loại này, không tổ quái / điểm chiến lược / điểm người chơi. */
+  kinds: ['supermarket', 'store', 'hospital', 'gas', 'factory'] as const,
+};
+/** Cấp kinh nghiệm: lên cấp L → L+1 cần 100 × L KN. */
+export const levelOfXp = (xp: number): { level: number; into: number; need: number } => {
+  let l = 1, rest = Math.max(0, xp);
+  while (rest >= 100 * l) { rest -= 100 * l; l++; }
+  return { level: l, into: rest, need: 100 * l };
+};

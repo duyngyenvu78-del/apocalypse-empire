@@ -29,7 +29,7 @@ export function adsLeft(s: GameState, placement: AdPlacement): number {
 }
 
 /** Nhận thưởng sau khi người chơi xem xong quảng cáo (không gồm doubleLoot – xem expedition.doubleReward). */
-export function applyAdReward(s: GameState, placement: Exclude<AdPlacement, 'doubleLoot' | 'doubleRest' | 'speedUp'>, rng: Rng = Math.random, now = Date.now()): Result {
+export function applyAdReward(s: GameState, placement: Exclude<AdPlacement, 'doubleLoot' | 'doubleRest' | 'speedUp' | 'energy' | 'idleDouble'>, rng: Rng = Math.random, now = Date.now()): Result {
   if (adsLeft(s, placement) <= 0) return fail('Hết lượt xem hôm nay. Quay lại vào ngày mai!');
   if (placement === 'heal' && !isCritical(s)) return fail('Chỉ dùng được khi máu nguy kịch.');
   if (placement === 'chest') {
@@ -48,8 +48,6 @@ export function applyAdReward(s: GameState, placement: Exclude<AdPlacement, 'dou
     }
     case 'gems':
       return ok({ ...base, gems: base.gems + 3 }, '+3 💎');
-    case 'energy':
-      return ok({ ...base, energy: base.energy + 1 }, '+1 ⚡');
     case 'heal':
       // Đang trong chuyến đi: hồi 50%; ở căn cứ: hồi đầy.
       return s.run

@@ -16,6 +16,11 @@ import { ShopScreen } from '../screens/ShopScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
 import { QuestsScreen, useClaimableQuests } from '../screens/QuestsScreen';
 import { SocialScreen } from '../screens/SocialScreen';
+import { IdleScreen } from '../screens/IdleScreen';
+import { IdlePopup } from '../components/IdlePopup';
+import { EnergyModal } from '../components/EnergyModal';
+import { TopupModal } from '../components/TopupModal';
+import { idleFull } from '@/systems/idle';
 import { Avatar } from '../components/Avatar';
 import { ChatFab } from '../components/ChatPanel';
 import { NightReportModal } from '../components/NightReportModal';
@@ -27,6 +32,7 @@ import { getWeapon } from '@/data/weapons';
 import { survivorCap } from '@/systems/survivors';
 
 const TABS: { id: TabId; icon: string; label: string }[] = [
+  { id: 'idle', icon: '🕰️', label: 'Treo' },
   { id: 'base', icon: '🏚️', label: 'Căn cứ' },
   { id: 'map', icon: '🗺️', label: 'Bản đồ' },
   { id: 'quests', icon: '📜', label: 'Nhiệm vụ' },
@@ -39,6 +45,8 @@ function TopBar() {
   const [open, setOpen] = useState(false);
   const g = useGame((s) => s);
   const muted = useSyncExternalStore(subscribeMuted, isMuted);
+  const setEnergyOpen = useUiStore((s) => s.setEnergyOpen);
+  const setTopupOpen = useUiStore((s) => s.setTopupOpen);
   const max = maxHpOf(g.day);
   const need = foodNeedOf(g.day);
   const weapon = getWeapon(g.equipped);
@@ -68,9 +76,9 @@ function TopBar() {
         </button>
       </div>
       <div className="chips sub">
-        <span className="chip">⚡ {g.energy}</span>
-        <span className="chip" style={{ color: 'var(--gold)' }}>🪙 {fmt(g.gold)}</span>
-        <span className="chip" style={{ color: 'var(--gem)' }}>💎 {fmt(g.gems)}</span>
+        <span className="chip">⚡ {g.energy}<button className="chip-plus" aria-label="Thêm năng lượng" onClick={() => setEnergyOpen(true)}>+</button></span>
+        <span className="chip" style={{ color: 'var(--gold)' }}>🪙 {fmt(g.gold)}<button className="chip-plus" aria-label="Nạp xu" onClick={() => setTopupOpen(true)}>+</button></span>
+        <span className="chip" style={{ color: 'var(--gem)' }}>💎 {fmt(g.gems)}<button className="chip-plus" aria-label="Nạp kim cương" onClick={() => setTopupOpen(true)}>+</button></span>
         <span className={`chip ${g.resources.food < need ? 'warn' : ''}`}>🥫 {g.resources.food}/{need}</span>
       </div>
       <div className={`cycle-bar ${night ? 'night' : ''}`}>
@@ -110,6 +118,7 @@ export function AppShell() {
   const setTab = useUiStore((s) => s.setTab);
   const inRun = useGame((g) => g.run !== null);
   const claimable = useClaimableQuests();
+  const idleDot = useGame(idleFull);
   const guideTab = useGame((g) => guideOf(g).tab);
   const act = useActions();
   const chatOpen = useUiStore((s) => s.chatOpen);
@@ -124,9 +133,12 @@ export function AppShell() {
       last = now;
       if (!document.hidden) { act.checkDays(); act.tick(dt); }
     }, 1000);
-    const onVis = () => { last = performance.now(); if (!document.hidden) act.checkDays(); };
+    // Ẩn/đóng tab: chốt mốc thời gian (lưu lastSeen/energyAt); hiện lại: tính thời gian trôi qua + popup thu hoạch.
+    const onVis = () => { last = performance.now(); if (!document.hidden) act.checkDays(); act.syncTime(); };
+    const onHide = () => act.syncTime();
     document.addEventListener('visibilitychange', onVis);
-    return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVis); };
+    window.addEventListener('pagehide', onHide);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', onHide); };
   }, [act]);
 
   return (
@@ -142,6 +154,7 @@ export function AppShell() {
       ) : (
         <>
           <main className={`content ${tab === 'map' ? 'map' : ''}`}>
+            {tab === 'idle' && <IdleScreen />}
             {tab === 'base' && <BaseScreen />}
             {tab === 'map' && <MapScreen />}
             {tab === 'inventory' && <InventoryScreen />}
@@ -156,6 +169,7 @@ export function AppShell() {
                 <span className="ico">{t.icon}</span>
                 {t.label}
                 {t.id === 'quests' && claimable > 0 && <i className="dot" />}
+                {t.id === 'idle' && idleDot && <i className="dot" />}
               </button>
             ))}
           </nav>
@@ -163,6 +177,9 @@ export function AppShell() {
       )}
       {!inRun && <EdgeTabs />}
       {!inRun && tab !== 'social' && <ChatFab open={chatOpen} setOpen={setChatOpen} />}
+      <IdlePopup />
+      <EnergyModal />
+      <TopupModal />
       <NightReportModal />
       <DaySplash />
       <Toasts />

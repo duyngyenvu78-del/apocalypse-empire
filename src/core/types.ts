@@ -13,7 +13,7 @@ export type BuildingId = 'storage' | 'housing' | 'armory' | 'kitchen' | 'clinic'
 export type LocationId = 'supermarket' | 'store' | 'hospital';
 export type CropId = 'potato' | 'corn' | 'tomato' | 'herb';
 export type MonsterSpecial = 'swift' | 'armored' | 'regen' | 'toxic';
-export type AdPlacement = 'gold' | 'gems' | 'energy' | 'chest' | 'heal' | 'doubleLoot' | 'doubleRest' | 'speedUp';
+export type AdPlacement = 'gold' | 'gems' | 'energy' | 'chest' | 'heal' | 'doubleLoot' | 'doubleRest' | 'speedUp' | 'idleDouble';
 export type MachineKind = 'tower' | 'spikes' | 'flamer' | 'generator';
 
 /* ---------- Định nghĩa tĩnh (data/) ---------- */
@@ -290,6 +290,16 @@ export interface GameState {
   day: number;
   bestDay: number;
   energy: number;
+  /** Mốc thời gian thật (ms) tính hồi năng lượng tự nhiên; tiến theo bội số regenSec nên hồi cả khi thoát game. */
+  energyAt: number;
+  /** Lượt mua năng lượng hôm nay (reset khi `date` ≠ dayKey): số lần dùng xu/kim cương + mốc hồi chiêu của quảng cáo. */
+  energyShop: { date: string; gold: number; gems: number; adReadyAt: number };
+  /** Kinh nghiệm (thưởng từ Treo). */
+  xp: number;
+  /** Treo: null = không treo. banked = ms đã tích lũy (≤ trần); lastSeen = mốc thật lần cuối cập nhật; eff = hiệu suất chụp theo trang bị. */
+  idle: { poiId: string; banked: number; lastSeen: number; eff: number } | null;
+  /** Mua bằng tiền thật (gói mua một lần). */
+  iap: { starter: boolean };
   hp: number;
   gold: number;
   gems: number;
