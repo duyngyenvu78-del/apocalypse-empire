@@ -144,7 +144,7 @@ export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: numb
     const { m, status } = view, d = MACHINES[m.kind];
     const maxed = m.level >= BALANCE.machines.maxLevel, upGold = machineUpgradeGold(d, m.level), upCost = machineUpgradeCost(d, m.level);
     return (
-      <div className="canvas-hint" style={{ left: 8, right: 8, bottom: 22, background: '#000c', padding: '6px 8px', borderRadius: 8, fontSize: 12, lineHeight: 1.4 }}>
+      <div className="machine-card" onPointerDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}>
         <b>{d.icon} {d.name} · Cấp {m.level}</b> — {STATUS_LABEL[status]}<br />
         {d.damage > 0 && <>Sát thương {machineDamage(d, m.level)} · Tầm {Math.round(machineRange(d, m.level))} · {d.interval}s/phát<br /></>}
         {d.supply && <>{d.supply.resource === 'ammo' ? '🟡 Đạn' : '⛽ Nhiên liệu'}: {Math.floor(m.supply)}/{d.supply.cap}</>}
@@ -166,7 +166,7 @@ export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: numb
   const repairNeed = repairSide === null ? 0 : repairCost(full, repairSide);
   const harvestPlot = near.plot;
   const quick = (repairSide !== null || harvestPlot !== null) && (
-    <div style={{ position: 'absolute', right: 8, bottom: 22, display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
+    <div style={{ position: 'absolute', zIndex: 20, right: 8, bottom: 22, display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
       {harvestPlot !== null && (
         <button className="btn primary" onPointerDown={(e) => e.stopPropagation()} onClick={() => { scene.current!.startWork(); act.harvest(harvestPlot); }}>
           🌾 Thu hoạch

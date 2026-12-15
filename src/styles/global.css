@@ -175,6 +175,8 @@ button.plot { color: inherit; }
 .base-canvas { position: relative; height: min(46dvh, 420px); border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: #1c2014; flex-shrink: 0; }
 .base-canvas canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
 .canvas-hint { position: absolute; left: 8px; bottom: 6px; font-size: 11px; color: #e8ece6aa; pointer-events: none; text-shadow: 0 1px 2px #000; }
+.machine-card { position: absolute; left: 8px; right: 8px; bottom: 22px; z-index: 20; pointer-events: auto; touch-action: manipulation; background: #000d; padding: 6px 8px; border-radius: 8px; font-size: 12px; line-height: 1.4; color: #fff; }
+.machine-card button { pointer-events: auto; touch-action: manipulation; min-height: 36px; }
 .btn { min-height: 44px; }
 .btn.sm { min-height: 44px; }
 .seg button { min-height: 44px; }
