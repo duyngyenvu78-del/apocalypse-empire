@@ -352,6 +352,10 @@ export interface GameState {
   ownedSkins: string[];
   equippedFenceSkin: string;
   equippedHouseSkin: string;
+  /** Nhân vật đang chọn (mở theo cấp), Bộ đồ Sử thi đang mặc ('' = không) và đã sở hữu (thuần thẩm mỹ). */
+  equippedCharacter: string;
+  equippedOutfit: string;
+  ownedOutfits: string[];
   cycle: CycleState;
   world: WorldState;
   territory: TerritoryState;

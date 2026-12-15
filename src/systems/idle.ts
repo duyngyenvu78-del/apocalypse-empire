@@ -7,6 +7,7 @@ import { RESOURCES } from '@/data/resources';
 import { adsUsedToday, dayKeyOf } from './clock';
 import { combatOf } from './gear';
 import { dangerOf } from './worldmap';
+import { featureLockError } from './progress';
 
 /** Thưởng treo: xu, kinh nghiệm, vật liệu (gồm lương thực & mảnh trang bị). KHÔNG có kim cương. */
 export interface IdleReward { gold: number; xp: number; res: Partial<Resources> }
@@ -75,6 +76,8 @@ export const idleDoubleLeft = (s: GameState, now = Date.now()): number => Math.m
 export function startIdle(s: GameState, poiId: string, now = Date.now()): Result {
   const poi = idlePois(s).find((p) => p.id === poiId);
   if (!poi) return fail('Địa điểm này chưa mở để treo.');
+  const lock = s.idle ? null : featureLockError(s, 'idle');
+  if (lock) return fail(lock);
   const same = s.idle?.poiId === poiId;
   if (s.idle && !same && s.idle.banked >= IDLE.claimMinSec * 1000) return fail('Hãy nhận thưởng trước khi đổi địa điểm treo.');
   return ok({ ...s, idle: { poiId, banked: same ? s.idle!.banked : 0, lastSeen: now, eff: efficiencyOf(s, poi) } }, `🕰️ Bắt đầu treo ở ${poi.name}.`);

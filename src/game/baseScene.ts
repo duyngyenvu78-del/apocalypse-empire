@@ -6,6 +6,7 @@ import type { MachineView } from '@/systems/machines';
 import { seededRng, weightedPick } from '@/core/rng';
 import { BASE_MONSTERS, type BaseMonsterKind } from '@/data/baseMonsters';
 import { CYCLE_SEC, lightAt } from '@/systems/clock';
+import { lookOf, getOutfit, type OutfitDef } from '@/data/characters';
 import { baseOf, characterOf, DEFAULT_COSMETICS, type BasePalette, type CharacterPalette } from '@/data/cosmetics';
 import { computePlayerHit } from '@/systems/combat';
 import { panOf, playSfx, rateOf, weaponSfx, type Sfx } from '@/audio/audio';
@@ -56,6 +57,10 @@ export class BaseScene {
   weapon!: WeaponDef;
   /** Đồ đang mặc (màu/phụ kiện trên nhân vật) và tốc độ chạy cộng thêm từ giày. */
   outfit: Outfit | null = null;
+  /** Hiệu ứng Bộ đồ Sử thi (thuần thẩm mỹ): hào quang, dấu chân, hiệu ứng hạ gục. */
+  ofx: OutfitDef['fx'] | null = null;
+  private puffs: { x: number; y: number; vx: number; vy: number; ttl: number; max: number; rgb: string; shape: OutfitDef['fx']['shape'] }[] = [];
+  private lastPuff = 0;
   moveBonus = 0;
   /** Máy móc + ngày được React đẩy vào mỗi lần render. */
   machines: MachineView[] = [];
@@ -125,7 +130,8 @@ export class BaseScene {
   private cssW = 0; private cssH = 0;
 
   /** Áp skin nhân vật/căn cứ đang mặc; chỉ vẽ lại nền khi skin căn cứ đổi. */
-  setLook(charId: string, baseId: string, fenceSkin: string = DEFAULT_SKIN.fence, houseSkin: string = DEFAULT_SKIN.house) {
+  setLook(charId: string, baseId: string, fenceSkin: string = DEFAULT_SKIN.fence, houseSkin: string = DEFAULT_SKIN.house, outfitId = '') {
+    this.ofx = getOutfit(outfitId)?.fx ?? null;
     this.fenceSkin = fenceSkin; this.houseSkin = houseSkin;
     const key = `${baseId}|${fenceSkin}|${houseSkin}`;
     if (key !== this.skinKey) {
@@ -138,8 +144,8 @@ export class BaseScene {
         ...(h?.c[0] ? { tent: h.c[0], tentDoor: h.c[1] } : {}),
       };
     }
-    if (charId !== this.look.charId) this.look.char = characterOf(charId);
-    this.look.charId = charId;
+    if (`${charId}|${outfitId}` !== this.look.charId) this.look.char = lookOf(charId, outfitId);
+    this.look.charId = `${charId}|${outfitId}`;
     if (baseId !== this.look.baseId) {
       this.look.baseId = baseId;
       if (this.bg) this.buildBackground();
@@ -323,6 +329,7 @@ export class BaseScene {
     }
 
     this.updatePlayer(dt);
+    this.updateOutfitFx(dt);
     for (const s of this.slashes) s.ttl -= dt;
     for (const f of this.fx) { f.ttl -= dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += (f.smoke ? -10 : 90) * dt; }
     this.fx = this.fx.filter((f) => f.ttl > 0);
@@ -462,14 +469,53 @@ export class BaseScene {
     z.flash = 1; z.red = true;
     const cy = z.y - 14 * z.kind.size;
     this.floaters.push({ x: z.x + rnd(-6, 6), y: cy - 12, text: String(dmg), color, size: 12, ttl: 0.7 });
+    this.burst(z.x, cy - 10, 'hit', 4);
     if (z.night) return; // quái đêm: sát thương máy móc tính ở stepClock, đây chỉ là hiệu ứng
     z.hp = Math.max(0, z.hp - dmg);
     if (z.hp <= 0) this.slain(z, cy);
   }
 
+  /** Hiệu ứng Bộ đồ Sử thi: hạt bắn ra khi hạ gục/đánh trúng. */
+  private burst(x: number, y: number, kind: 'kill' | 'hit', n: number) {
+    const f = this.ofx;
+    if (!f) return;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.3, v = rnd(25, 80);
+      this.puffs.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20, ttl: rnd(0.4, 0.8), max: 0.8, rgb: kind === 'kill' ? f.kill : f.hit, shape: f.shape });
+    }
+  }
+
+  private updateOutfitFx(dt: number) {
+    if (!this.ofx && !this.puffs.length) return;
+    if (this.ofx && this.moving && (this.lastPuff -= dt) <= 0) {
+      this.lastPuff = 0.1;
+      this.puffs.push({ x: this.px - this.faceX * 3 + rnd(-2, 2), y: this.py - 1, vx: rnd(-6, 6), vy: rnd(-12, -2), ttl: 0.7, max: 0.7, rgb: this.ofx.trail, shape: this.ofx.shape });
+    }
+    for (const p of this.puffs) { p.ttl -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 60 * dt; }
+    this.puffs = this.puffs.filter((p) => p.ttl > 0);
+  }
+
+  private drawOutfitFx(ctx: CanvasRenderingContext2D, x: number, y: number) {
+    const f = this.ofx;
+    if (f) {
+      const r = 20 + Math.sin(this.t * 3) * 2, g = ctx.createRadialGradient(x, y - 10, 2, x, y - 10, r);
+      g.addColorStop(0, `rgba(${f.aura},.38)`); g.addColorStop(1, `rgba(${f.aura},0)`);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y - 10, r, 0, 6.3); ctx.fill();
+    }
+    for (const p of this.puffs) {
+      const a = Math.max(0, p.ttl / p.max), s = p.shape;
+      ctx.fillStyle = ctx.strokeStyle = `rgba(${p.rgb},${a})`;
+      if (s === 'ring') { ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(p.x, p.y, 2 + (1 - a) * 4, 0, 6.3); ctx.stroke(); }
+      else if (s === 'flake') { ctx.fillRect(p.x - 1.5, p.y - 0.4, 3, 0.8); ctx.fillRect(p.x - 0.4, p.y - 1.5, 0.8, 3); }
+      else if (s === 'spark') { ctx.fillRect(p.x - 1, p.y - 1, 2, 2); }
+      else { ctx.beginPath(); ctx.arc(p.x, p.y, 1.6 * a + 0.6, 0, 6.3); ctx.fill(); }
+    }
+  }
+
   /** Hạ một con quái ban ngày: mờ dần + phát thưởng trên đầu nó. */
   private slain(z: Zombie, cy: number) {
     z.dying = 0.6;
+    this.burst(z.x, cy - 8, 'kill', 14);
     this.sound('mDie', z.x, 0.08, rateOf(z.kind.id));
     this.floaters.push({ x: z.x, y: cy - 26, text: '☠', color: '#e8ece6', size: 16, ttl: 0.9 });
     if (z.reward) {
@@ -740,7 +786,7 @@ export class BaseScene {
     // Vẽ theo độ sâu: mọi vật đứng trên mặt đất sắp theo y (chân vật).
     const { fx0, fx1, fy0, fy1 } = this, items: { y: number; fn: () => void }[] = [];
     for (const z of this.zs) items.push({ y: z.y, fn: () => this.drawZombie(ctx, z) });
-    items.push({ y: this.py, fn: () => this.drawPlayer(ctx, this.px, this.py) });
+    items.push({ y: this.py, fn: () => { this.drawOutfitFx(ctx, this.px, this.py); this.drawPlayer(ctx, this.px, this.py); } });
     const [[, tb], [, fb]] = [this.obst[0], this.obst[1]];
     items.push({ y: tb + 7, fn: () => this.drawHouse(ctx) });
     items.push({ y: fb + 5, fn: () => this.drawCamp(ctx) });

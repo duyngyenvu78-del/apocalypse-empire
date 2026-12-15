@@ -1,3 +1,4 @@
+import { characterPerk } from '@/data/characters';
 import { BALANCE, machineMult, slotSide, upgradeSec } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { addResources, hasResources } from '@/core/stateUtils';
@@ -131,7 +132,8 @@ export function refill(s: GameState, id: string): Result {
 
 /** Cảnh canvas báo lượng tiêu hao theo thời gian thực. */
 export function consumeSupply(s: GameState, usage: Record<string, number>): GameState {
-  return setList(s, s.machines.list.map((m) => (usage[m.id] ? { ...m, supply: Math.max(0, m.supply - usage[m.id]) } : m)));
+  const keep = 1 - characterPerk(s.equippedCharacter).machineSave; // Kỹ sư: tiết kiệm đạn/nhiên liệu
+  return setList(s, s.machines.list.map((m) => (usage[m.id] ? { ...m, supply: Math.max(0, m.supply - usage[m.id] * keep) } : m)));
 }
 
 /** Tháp súng đang hoạt động có lính canh (mỗi tháp 1 lính, theo thứ tự đặt). */

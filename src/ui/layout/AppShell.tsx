@@ -28,6 +28,8 @@ import { NightReportModal } from '../components/NightReportModal';
 import { ProfileModal } from '../components/ProfileModal';
 import { SettingsModal } from '../components/SettingsModal';
 import { DaySplash } from '../components/DaySplash';
+import { LevelUpOverlay, XpBar } from '../components/Level';
+import { CharacterModal } from '../components/CharacterModal';
 import { currentObjective, guideOf } from '@/systems/onboarding';
 import { chestStatus } from '@/systems/ads';
 import { getWeapon } from '@/data/weapons';
@@ -73,7 +75,7 @@ function TopBar() {
     <header className="topbar" data-tour="topbar">
       <div className="topbar-row">
         <button className="avatar-btn" data-tour="avatar" aria-label="Hồ sơ" onClick={() => setOpen(true)}>
-          <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.cosmetics.equipped.character} imageUrl={g.profile.avatarUrl} size={40} />
+          <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} size={40} />
         </button>
         <div className="day-badge">NGÀY <b>{g.day}</b></div>
         <div className="hp-wrap">
@@ -97,6 +99,7 @@ function TopBar() {
         <span className="chip" style={{ color: 'var(--gem)' }}>💎 {fmt(g.gems)}<button className="chip-plus" aria-label="Nạp kim cương" onClick={() => setTopupOpen(true)}>+</button></span>
         <span className={`chip ${g.resources.food < need ? 'warn' : ''}`}>🥫 {g.resources.food}/{need}</span>
       </div>
+      <XpBar />
       <div className={`cycle-bar ${night ? 'night' : ''}`}>
         <i style={{ width: `${(night ? (t - C.daySec) / C.nightSec : t / C.daySec) * 100}%` }} />
       </div>
@@ -207,6 +210,8 @@ export function AppShell() {
       <TopupModal />
       <NightReportModal />
       <DaySplash />
+      <LevelUpOverlay />
+      <CharacterModal />
       <Toasts />
       <AdOverlay />
       {tutorialOpen && <Tutorial />}

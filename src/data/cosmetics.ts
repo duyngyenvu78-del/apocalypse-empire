@@ -1,4 +1,5 @@
 import { COSMETIC_PRICE, gemPriceOf } from '@/core/balance';
+import { getCharacter } from './characters';
 
 /**
  * Trang trí thuần thẩm mỹ: mỗi skin chỉ là bảng màu/cấu hình, scene & Avatar tự áp dụng.
@@ -53,6 +54,6 @@ export const priceOf = (id: string): number => (COSMETIC_PRICE[id] ? gemPriceOf(
 export const byKind = <K extends CosmeticKind>(k: K): Extract<Cosmetic, { kind: K }>[] =>
   COSMETICS.filter((c): c is Extract<Cosmetic, { kind: K }> => c.kind === k);
 
-export const characterOf = (id: string): CharacterPalette => (BY_ID[id]?.kind === 'character' ? (BY_ID[id] as CharacterSkin) : (BY_ID.char_default as CharacterSkin)).palette;
+export const characterOf = (id: string): CharacterPalette => getCharacter(id)?.palette ?? (BY_ID[id]?.kind === 'character' ? (BY_ID[id] as CharacterSkin) : (BY_ID.char_default as CharacterSkin)).palette;
 export const baseOf = (id: string): BasePalette => (BY_ID[id]?.kind === 'base' ? (BY_ID[id] as BaseSkin) : (BY_ID.base_default as BaseSkin)).palette;
 export const frameOf = (id: string): FramePalette => (BY_ID[id]?.kind === 'frame' ? (BY_ID[id] as FrameSkin) : (BY_ID.frame_none as FrameSkin)).palette;

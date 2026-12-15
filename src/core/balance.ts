@@ -579,6 +579,43 @@ export const levelOfXp = (xp: number): { level: number; into: number; need: numb
   return { level: l, into: rest, need: 100 * l };
 };
 
+/* ============================ CẤP NGƯỜI CHƠI, NHÂN VẬT, BỘ ĐỒ ============================ */
+/** Nguồn KN (ngoài Treo) và thưởng lên cấp. KN cần để lên cấp xem levelOfXp. */
+export const PLAYER_XP = {
+  kill: 2, // mỗi quái hạ (ngày/đêm)
+  expedition: 15, // mỗi chuyến địa điểm hoàn tất
+  quest: 20, // mỗi nhiệm vụ ngày nhận thưởng
+  trip: 12, // mỗi chuyến đi bản đồ xuất phát
+  exploreCell: 0.3, // mỗi ô sương mù được mở
+  exploreCap: 10, // trần KN khám phá mỗi lần
+  night: 25, // mỗi đêm sống sót
+  levelGold: 40, levelGoldPerLv: 10, // thưởng lên cấp L: xu = levelGold + levelGoldPerLv × L
+  levelMat: 4, levelMatPerLv: 1, // + mỗi loại gỗ/phế liệu = levelMat + levelMatPerLv × L
+};
+/** Cấp tối thiểu để bắt đầu chuyến tới từng khu (theo thứ tự ZONES). Khu đã từng đặt chân vẫn đi được. */
+export const ZONE_MIN_LEVEL = [1, 3, 6, 10, 15, 20] as const;
+/** Cấp mở tính năng (ngoài nhân vật/khu): hiện ở thông báo lên cấp. */
+export const FEATURE_UNLOCKS: { level: number; id: 'idle' | 'outfits'; label: string }[] = [
+  { level: 2, id: 'idle', label: '🕰️ Treo nhận thưởng' },
+  { level: 4, id: 'outfits', label: '✨ Bộ đồ Sử thi' },
+];
+export const featureLevel = (id: 'idle' | 'outfits'): number => FEATURE_UNLOCKS.find((f) => f.id === id)!.level;
+
+/** Kỹ năng nhân vật: nhỏ & cân bằng (mỗi người đúng 1-2 điểm mạnh nhỏ). */
+export interface CharPerk { xpPct: number; atkPct: number; def: number; regen: number; dodge: number; crit: number; move: number; machineSave: number }
+const P0: CharPerk = { xpPct: 0, atkPct: 0, def: 0, regen: 0, dodge: 0, crit: 0, move: 0, machineSave: 0 };
+export const CHARACTER_UNLOCK: Record<string, { level: number; perk: CharPerk }> = {
+  survivor: { level: 1, perk: { ...P0, xpPct: 0.1, def: 0.01 } },
+  soldier: { level: 5, perk: { ...P0, atkPct: 0.06, def: 0.02 } },
+  medic: { level: 10, perk: { ...P0, regen: 0.015, dodge: 0.02 } },
+  engineer: { level: 15, perk: { ...P0, machineSave: 0.12, def: 0.01 } },
+  hunter: { level: 20, perk: { ...P0, crit: 0.05, move: 0.08 } },
+};
+export const DEFAULT_CHARACTER = 'survivor';
+
+/** Giá Bộ đồ Sử thi (kim cương, trước hệ số gemPriceMult). Chỉ thẩm mỹ. */
+export const OUTFIT_PRICE: Record<string, number> = { epic_ember: 150, epic_frost: 150, epic_void: 200, epic_aurum: 250 };
+
 /** Đổi tên: lần đầu miễn phí, từ lần 2 trừ kim cương. */
 export const RENAME_GEM_COST = 50;
 export const NAME_RULES = {

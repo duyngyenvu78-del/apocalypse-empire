@@ -1,6 +1,7 @@
-import { BALANCE, DEFAULT_SKIN, STRUCT, STRUCT_SKIN, fenceMaxOf, fenceSideMaxOf, maxHpOf } from './balance';
+import { BALANCE, DEFAULT_CHARACTER, DEFAULT_SKIN, STRUCT, STRUCT_SKIN, fenceMaxOf, fenceSideMaxOf, maxHpOf } from './balance';
 import type { GameState, Resources, ResourceId, Settings } from './types';
 import { DEFAULT_COSMETICS } from '@/data/cosmetics';
+import { getCharacter, getOutfit } from '@/data/characters';
 import { STARTER_WEAPON_ID } from '@/data/weapons';
 import { RESOURCE_IDS } from '@/data/resources';
 import { initialTerritory } from '@/systems/territory';
@@ -27,9 +28,10 @@ import type { LeaderboardEntry } from '@/services/remote/types';
  * 13 – thêm Treo (idle), xp, energyAt (hồi năng lượng theo đồng hồ thật), energyShop, iap; save cũ lấy mặc định.
  * 14 – rào chia 4 cạnh (fenceSides thay fenceHp): save cũ chia đều máu hiện tại cho 4 cạnh.
  * 15 – fenceLv/houseLv (cấp Tường rào & Nhà ở), ownedSkins/equippedFenceSkin/equippedHouseSkin; save cũ lấy mặc định (cấp 1, skin mặc định).
+ * 16 – cấp người chơi (KN từ nhiều nguồn), equippedCharacter/equippedOutfit/ownedOutfits; save cũ lấy mặc định (Người sống sót, không bộ đồ).
  * Đổi cấu trúc save: tăng số này và bổ sung bước vào migrateGame().
  */
-export const SAVE_VERSION = 15;
+export const SAVE_VERSION = 16;
 
 export const DEFAULT_SETTINGS: Settings = { quality: 'auto', reduceMotion: false, leftHand: false, btnSize: 'md', autoAim: true, fontSize: 'md', hints: true };
 
@@ -90,6 +92,9 @@ export function createInitialState(): GameState {
     ownedSkins: [DEFAULT_SKIN.fence, DEFAULT_SKIN.house],
     equippedFenceSkin: DEFAULT_SKIN.fence,
     equippedHouseSkin: DEFAULT_SKIN.house,
+    equippedCharacter: DEFAULT_CHARACTER,
+    equippedOutfit: '',
+    ownedOutfits: [],
     cycle: initialCycle(),
     world: initialWorld(),
     territory: initialTerritory(),
@@ -146,6 +151,9 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     ownedSkins: [...new Set([...d.ownedSkins, ...(old.ownedSkins ?? []).filter((id) => id in STRUCT_SKIN)])],
     equippedFenceSkin: skinOr(old.equippedFenceSkin, 'fence', old.ownedSkins, d.equippedFenceSkin),
     equippedHouseSkin: skinOr(old.equippedHouseSkin, 'house', old.ownedSkins, d.equippedHouseSkin),
+    equippedCharacter: getCharacter(old.equippedCharacter ?? '') ? old.equippedCharacter! : d.equippedCharacter,
+    ownedOutfits: [...new Set((old.ownedOutfits ?? []).filter((id) => getOutfit(id)))],
+    equippedOutfit: getOutfit(old.equippedOutfit ?? '') && (old.ownedOutfits ?? []).includes(old.equippedOutfit!) ? old.equippedOutfit! : '',
     allianceShop: { ...d.allianceShop, ...old.allianceShop, bought: { ...old.allianceShop?.bought } },
     cycle: { ...d.cycle, ...old.cycle, night: old.cycle?.night?.dirTotal ? old.cycle.night : null }, // đêm đang dở của save cũ: bắt đầu lại theo hướng
     machines: migrateMachines(old.machines),
@@ -203,7 +211,7 @@ export const toLeaderboardEntry = (g: GameState, now = Date.now()): LeaderboardE
   kills: g.stats.kills,
   updatedAt: now,
   frameId: g.cosmetics.equipped.frame,
-  characterId: g.cosmetics.equipped.character,
+  characterId: g.equippedCharacter,
   baseId: g.cosmetics.equipped.base,
 });
 

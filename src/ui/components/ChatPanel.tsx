@@ -130,7 +130,7 @@ export function ChatPanel({ compact = false }: { compact?: boolean }) {
   const playerId = useGame((g) => g.profile.playerId);
   const name = useGame((g) => g.profile.name);
   const frame = useGame((g) => g.cosmetics.equipped.frame);
-  const character = useGame((g) => g.cosmetics.equipped.character);
+  const character = useGame((g) => g.equippedCharacter);
   const level = useGame((g) => g.bestDay);
   const allianceId = useGame((g) => g.territory.allianceId);
   const me: ChatIdentity = { playerId, name, frameId: frame, characterId: character, level, role: allianceId?.startsWith('me_') ? 'Chỉ huy' : 'Thành viên' };

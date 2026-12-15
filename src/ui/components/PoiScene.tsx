@@ -3,6 +3,7 @@ import { seededRng } from '@/core/rng';
 import { playSfx, rateOf, roarOf, setMusicContext, weaponSfx } from '@/audio/audio';
 import type { WorldReport } from '@/core/types';
 import { characterOf } from '@/data/cosmetics';
+import { getOutfit, lookOf } from '@/data/characters';
 import { RESOURCES } from '@/data/resources';
 import { type Prop, SCENE_COLS as C, SCENE_LAYOUTS, SCENE_ROWS as R } from '@/data/poiLayouts';
 import { getWeapon } from '@/data/weapons';
@@ -28,7 +29,7 @@ interface Mon { sp: Species; seed: number; face: 1 | -1; atkA: number; charge: n
 interface Pop { x: number; y: number; text: string; color: string; t: number; big?: boolean }
 interface Drum { x: number; y: number; hp: number; wob: number; gone: boolean; fuse: number }
 interface Acid { x: number; y: number; vx: number; vy: number; life: number; dmg: number }
-interface Fx { k: 'slash' | 'tracer' | 'spark' | 'boom'; x: number; y: number; x2: number; y2: number; a: number; t: number; life: number }
+interface Fx { c?: string; k: 'slash' | 'tracer' | 'spark' | 'boom' | 'puff'; x: number; y: number; x2: number; y2: number; a: number; t: number; life: number }
 type WType = 'knife' | 'club' | 'sword' | 'gun';
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
@@ -43,7 +44,8 @@ const PACKS = ['#5a6b3a', '#7a4a2a', '#3a5a7a', '#6a3a5a'];
 export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: WorldReport; squad: Friend[]; onLeave: () => void }) {
   const day = useGame((g) => g.day);
   const profile = useGame((g) => g.profile);
-  const cos = useGame((g) => g.cosmetics.equipped);
+  const charId = useGame((g) => g.equippedCharacter);
+  const outfitId = useGame((g) => g.equippedOutfit);
   const full = useGame((g) => g);
   const cb = combatOf(full), weapon = cb.weapon;
   const outfit = outfitOf(full);
@@ -140,9 +142,15 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
     // Đội hình: bạn + đồng đội xuất hiện ở cửa.
     const doorX = 5.5;
     const mk = (name: string, charId: string | undefined, me: boolean, idx: number, x: number, y: number): Fighter =>
-      ({ name, pal: characterOf(charId ?? ''), me, idx, x, y, vx: 0, vy: 0, kx: 0, ky: 0, aim: -Math.PI / 2, atk: -9, moving: false, dirX: 0, dirY: -1 });
+      ({ name, pal: me ? lookOf(charId ?? '', outfitId) : characterOf(charId ?? ''), me, idx, x, y, vx: 0, vy: 0, kx: 0, ky: 0, aim: -Math.PI / 2, atk: -9, moving: false, dirX: 0, dirY: -1 });
+    // Bộ đồ Sử thi (thuần thẩm mỹ): hạt hào quang/dấu chân/hạ gục.
+    const ofx = getOutfit(outfitId)?.fx ?? null;
+    let trailT = 0;
+    const puff = (x: number, y: number, rgb: string, n: number, sp: number) => {
+      for (let i = 0; i < n; i++) fx.push({ k: 'puff', c: rgb, x, y, x2: sp * (0.4 + Math.random() * 0.6), y2: 0, a: Math.random() * 6.3, t: 0, life: 0.45 + Math.random() * 0.3 });
+    };
     const fighters: Fighter[] = [
-      mk(profile.name, cos.character, true, 0, doorX, 14.6),
+      mk(profile.name, charId, true, 0, doorX, 14.6),
       ...squad.map((m, i) => mk(m.name, m.characterId, false, i + 1, doorX + (i % 2 ? 1 : -1) * (1 + Math.floor(i / 2)) * 0.8, 14.9)),
     ];
     // Quái: đặt ở các ô đi tới được ở nửa trên.
@@ -297,9 +305,11 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       m.hit = boss ? 0.08 : 0.2; const kk = boss ? 0.15 : heavy ? 0.5 : 1; m.kx = dx * kb * kk; m.ky = dy * kb * kk; if (!boss) { m.path = []; m.repath = 0.35; }
       pops.push({ x: m.x + (rng() - 0.5) * 0.4, y: m.y - 0.7, text: `${num}`, color: crit ? '#ff9a3a' : '#ffffff', t: 0, big: crit });
       fx.push({ k: 'spark', x: m.x, y: m.y - 0.2, x2: 0, y2: 0, a: 0, t: 0, life: 0.22 });
+      if (f.me && ofx) puff(m.x, m.y - 0.3, ofx.hit, 3, 0.5);
       if (f.me || crit) playSfx(crit ? 'crit' : 'mHit', { rate: crit ? 1 : rateOf(m.sp) });
       if (m.hp <= 0 && m.dead === 0) {
         m.dead = 0.001; pops.push({ x: m.x, y: m.y - 0.6, text: '💀', color: '#fff', t: 0 });
+        if (f.me && ofx) puff(m.x, m.y - 0.4, ofx.kill, 14, 1.1);
         setAlive(mons.filter((q) => q.dead === 0).length); playSfx('mDie', { rate: rateOf(m.sp) });
         if (m.kind === 'boss') playSfx('rBoss');
       }
@@ -377,6 +387,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       me.kx *= Math.exp(-dt * 8); me.ky *= Math.exp(-dt * 8);
       slide(me, (me.vx + me.kx) * dt, (me.vy + me.ky) * dt, 0.27);
       me.moving = Math.hypot(me.vx, me.vy) > 0.5;
+      if (ofx && me.moving && (trailT -= dt) <= 0) { trailT = 0.1; fx.push({ k: 'puff', c: ofx.trail, x: me.x, y: me.y + 0.35, x2: 0.15, y2: 0, a: -Math.PI / 2 + (Math.random() - 0.5), t: 0, life: 0.7 }); }
       if (me.moving) { const l = Math.hypot(me.vx, me.vy); me.dirX = me.vx / l; me.dirY = me.vy / l; }
       if (touchMode) {
         const t = useGameStore.getState().game.settings.autoAim ? nearestMon(me.x, me.y, 7) : null;
@@ -756,6 +767,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       const px = ox + f.x * s, py = oy + f.y * s, u = s * 0.36, cx = Math.cos(f.aim), sy = Math.sin(f.aim), sgn = cx >= 0 ? 1 : -1;
       const bob = f.moving ? Math.abs(Math.sin(time * 12 + f.idx)) * u * 0.14 : 0, front = sy > -0.35;
       const type: WType = f.me ? (wRef.current.type as WType) : 'gun';
+      if (f.me && ofx) { const r = u * (2.1 + 0.15 * Math.sin(time * 3)), g = ctx.createRadialGradient(px, py, u * 0.2, px, py, r); g.addColorStop(0, `rgba(${ofx.aura},.34)`); g.addColorStop(1, `rgba(${ofx.aura},0)`); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fill(); }
       ell(px + u * 0.12, py + u * 0.95, u * 0.78, u * 0.28, 'rgba(0,0,0,.38)');
       // chân
       ctx.strokeStyle = f.pal.legs; ctx.lineWidth = u * 0.3; ctx.lineCap = 'round';
@@ -833,6 +845,14 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       for (const e of fx) {
         const k = e.t / e.life, px = ox + e.x * s, py = oy + e.y * s;
         if (e.k === 'boom') drawBoom(ctx, px, py, e.x2 * s, k);
+        else if (e.k === 'puff') {
+          const qx = px + Math.cos(e.a) * e.x2 * k * s, qy = py + Math.sin(e.a) * e.x2 * k * s - 0.25 * k * s, al = 1 - k, sh = ofx?.shape ?? 'dot', r = s * 0.07;
+          ctx.fillStyle = ctx.strokeStyle = `rgba(${e.c},${al})`; ctx.lineWidth = 1.5;
+          if (sh === 'ring') { ctx.beginPath(); ctx.arc(qx, qy, r * (1 + k * 2), 0, 7); ctx.stroke(); }
+          else if (sh === 'flake') { ctx.fillRect(qx - r * 1.4, qy - 1, r * 2.8, 2); ctx.fillRect(qx - 1, qy - r * 1.4, 2, r * 2.8); }
+          else if (sh === 'spark') ctx.fillRect(qx - r * 0.6, qy - r * 0.6, r * 1.2, r * 1.2);
+          else { ctx.beginPath(); ctx.arc(qx, qy, r * al + 1, 0, 7); ctx.fill(); }
+        }
         else if (e.k === 'slash') {
           ctx.lineCap = 'round'; ctx.strokeStyle = `rgba(255,255,255,${0.9 * (1 - k)})`; ctx.lineWidth = s * 0.16 * (1 - k * 0.5);
           ctx.beginPath(); ctx.arc(px, py, e.x2 * s * 0.8, e.a - 1.0 + k * 0.5, e.a + 1.0 + k * 0.3); ctx.stroke();

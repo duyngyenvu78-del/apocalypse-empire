@@ -1,3 +1,4 @@
+import { getCharacter } from '@/data/characters';
 import { baseOf, characterOf, getCosmetic, priceOf, type Cosmetic } from '@/data/cosmetics';
 import { useActions, useGame } from '@/store/gameStore';
 import { Avatar } from '../components/Avatar';
@@ -8,21 +9,21 @@ export function ProfileScreen() {
   const g = useGame((s) => s);
   const act = useActions();
   const eq = g.cosmetics.equipped;
-  const b = baseOf(eq.base), c = characterOf(eq.character);
+  const b = baseOf(eq.base), c = characterOf(g.equippedCharacter);
   const owned = (k: Cosmetic['kind']) => g.cosmetics.owned.map(getCosmetic).filter((x): x is Cosmetic => !!x && x.kind === k);
 
   return (
     <>
       <div className="card">
         <div className="who">
-          <Avatar frameId={eq.frame} characterId={eq.character} imageUrl={g.profile.avatarUrl} size={76} />
+          <Avatar frameId={eq.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} size={76} />
           <div className="grow">
             <div className="row">
               <b style={{ fontSize: 18 }}>{g.profile.name}</b>
             </div>
             <div className="muted" style={{ marginTop: 4 }}>Kỷ lục Ngày {g.bestDay} · ⚔️ {fmt(g.stats.kills)} · 🗺️ {g.stats.expeditions} chuyến · ☠️ {g.stats.deaths}</div>
             <div className="muted">
-              {getCosmetic(eq.character)?.name} · {getCosmetic(eq.base)?.name} · {getCosmetic(eq.frame)?.name}
+              {getCharacter(g.equippedCharacter)?.name} · {getCosmetic(eq.base)?.name} · {getCosmetic(eq.frame)?.name}
             </div>
             <span className="swatch">
               {[c.body, c.skin, c.hair, c.accent, b.tent, b.fenceTop].map((col, i) => <b key={i} style={{ background: col }} />)}
@@ -30,9 +31,9 @@ export function ProfileScreen() {
           </div>
         </div>
       </div>
-      {(['character', 'base', 'frame'] as const).map((k) => (
+      {(['base', 'frame'] as const).map((k) => (
         <div key={k}>
-          <h2 className="section">{k === 'character' ? 'Skin nhân vật' : k === 'base' ? 'Skin căn cứ' : 'Khung avatar'}</h2>
+          <h2 className="section">{k === 'base' ? 'Skin căn cứ' : 'Khung avatar'}</h2>
           <div className="card" style={{ padding: '4px 12px' }}>
             {owned(k).map((x) => (
               <div className="item" key={x.id}>

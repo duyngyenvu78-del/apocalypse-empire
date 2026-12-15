@@ -1,3 +1,4 @@
+import { getCharacter } from '@/data/characters';
 import { useEffect, useRef, useState } from 'react';
 import { zonedParts } from '@/systems/clock';
 import { myAllianceName } from '@/systems/territory';
@@ -113,6 +114,7 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
     ['ID', g.profile.playerId.slice(0, 8).toUpperCase()],
     ['Ngày sinh tồn', `Ngày ${g.day} (kỷ lục ${g.bestDay})`],
     ['Bắt đầu chơi', `${p2(start.d)}/${p2(start.mo)}/${start.y}`],
+    ['Nhân vật', getCharacter(g.equippedCharacter)?.name ?? '—'],
     ['Khung avatar', getCosmetic(g.cosmetics.equipped.frame)?.name ?? '—'],
     ['Liên minh', myAllianceName(g.territory)],
     ['Quái đã hạ', fmt(g.stats.kills)],
@@ -122,7 +124,7 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
       <button className="pf-x" aria-label="Đóng" onClick={onClose}>✕</button>
       <div className="who" style={{ marginBottom: 10 }}>
         <button className="pf-ava" aria-label="Đổi ảnh đại diện" onClick={() => fileRef.current?.click()}>
-          <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.cosmetics.equipped.character} imageUrl={g.profile.avatarUrl} size="100%" />
+          <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} size="100%" />
           <span className="pf-cam" aria-hidden>📷</span>
         </button>
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
@@ -170,6 +172,7 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
         <div className="item" key={k}><div className="grow muted">{k}</div><b>{v}</b></div>
       ))}
       <div className="row" style={{ marginTop: 10, gap: 8 }}>
+        <button className="btn grow" onClick={() => { useUiStore.getState().setCharOpen(true); onClose(); }}>🧑 Chọn nhân vật</button>
         <button className="btn grow" onClick={() => { useUiStore.getState().setTab('profile'); onClose(); }}>Trang phục & đổi tên</button>
         <button className="btn primary" style={{ minHeight: 44 }} onClick={onClose}>Đóng</button>
       </div>

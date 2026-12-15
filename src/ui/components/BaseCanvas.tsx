@@ -28,6 +28,8 @@ export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: numb
   const gold = useGame((g) => g.gold);
   const full = useGame((g) => g); // đã render lại mỗi giây theo đồng hồ; cần để tính vũ khí thực (nâng cấp, bộ)
   const look = useGame((g) => g.cosmetics.equipped);
+  const charId = useGame((g) => g.equippedCharacter);
+  const outfitId = useGame((g) => g.equippedOutfit);
   const fenceSkin = useGame((g) => g.equippedFenceSkin);
   const houseSkin = useGame((g) => g.equippedHouseSkin);
   const fenceLv = useGame((g) => g.fenceLv);
@@ -66,7 +68,7 @@ export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: numb
   scene.current.onSelect = setSel;
   scene.current.fenceLv = fenceLv;
   scene.current.houseLv = houseLv;
-  scene.current.setLook(look.character, look.base, fenceSkin, houseSkin);
+  scene.current.setLook(charId, look.base, fenceSkin, houseSkin, outfitId);
 
   useEffect(() => {
     const canvas = cv.current!, box = wrap.current!, s = scene.current!;

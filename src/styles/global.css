@@ -456,3 +456,27 @@ html[data-hints='off'] .guide-pulse { animation: none; outline: none; }
 html[data-motion='reduce'] *, html[data-motion='reduce'] *::before, html[data-motion='reduce'] *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
 html[data-gfx='low'] *, html[data-gfx='low'] *::before, html[data-gfx='low'] *::after { box-shadow: none !important; text-shadow: none !important; filter: none !important; backdrop-filter: none !important; }
 html[data-gfx='medium'] * { backdrop-filter: none !important; }
+
+/* Cấp người chơi, chọn nhân vật, lên cấp */
+.xp-bar { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 6px; padding: 0; background: none; border: 0; color: inherit; cursor: pointer; font-size: 11px; }
+.xp-bar b { color: var(--gold, #ffd25a); min-width: 44px; text-align: left; }
+.xp-bar small { color: #9aa39a; min-width: 52px; text-align: right; }
+.xp-track { flex: 1; height: 6px; border-radius: 3px; background: #ffffff14; overflow: hidden; }
+.xp-track i { display: block; height: 100%; background: linear-gradient(90deg, #6fd66f, #c8ff8a); transition: width .4s; }
+.char-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.char-card { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: 10px; border: 1px solid var(--line); background: #131a13; color: inherit; cursor: pointer; font-size: 12px; }
+.char-card.sel { border-color: #ffd25a; box-shadow: 0 0 0 1px #ffd25a55; }
+.char-card.locked { opacity: .55; }
+.char-info { display: flex; gap: 12px; margin-bottom: 10px; align-items: flex-start; }
+.char-prev { flex-shrink: 0; }
+.levelup { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: rgba(0,0,0,.55); animation: lu-fade .25s; }
+.levelup-card { position: relative; text-align: center; padding: 26px 34px; border-radius: 18px; background: radial-gradient(#2a3a1a, #121712); border: 2px solid #ffd25a; box-shadow: 0 0 40px #ffd25a88; animation: lu-pop .55s cubic-bezier(.2,1.4,.4,1); overflow: hidden; }
+.levelup-rays { position: absolute; inset: -60%; background: repeating-conic-gradient(#ffd25a22 0 10deg, transparent 10deg 20deg); animation: av-spin 6s linear infinite; }
+.levelup-card > :not(.levelup-rays) { position: relative; }
+.levelup-tag { font-weight: 800; letter-spacing: 3px; color: #ffe27a; }
+.levelup-num { font-size: 72px; font-weight: 900; line-height: 1.1; color: #fff; text-shadow: 0 0 20px #ffd25a; }
+.levelup-rw { margin-top: 6px; font-weight: 700; }
+.levelup-un { margin-top: 4px; color: #9be58a; font-size: 13px; }
+@keyframes lu-pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes lu-fade { from { opacity: 0; } to { opacity: 1; } }
+[data-motion='reduce'] .levelup-rays, [data-motion='reduce'] .levelup-card { animation: none; }

@@ -62,7 +62,7 @@ function Alliances() {
     <>
       <div className="card">
         <div className="who">
-          <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.cosmetics.equipped.character} size={48} />
+          <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} size={48} />
           <div className="grow">
             <b>{g.profile.name}</b>
             <div className="muted">{mine ? `Liên minh: ${mine.name}` : 'Chưa có liên minh'}</div>

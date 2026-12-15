@@ -1,3 +1,4 @@
+import { getCharacter } from '@/data/characters';
 import { maxHpOf } from '@/core/balance';
 import { CRITICAL_HP_PCT } from '@/data/shop';
 import { adsLeft } from '@/systems/ads';
@@ -19,6 +20,7 @@ export function ExpeditionScreen() {
   const run = useGame((g) => g.run)!;
   const hp = useGame((g) => g.hp);
   const day = useGame((g) => g.day);
+  const chId = useGame((g) => g.equippedCharacter);
   const medicine = useGame((g) => g.resources.medicine);
   const ammo = useGame((g) => g.resources.ammo);
   const equipped = useGame((g) => g.equipped);
@@ -96,7 +98,7 @@ export function ExpeditionScreen() {
         )}
 
         <div className="fighter me">
-          <div key={`p${fx.seq}`} className={`sprite ${fx.toPlayer ? 'hit' : ''}`}>🧍</div>
+          <div key={`p${fx.seq}`} className={`sprite ${fx.toPlayer ? 'hit' : ''}`}>{getCharacter(chId)?.icon ?? '🧍'}</div>
           {fx.toPlayer !== undefined && <div key={`h${fx.seq}`} className="float hurt">−{fx.toPlayer}</div>}
           {fx.heal !== undefined && <div key={`hl${fx.seq}`} className="float heal">+{fx.heal}</div>}
           <div style={{ width: '100%' }}>

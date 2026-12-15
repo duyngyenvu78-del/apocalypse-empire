@@ -13,6 +13,7 @@ import { craft } from '@/systems/crafting';
 import { buyAllianceItem } from '@/systems/allianceShop';
 import { buyCosmetic, equipCosmetic, renameProfile } from '@/systems/cosmetics';
 import { claimQuest, trackQuests } from '@/systems/quests';
+import { buyOutfit, equipOutfit, gainXp, selectCharacter } from '@/systems/progress';
 import { claimObjective } from '@/systems/onboarding';
 import { buyOffer, equip, sellResource, sellWeapon, unequip } from '@/systems/economy';
 import { repairGear, upgradeGear } from '@/systems/gear';
@@ -82,6 +83,9 @@ interface GameActions {
   upgradeStruct: (k: 'fence' | 'house') => void;
   buySkin: (id: string, how: 'gold' | 'gems') => void;
   equipSkin: (id: string) => void;
+  buyOutfit: (id: string) => void;
+  equipOutfit: (id: string) => void;
+  selectCharacter: (id: string) => void;
   buyCosmetic: (id: string) => void;
   equipCosmetic: (id: string) => void;
   buyAllianceItem: (id: string) => void;
@@ -137,7 +141,7 @@ export const useGameStore = create<GameStore>()(
           return false;
         }
         const before = get().game;
-        set({ game: trackQuests(before, r.state) });
+        set({ game: track(before, r.state) });
         const lootSum = (g: GameState) => (g.run ? Object.values(g.run.loot).reduce((a, b) => a + (b ?? 0), 0) + g.run.gold : 0);
         if (r.state.gold > before.gold || lootSum(r.state) > lootSum(before)) playSfx(r.state.gold > before.gold ? 'gold' : 'pickup');
         if (r.state.run?.enemy && r.state.run.enemy.defId !== before.run?.enemy?.defId) playSfx('roar');
@@ -145,6 +149,17 @@ export const useGameStore = create<GameStore>()(
         if (sfx) playSfx(sfx);
         if (r.message) ui.toast(r.message);
         return true;
+      };
+
+      /** Theo dõi nhiệm vụ + cộng KN (kèm thưởng/hiệu ứng khi lên cấp) cho mọi thay đổi state. */
+      const track = (before: GameState, after: GameState): GameState => {
+        const r = gainXp(before, trackQuests(before, after));
+        if (r.levels.length) {
+          const lv = r.levels[r.levels.length - 1]!;
+          playSfx('levelup');
+          useUiStore.getState().showLevelUp(lv, r.levels.length);
+        }
+        return r.state;
       };
 
       const handleClockEvents = (events: ClockEvent[], report?: NightReport) => {
@@ -210,7 +225,7 @@ export const useGameStore = create<GameStore>()(
           const before = get().game;
           const r = stepClock(before, dt);
           const g = bld.settleBuildings(mach.settleMachines(r.state));
-          set({ game: r.report ? trackQuests(before, g) : g });
+          set({ game: track(before, g) });
           handleClockEvents(r.events, r.report);
           actions.syncTime();
         },
@@ -257,7 +272,7 @@ export const useGameStore = create<GameStore>()(
           const g0 = get().game, away = g0.idle ? Date.now() - g0.idle.lastSeen : 0;
           if (!(g0.idle && away >= IDLE.popupGapSec * 1000)) {
             const r = settleOpenedGame(get().game);
-            if (r.state !== get().game) set({ game: trackQuests(get().game, r.state) });
+            if (r.state !== get().game) set({ game: track(get().game, r.state) });
             handleClockEvents(r.events.filter((e) => e === 'nightEnd'), r.report);
           }
           actions.syncTime();
@@ -267,7 +282,7 @@ export const useGameStore = create<GameStore>()(
           const now = Date.now(), before = get().game;
           const d = checkDailyReset(before, now);
           const w = checkWeeklyReset(d.state, now);
-          if (w.state !== before) set({ game: trackQuests(before, w.state) });
+          if (w.state !== before) set({ game: track(before, w.state) });
           if (d.isNew) { playSfx('newDay'); useUiStore.getState().showDaySplash(w.state.day); }
         },
         repairFence: (side) => void apply((g) => repairFence(g, side), 'repair'),
@@ -281,7 +296,7 @@ export const useGameStore = create<GameStore>()(
           const g = get().game;
           const res = r.kind === 'gold' ? g.resources : addResources(g.resources, { [r.kind]: r.amount });
           const n = { ...g, gold: g.gold + (r.kind === 'gold' ? r.amount : 0), resources: res, stats: { ...g.stats, kills: g.stats.kills + 1 } };
-          set({ game: trackQuests(g, n) });
+          set({ game: track(g, n) });
         },
         forfeitLoot: (loot, gold) => {
           const g = get().game;
@@ -318,6 +333,9 @@ export const useGameStore = create<GameStore>()(
         upgradeStruct: (k) => void apply((g) => bld.upgradeStruct(g, k), 'upgrade'),
         buySkin: (id, how) => void apply((g) => bld.buySkin(g, id, how), 'buy'),
         equipSkin: (id) => void apply((g) => bld.equipSkin(g, id), 'equip'),
+        buyOutfit: (id) => void apply((g) => buyOutfit(g, id), 'buy'),
+        equipOutfit: (id) => void apply((g) => equipOutfit(g, id), 'equip'),
+        selectCharacter: (id) => void apply((g) => selectCharacter(g, id), 'equip'),
         buyCosmetic: (id) => void apply((g) => buyCosmetic(g, id), 'buy'),
         equipCosmetic: (id) => void apply((g) => equipCosmetic(g, id), 'equip'),
         buyAllianceItem: (id) => void apply((g) => buyAllianceItem(g, id), 'buy'),

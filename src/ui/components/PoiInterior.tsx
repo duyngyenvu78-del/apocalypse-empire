@@ -22,6 +22,7 @@ export function PoiInterior({ poi, arrived, onEnter, onClose }: Props) {
   const day = useGame((g) => g.day);
   const profile = useGame((g) => g.profile);
   const cos = useGame((g) => g.cosmetics.equipped);
+  const charId = useGame((g) => g.equippedCharacter);
   const bestDay = useGame((g) => g.bestDay);
   const allianceId = useGame((g) => g.territory.allianceId);
   const toast = useUiStore((s) => s.toast);
@@ -38,7 +39,7 @@ export function PoiInterior({ poi, arrived, onEnter, onClose }: Props) {
     if (!allianceId) { toast('Bạn chưa có liên minh. Vào tab Xã hội để lập hoặc gia nhập.', 'error'); return; }
     const rewards = loot.map((r) => r.icon).join('') + (def.gold[1] > 0 ? '🪙' : '') + (def.weaponDropChance >= 0.08 ? '⚔️' : '');
     const text = `${CHAT.invitePrefix} ${poi.icon ?? def.icon} ${poi.name} Lv${poi.level} (${zone.name}) · ${total} quái · thưởng ${rewards}. Ai đi cùng?`;
-    const me: ChatIdentity = { playerId: profile.playerId, name: profile.name, frameId: cos.frame, characterId: cos.character, level: bestDay, role: allianceId.startsWith('me_') ? 'Chỉ huy' : 'Thành viên' };
+    const me: ChatIdentity = { playerId: profile.playerId, name: profile.name, frameId: cos.frame, characterId: charId, level: bestDay, role: allianceId.startsWith('me_') ? 'Chỉ huy' : 'Thành viên' };
     chatService.send(me, 'alliance', allianceId, text)
       .then(() => { toast('Đã gửi lời rủ vào kênh Liên minh'); onClose(); openChat('alliance'); })
       .catch((e: Error) => toast(e.message, 'error'));

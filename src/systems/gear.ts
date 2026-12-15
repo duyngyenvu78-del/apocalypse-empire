@@ -4,6 +4,7 @@ import { addResources, hasResources } from '@/core/stateUtils';
 import type { GameState, Resources, WeaponDef } from '@/core/types';
 import { RESOURCES } from '@/data/resources';
 import { getWeapon, isWeaponSlot } from '@/data/weapons';
+import { characterPerk } from '@/data/characters';
 
 export const gearLevel = (g: GameState, id: string): number => g.gear.lv[id] ?? 0;
 export const gearDur = (g: GameState, id: string): number => {
@@ -34,7 +35,8 @@ export interface Combat { weapon: WeaponDef; def: number; dodge: number; regen: 
 export function combatOf(g: GameState): Combat {
   const w0 = getWeapon(g.equipped), broken = isBroken(g, w0.id);
   const sets = activeSets(g), sum = (k: keyof SetBonus) => sets.reduce((a, s) => a + (s.bonus[k] ?? 0), 0);
-  let def = sum('def'), dodge = sum('dodge'), regen = sum('regen'), crit = w0.critRate + sum('crit'), move = 0, sideAtk = 0;
+  const pk = characterPerk(g.equippedCharacter);
+  let def = sum('def') + pk.def, dodge = sum('dodge') + pk.dodge, regen = sum('regen') + pk.regen, crit = w0.critRate + sum('crit') + pk.crit, move = pk.move, sideAtk = 0;
   for (const slot of WEAR_SLOTS) {
     const id = g.gear.slots[slot];
     if (!id || !g.weapons[id] || isBroken(g, id)) continue;
@@ -45,7 +47,7 @@ export function combatOf(g: GameState): Combat {
   const on = !broken;
   const weapon: WeaponDef = {
     ...w0,
-    atk: Math.max(1, Math.round((w0.atk * lvMult(g, w0.id) * (broken ? GEAR.brokenMult : 1) + sideAtk) * (1 + sum('atkPct')))),
+    atk: Math.max(1, Math.round((w0.atk * lvMult(g, w0.id) * (broken ? GEAR.brokenMult : 1) + sideAtk) * (1 + sum('atkPct') + pk.atkPct))),
     critRate: Math.min(GEAR.critCap, crit),
     stunRate: on ? Math.min(0.9, w0.stunRate + sum('stun')) : 0,
     fire: on ? Math.min(0.9, w0.fire + sum('fire')) : 0,

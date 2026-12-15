@@ -49,6 +49,12 @@ interface UiStore {
   dismissToast: (id: number) => void;
   showNightReport: (r: NightReport | null) => void;
   showDaySplash: (d: number | null) => void;
+  /** Hiệu ứng lên cấp (level = cấp mới nhất, n = số cấp vừa lên). */
+  levelUp: { level: number; n: number; seq: number } | null;
+  showLevelUp: (level: number, n?: number) => void;
+  closeLevelUp: () => void;
+  charOpen: boolean;
+  setCharOpen: (o: boolean) => void;
 }
 
 let toastId = 0;
@@ -83,7 +89,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   sessionEnd: 0,
   endSession: () => set({
     tab: 'map', baseSub: 'farm', toasts: [], nightReport: null, daySplash: null, idlePopup: false, topupOpen: false,
-    energyOpen: false, chatOpen: false, introOpen: false, storyOpen: false, tutorialOpen: false, sessionEnd: get().sessionEnd + 1,
+    energyOpen: false, chatOpen: false, introOpen: false, storyOpen: false, tutorialOpen: false, levelUp: null, charOpen: false, sessionEnd: get().sessionEnd + 1,
   }),
   setTab: (tab) => set({ tab }),
   setBaseSub: (baseSub) => set({ baseSub }),
@@ -96,4 +102,9 @@ export const useUiStore = create<UiStore>((set, get) => ({
   dismissToast: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
   showNightReport: (nightReport) => set({ nightReport }),
   showDaySplash: (daySplash) => set({ daySplash }),
+  levelUp: null,
+  showLevelUp: (level, n = 1) => set({ levelUp: { level, n, seq: (get().levelUp?.seq ?? 0) + 1 } }),
+  closeLevelUp: () => set({ levelUp: null }),
+  charOpen: false,
+  setCharOpen: (charOpen) => set({ charOpen }),
 }));

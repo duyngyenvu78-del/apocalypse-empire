@@ -5,6 +5,7 @@ import { MONSTERS } from '@/data/monsters';
 import { addResources, addWeapon, maxHp } from '@/core/stateUtils';
 import type { GameState, WorldReport, WorldState } from '@/core/types';
 import { fxRadioTrip } from './buildings';
+import { zoneLockError } from './progress';
 import { combatOf } from './gear';
 import { ZONES } from '@/core/balance';
 import { OFFLINE_POIS, POI_KIND, type Poi, WORLD, idx, routeFrom, routeTo, zoneAt, zoneIndexAt } from '@/data/worldMap';
@@ -116,6 +117,8 @@ export function startTrip(s: GameState, poi: Poi, now = Date.now(), squad: strin
   if (s.run) return fail('Bạn đang trong một chuyến đi.');
   if (s.world.march) return fail('Bạn đang trên đường rồi.');
   if (!kind.attackable) return fail('Không thể tấn công điểm này.');
+  const lock = zoneLockError(s, poi.x, poi.y);
+  if (lock) return fail(lock);
   if (s.day < kind.minDay) return fail(`${kind.label} mở khóa vào Ngày ${kind.minDay}.`);
   if (!isSeen(s.world, poi.x, poi.y)) return fail('Chưa thấy tín hiệu từ khu vực này.');
   if (stockOf(s.world, poi, now).left <= 0) return fail('Điểm này đã cạn, hãy chờ hồi.');
@@ -198,6 +201,8 @@ export function startWalk(s: GameState, x: number, y: number, now = Date.now()):
   if (s.run) return fail('Bạn đang trong một chuyến đi.');
   if (s.world.march) return fail('Bạn đang trên đường rồi.');
   if (!isExplored(s.world, x, y)) return fail('Chỉ đi được tới ô đã khám phá.');
+  const lock = zoneLockError(s, x, y);
+  if (lock) return fail(lock);
   const from = partyOf(s.world);
   if (from.x === x && from.y === y) return fail('Đội đang đứng ở ô này.');
   if (!routeFrom(from.x, from.y, x, y)) return fail('Không có đường tới đó.');

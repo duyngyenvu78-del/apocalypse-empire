@@ -1,3 +1,5 @@
+import { OUTFITS, outfitPrice } from '@/data/characters';
+import { featureLockError } from '@/systems/progress';
 import { useEffect, useState } from 'react';
 import { COSMETIC_PRICE } from '@/core/balance';
 import { byKind, priceOf, type Cosmetic } from '@/data/cosmetics';
@@ -57,6 +59,37 @@ function AdsTab() {
   );
 }
 
+/** Bộ đồ Sử thi (kim cương): chỉ hào quang, dấu chân, hiệu ứng hạ gục/đánh – KHÔNG có chỉ số. Xem trước trên nhân vật đang chọn. */
+function OutfitShelf() {
+  const g = useGame((s) => s);
+  const act = useActions();
+  const lock = featureLockError(g, 'outfits');
+  return (
+    <>
+      <h2 className="section">✨ Bộ đồ Sử thi</h2>
+      <p className="muted small">Chỉ thẩm mỹ: hào quang, dấu chân, hiệu ứng hạ gục & đòn đánh. Không tăng chỉ số.</p>
+      <div className="card" style={{ padding: '4px 12px' }}>
+        {OUTFITS.map((o) => {
+          const owned = g.ownedOutfits.includes(o.id), worn = g.equippedOutfit === o.id, price = outfitPrice(o.id);
+          return (
+            <div className="item" key={o.id}>
+              <Avatar characterId={g.equippedCharacter} outfitId={o.id} size={48} />
+              <div className="grow"><b>{o.icon} {o.name}</b>{worn && <span className="muted"> · đang mặc</span>}<div className="muted small">{o.desc}</div></div>
+              {owned ? (
+                <button className="btn sm primary" onClick={() => act.equipOutfit(worn ? '' : o.id)}>{worn ? 'Cởi' : 'Mặc'}</button>
+              ) : lock ? (
+                <span className="badge muted">{lock}</span>
+              ) : (
+                <button className="btn sm gem" disabled={g.gems < price} onClick={() => act.buyOutfit(o.id)}>💎 {fmt(price)}</button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
 function DecorTab() {
   const g = useGame((s) => s);
   const act = useActions();
@@ -65,7 +98,7 @@ function DecorTab() {
     const owned = g.cosmetics.owned.includes(c.id);
     const price = priceOf(c.id);
     // Xem trước: avatar với món này, các món còn lại giữ nguyên đang mặc.
-    const preview = <Avatar frameId={c.kind === 'frame' ? c.id : eq.frame} characterId={c.kind === 'character' ? c.id : eq.character} size={44} />;
+    const preview = <Avatar frameId={c.kind === 'frame' ? c.id : eq.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} size={44} />;
     return (
       <div className="item" key={c.id}>
         {preview}
@@ -83,7 +116,8 @@ function DecorTab() {
   return (
     <>
       <p className="muted">Thuần thẩm mỹ – không tăng sức mạnh. Hiển thị ở căn cứ, hồ sơ và bảng xếp hạng.</p>
-      {([['character', 'Skin nhân vật'], ['base', 'Skin căn cứ'], ['frame', 'Khung avatar']] as const).map(([k, title]) => (
+      <OutfitShelf />
+      {([['base', 'Skin căn cứ'], ['frame', 'Khung avatar']] as const).map(([k, title]) => (
         <div key={k}>
           <h2 className="section">{title}</h2>
           <div className="card" style={{ padding: '4px 12px' }}>{byKind(k).map(row)}</div>
