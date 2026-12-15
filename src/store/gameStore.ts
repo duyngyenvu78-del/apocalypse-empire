@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { Result } from '@/core/result';
 import { BALANCE } from '@/core/balance';
-import { SAVE_VERSION, addResources, createInitialState, migrateGame, toLeaderboardEntry } from '@/core/stateUtils';
+import { SAVE_VERSION, addResources, createInitialState, migrateGame } from '@/core/stateUtils';
 import type { AdPlacement, CropId, GameState, LocationId, MachineKind, ResourceId } from '@/core/types';
 import type { ShopOffer } from '@/data/shop';
 import { playSfx } from '@/audio/audio';
@@ -20,6 +20,7 @@ import * as exp from '@/systems/expedition';
 import { buyPlot, harvest, plant } from '@/systems/farming';
 import * as mach from '@/systems/machines';
 import * as wm from '@/systems/worldmap';
+import { assignSurvivor, leaderboardEntryOf, type SurvivorRole } from '@/systems/survivors';
 import { checkWeeklyReset as settleTerritoryWeek, needsWeeklyReset, supplyPoint, weekEndsAt } from '@/systems/territory';
 import { checkDailyReset, checkWeeklyReset, hitNight, repairFence, settleOpenedGame, spendEnergy, stepClock, type ClockEvent, type NightReport } from '@/systems/clock';
 import type { Poi } from '@/data/worldMap';
@@ -56,6 +57,7 @@ interface GameActions {
   proceed: () => void;
   startTrip: (poi: Poi, squad?: string[]) => void;
   upgradeTower: () => void;
+  assignSurvivor: (role: SurvivorRole, delta: 1 | -1) => void;
   scout: (dir: number) => void;
   finishTrip: (poi: Poi) => void;
   dismissReport: () => void;
@@ -116,7 +118,7 @@ export const useGameStore = create<GameStore>()(
         if (report) {
           playSfx('newDay');
           ui.showNightReport(report);
-          void leaderboardService.submitScore(toLeaderboardEntry(get().game));
+          void leaderboardService.submitScore(leaderboardEntryOf(get().game));
         }
       };
 
@@ -139,6 +141,7 @@ export const useGameStore = create<GameStore>()(
         flee: () => void apply((g) => exp.flee(g)),
         proceed: () => void apply((g) => exp.proceed(g)),
         upgradeTower: () => void apply(wm.upgradeTower),
+        assignSurvivor: (role, delta) => void apply((g) => assignSurvivor(g, role, delta)),
         scout: (dir) => void apply((g) => wm.scout(g, dir)),
         startTrip: (poi, squad) => void apply((g) => wm.startTrip(g, poi, Date.now(), squad)),
         finishTrip: (poi) => {

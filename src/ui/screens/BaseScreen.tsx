@@ -21,6 +21,7 @@ import { upgradeSec } from '@/core/balance';
 import { ObjectiveTracker } from '../components/ObjectiveTracker';
 import { guideOf } from '@/systems/onboarding';
 import { towerCost } from '@/systems/worldmap';
+import { idleSurvivors, survivorCap, towerCount } from '@/systems/survivors';
 
 function Farm() {
   const plots = useGame((g) => g.plots);
@@ -282,6 +283,33 @@ function Workshop() {
   );
 }
 
+function Survivors() {
+  const g = useGame((s) => s);
+  const act = useActions();
+  const sv = g.survivors, cap = survivorCap(g), idle = idleSurvivors(g), towers = towerCount(g), S = BALANCE.survivors;
+  const row = (role: 'workers' | 'guards', label: string, max: number) => (
+    <div className="row between" style={{ marginTop: 4 }}>
+      <span className="small">{label}</span>
+      <span className="row" style={{ gap: 6 }}>
+        <button className="btn sm" disabled={sv[role] <= 0} onClick={() => act.assignSurvivor(role, -1)}>−</button>
+        <b>{sv[role]}{max >= 0 ? `/${max}` : ''}</b>
+        <button className="btn sm" disabled={idle <= 0 || (max >= 0 && sv[role] >= max)} onClick={() => act.assignSurvivor(role, 1)}>＋</button>
+      </span>
+    </div>
+  );
+  return (
+    <div style={{ marginTop: 10, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
+      <div className="row between">
+        <b>👥 Dân sống sót {sv.count}/{cap}</b>
+        <span className="small muted">Rảnh: {idle} · ăn {S.foodPerNight}🥫/người/đêm</span>
+      </div>
+      {row('workers', `🧑‍🌾 Trồng trọt/nhặt đồ (+${S.workerFood}🥫 +${S.workerScrap}🔩 mỗi đêm)`, -1)}
+      {row('guards', `🛡️ Lính canh Tháp súng (+${Math.round(S.guardBonus * 100)}% sát thương)`, towers)}
+      <div className="small muted" style={{ marginTop: 4 }}>Mở thêm ô máy & nâng Tháp quan sát để tăng chỗ ở.</div>
+    </div>
+  );
+}
+
 export function BaseScreen() {
   const g = useGame((s) => s);
   const act = useActions();
@@ -327,6 +355,7 @@ export function BaseScreen() {
           <span className="small">🗼 Tháp quan sát Cấp {g.world.tower}/{BALANCE.world.towerGold.length} · nhìn xa +{g.world.tower * BALANCE.world.towerRadius} ô</span>
           {towerCost(g.world) !== null && <button className="btn gold sm" disabled={g.gold < towerCost(g.world)!} onClick={act.upgradeTower}>⬆️ 🪙 {fmt(towerCost(g.world)!)}</button>}
         </div>
+        <Survivors />
         {isCritical(g) && (
           <button className="btn ad block" style={{ marginTop: 8 }} disabled={adsLeft(g, 'heal') <= 0} onClick={() => void act.watchAd('heal')}>
             📺 Máu nguy kịch – xem quảng cáo hồi đầy máu ({adsLeft(g, 'heal')}/{AD_DEFS.heal.dailyLimit})

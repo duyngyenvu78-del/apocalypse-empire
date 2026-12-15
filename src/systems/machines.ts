@@ -115,11 +115,20 @@ export function consumeSupply(s: GameState, usage: Record<string, number>): Game
   return setList(s, s.machines.list.map((m) => (usage[m.id] ? { ...m, supply: Math.max(0, m.supply - usage[m.id]) } : m)));
 }
 
+/** Tháp súng đang hoạt động có lính canh (mỗi tháp 1 lính, theo thứ tự đặt). */
+export function guardedTowers(s: GameState, views: MachineView[] = machineViews(s)): Set<string> {
+  let left = s.survivors.guards;
+  const out = new Set<string>();
+  for (const v of views) if (left > 0 && v.m.kind === 'tower' && v.status === 'ok') { out.add(v.m.id); left--; }
+  return out;
+}
+export const guardMult = (): number => 1 + BALANCE.survivors.guardBonus;
+
 /** Sức mạnh phòng thủ hiện tại (chỉ máy đang hoạt động). */
 export const defensePower = (s: GameState): number => sidePower(s).reduce((a, b) => a + b, 0);
 /** Sức máy theo từng hướng [trên, phải, dưới, trái]. */
 export const sidePower = (s: GameState): number[] => {
-  const out = [0, 0, 0, 0];
-  for (const v of machineViews(s)) if (v.status === 'ok') out[slotSide(v.m.slot)] += MACHINES[v.m.kind].nightPower * machineMult(v.m.level);
+  const out = [0, 0, 0, 0], views = machineViews(s), guarded = guardedTowers(s, views);
+  for (const v of views) if (v.status === 'ok') out[slotSide(v.m.slot)] += MACHINES[v.m.kind].nightPower * machineMult(v.m.level) * (guarded.has(v.m.id) ? guardMult() : 1);
   return out;
 };

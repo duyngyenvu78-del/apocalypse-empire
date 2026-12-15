@@ -3,7 +3,8 @@ import { fail, ok, type Result } from '@/core/result';
 import { clampHp } from '@/core/stateUtils';
 import type { CycleState, GameState, NightState } from '@/core/types';
 import { MACHINES, machineDamage } from '@/data/machines';
-import { machineViews } from './machines';
+import { guardMult, guardedTowers, machineViews } from './machines';
+import { settleSurvivors } from './survivors';
 
 /* ============================ NGÀY SINH TỒN = NGÀY THẬT ============================
  * Chỉ +1 khi mở game vào một ngày thật LỚN HƠN ngày đã lưu (đổi giờ lùi / múi giờ không gây +1 hay lặp thưởng).
@@ -143,7 +144,7 @@ function nightStep(g: GameState, seg: number, elapsed: number, events: ClockEven
   let list = g.machines.list;
   const dmg = [0, 0, 0, 0];
   if (active > 0) {
-    const views = machineViews(g);
+    const views = machineViews(g), guarded = guardedTowers(g, views);
     list = list.map((m) => {
       const d = MACHINES[m.kind], v = views.find((x) => x.m.id === m.id);
       if (!v || v.status !== 'ok') return m;
@@ -152,7 +153,7 @@ function nightStep(g: GameState, seg: number, elapsed: number, events: ClockEven
       const side = slotSide(m.slot);
       const close = d.fx === 'bolt' ? activeBy[side] > 0 : reachedBy[side] > 0; // bẫy gai / phun lửa chỉ trúng quái đang ở sát rào
       const useSec = d.supply ? Math.min(seg, (m.supply * d.interval)) : seg;
-      if (close) dmg[side] += (machineDamage(d, m.level) / d.interval) * useSec * (d.fx === 'bolt' ? 1 : Math.min(activeBy[side], n.aoeFactor));
+      if (close) dmg[side] += (machineDamage(d, m.level) * (guarded.has(m.id) ? guardMult() : 1) / d.interval) * useSec * (d.fx === 'bolt' ? 1 : Math.min(activeBy[side], n.aoeFactor));
       return d.supply && close ? { ...m, supply: Math.max(0, m.supply - useSec / d.interval) } : m;
     });
     for (let i = 0; i < 4; i++) if (dmg[i] > 0) nt = strike(nt, i, dmg[i]);
@@ -183,11 +184,14 @@ function startNight(g: GameState): GameState {
 }
 
 /** Hết đêm: ăn lương thực, hồi máu, thưởng nhỏ, tổng kết. */
-function endNight(g: GameState): { state: GameState; report: NightReport } {
-  const nt = g.cycle.night;
-  const day = nt?.day ?? g.day, kills = nt?.killed ?? 0;
+function endNight(g0: GameState): { state: GameState; report: NightReport } {
+  const nt = g0.cycle.night;
+  const day = nt?.day ?? g0.day, kills = nt?.killed ?? 0;
   const lines: string[] = [];
   const need = foodNeedOf(day), max = maxHpOf(day);
+  // Dân sống sót làm việc & ăn sau khi chừa phần của người chơi.
+  const sv = settleSurvivors(g0, need, !nt?.breached);
+  const g = sv.state;
   let hp = g.hp, food = g.resources.food, restHeal = 0, starved = false;
   lines.push(nightCount(day) > 0 ? `🧟 Hạ ${kills} quái.` : '🌙 Đêm yên tĩnh, không có quái tấn công.');
   if (nt && nt.fenceLost >= 1) lines.push(`🧱 Rào hư ${Math.round(nt.fenceLost)} máu (còn ${Math.round(g.fenceHp)}/${fenceMaxOf(g.day)}).`);
@@ -204,6 +208,7 @@ function endNight(g: GameState): { state: GameState; report: NightReport } {
     food = 0;
     lines.push(`⚠️ Không đủ lương thực (cần ${need})! Bạn đói, mất ${loss} máu.`);
   }
+  lines.push(...sv.lines);
   const reward = Math.round(((nt?.breached ? 0 : BALANCE.night.rewardGoldBase) + kills * BALANCE.night.rewardGoldPerKill) * rewardScale(day));
   if (reward > 0) lines.push(`🎁 Thưởng sống sót: +${reward} 🪙.`);
   const next: GameState = {

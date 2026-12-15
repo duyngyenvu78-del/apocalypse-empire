@@ -10,7 +10,7 @@ const botEntries = (): LeaderboardEntry[] => {
   const now = Date.now();
   return MOCK.bots.map((b) => {
     const bestDay = Math.floor(b.baseDay + b.dayPerHour * h);
-    return { playerId: b.id, name: b.name, bestDay, kills: bestDay * b.killsPerDay, updatedAt: now, frameId: b.frame, characterId: b.character, baseId: b.base };
+    return { playerId: b.id, name: b.name, bestDay, kills: bestDay * b.killsPerDay, power: Math.round(b.basePower + b.powerPerHour * h), updatedAt: now, frameId: b.frame, characterId: b.character, baseId: b.base };
   });
 };
 
@@ -30,7 +30,7 @@ export class LocalLeaderboardService implements LeaderboardService {
   }
 
   async getTop(limit: number): Promise<LeaderboardEntry[]> {
-    return [...this.read(), ...botEntries()].sort((a, b) => b.bestDay - a.bestDay || b.kills - a.kills).slice(0, limit);
+    return [...this.read(), ...botEntries()].sort((a, b) => (b.power ?? 0) - (a.power ?? 0) || b.bestDay - a.bestDay).slice(0, limit);
   }
 
   private read(): LeaderboardEntry[] {

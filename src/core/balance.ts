@@ -112,6 +112,21 @@ export const BALANCE = {
     nestGold: 1, // nhân xu thưởng tổ theo cấp khu
   },
 
+  /** Dân sống sót: số tối đa tăng theo nâng cấp căn cứ (ô máy đã mở + Tháp quan sát). */
+  survivors: {
+    start: 2, // số dân ban đầu
+    capBase: 2, // sức chứa cơ bản
+    slotsPerCap: 2, // mỗi bấy nhiêu ô máy mở thêm (ngoài 3 ô đầu) = +1 chỗ
+    capPerTower: 1, // mỗi cấp Tháp quan sát = +1 chỗ
+    foodPerNight: 1, // lương thực mỗi người mỗi đêm
+    workerFood: 2, // người đi trồng trọt/nhặt đồ mang về mỗi đêm
+    workerScrap: 1,
+    joinPerNight: 1, // đêm yên ổn (đủ ăn, còn chỗ) có thêm người xin vào
+    guardBonus: 0.3, // mỗi lính canh trên một Tháp súng: +30% sát thương tháp đó (1 lính/tháp)
+  },
+  /** Sức mạnh (BXH): vũ khí + phòng thủ + lính + dân + ngày sinh tồn. */
+  power: { perAtk: 10, perDef: 4, perGuard: 25, perSurvivor: 8, perDay: 12 },
+
   /** Máy móc tự động */
   machines: {
     slotsInitial: 3,
@@ -236,13 +251,13 @@ export const COSMETIC_PRICE: Record<string, number> = {
 export const MOCK = {
   /** day = baseDay + dayPerHour × số giờ kể từ lần chơi đầu → điểm tăng dần theo thời gian thực. */
   bots: [
-    { id: 'bot1', name: 'Kẻ Sống Sót 77', baseDay: 34, dayPerHour: 0.30, killsPerDay: 24, frame: 'frame_diamond', character: 'char_cyber', base: 'base_neon' },
-    { id: 'bot2', name: 'Lửa Hoang Mạc', baseDay: 27, dayPerHour: 0.24, killsPerDay: 21, frame: 'frame_fire', character: 'char_hunter', base: 'base_bunker' },
-    { id: 'bot3', name: 'Bác Sĩ Minh', baseDay: 21, dayPerHour: 0.20, killsPerDay: 17, frame: 'frame_veteran', character: 'char_medic', base: 'base_forest' },
-    { id: 'bot4', name: 'Thép Xám', baseDay: 16, dayPerHour: 0.16, killsPerDay: 19, frame: 'frame_none', character: 'char_default', base: 'base_bunker' },
-    { id: 'bot5', name: 'Rừng Xanh', baseDay: 12, dayPerHour: 0.12, killsPerDay: 15, frame: 'frame_none', character: 'char_hunter', base: 'base_forest' },
-    { id: 'bot6', name: 'Neon Rider', baseDay: 8, dayPerHour: 0.10, killsPerDay: 14, frame: 'frame_fire', character: 'char_cyber', base: 'base_neon' },
-    { id: 'bot7', name: 'Tân Binh Hà', baseDay: 4, dayPerHour: 0.06, killsPerDay: 10, frame: 'frame_none', character: 'char_default', base: 'base_default' },
+    { id: 'bot1', name: 'Kẻ Sống Sót 77', baseDay: 34, dayPerHour: 0.30, killsPerDay: 24, frame: 'frame_diamond', character: 'char_cyber', base: 'base_neon', basePower: 4200, powerPerHour: 30 },
+    { id: 'bot2', name: 'Lửa Hoang Mạc', baseDay: 27, dayPerHour: 0.24, killsPerDay: 21, frame: 'frame_fire', character: 'char_hunter', base: 'base_bunker', basePower: 3100, powerPerHour: 24 },
+    { id: 'bot3', name: 'Bác Sĩ Minh', baseDay: 21, dayPerHour: 0.20, killsPerDay: 17, frame: 'frame_veteran', character: 'char_medic', base: 'base_forest', basePower: 2300, powerPerHour: 18 },
+    { id: 'bot4', name: 'Thép Xám', baseDay: 16, dayPerHour: 0.16, killsPerDay: 19, frame: 'frame_none', character: 'char_default', base: 'base_bunker', basePower: 1600, powerPerHour: 14 },
+    { id: 'bot5', name: 'Rừng Xanh', baseDay: 12, dayPerHour: 0.12, killsPerDay: 15, frame: 'frame_none', character: 'char_hunter', base: 'base_forest', basePower: 1000, powerPerHour: 10 },
+    { id: 'bot6', name: 'Neon Rider', baseDay: 8, dayPerHour: 0.10, killsPerDay: 14, frame: 'frame_fire', character: 'char_cyber', base: 'base_neon', basePower: 600, powerPerHour: 8 },
+    { id: 'bot7', name: 'Tân Binh Hà', baseDay: 4, dayPerHour: 0.06, killsPerDay: 10, frame: 'frame_none', character: 'char_default', base: 'base_default', basePower: 250, powerPerHour: 5 },
   ],
   alliances: [
     { id: 'al1', name: 'Hội Tro Tàn', members: 28, baseScore: 5200, scorePerHour: 36 },

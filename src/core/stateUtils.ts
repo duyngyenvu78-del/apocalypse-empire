@@ -21,9 +21,10 @@ import type { LeaderboardEntry } from '@/services/remote/types';
  *  8 – thêm onboarding (mục tiêu người mới), stats.plants/trips/nights; 3 ô máy miễn phí mở sẵn (1, 4, 7).
  *  9 – thêm allianceShop (chợ Liên minh: điểm đã tiêu + lượt mua tuần); save cũ lấy mặc định.
  * 10 – ngày tính theo GAME_TIMEZONE (giờ VN); profile.createdAt (ngày bắt đầu chơi), save cũ lấy mặc định = hôm nay.
+ * 11 – thêm survivors (dân sống sót); save cũ lấy mặc định.
  * Đổi cấu trúc save: tăng số này và bổ sung bước vào migrateGame().
  */
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 
 /** 3 ô máy miễn phí mở sẵn: giữa cạnh trên, phải, dưới (mỗi cạnh một ô để có phòng thủ nhiều hướng). */
 export const FREE_SLOTS = [1, 4, 7];
@@ -62,6 +63,7 @@ export function createInitialState(): GameState {
     machines: { slots: FREE_SLOTS.length, open: [...FREE_SLOTS], list: [] },
     onboarding: { claimed: 0, dismissed: false },
     allianceShop: { weekKey: weekKeyOf(), spent: 0, bought: {} },
+    survivors: { count: BALANCE.survivors.start, workers: 0, guards: 0 },
     fenceHp: fenceMaxOf(1),
     cycle: initialCycle(),
     world: initialWorld(),
@@ -108,10 +110,18 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     allianceShop: { ...d.allianceShop, ...old.allianceShop, bought: { ...old.allianceShop?.bought } },
     cycle: { ...d.cycle, ...old.cycle, night: old.cycle?.night?.dirTotal ? old.cycle.night : null }, // đêm đang dở của save cũ: bắt đầu lại theo hướng
     machines: migrateMachines(old.machines),
+    survivors: migrateSurvivors(old.survivors, d.survivors),
     // Save cũ dùng lưới 36x36 nên chỉ số ô không còn đúng: bắt đầu lại sương mù.
     territory: { ...d.territory, ...old.territory },
     world: migrateWorld(old, d.world),
   };
+}
+
+function migrateSurvivors(o: Partial<GameState['survivors']> | undefined, d: GameState['survivors']): GameState['survivors'] {
+  const count = Math.max(0, Math.floor(o?.count ?? d.count));
+  const workers = Math.min(count, Math.max(0, Math.floor(o?.workers ?? 0)));
+  const guards = Math.min(count - workers, Math.max(0, Math.floor(o?.guards ?? 0)));
+  return { count, workers, guards };
 }
 
 /** Save cũ chưa có lớp tín hiệu/tháp: suy ra từ vùng đã khám phá. */

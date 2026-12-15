@@ -21,7 +21,10 @@ import { ChatFab } from '../components/ChatPanel';
 import { NightReportModal } from '../components/NightReportModal';
 import { ProfileModal } from '../components/ProfileModal';
 import { DaySplash } from '../components/DaySplash';
-import { guideOf } from '@/systems/onboarding';
+import { currentObjective, guideOf } from '@/systems/onboarding';
+import { chestStatus } from '@/systems/ads';
+import { getWeapon } from '@/data/weapons';
+import { survivorCap } from '@/systems/survivors';
 
 const TABS: { id: TabId; icon: string; label: string }[] = [
   { id: 'base', icon: '🏚️', label: 'Căn cứ' },
@@ -38,6 +41,7 @@ function TopBar() {
   const muted = useSyncExternalStore(subscribeMuted, isMuted);
   const max = maxHpOf(g.day);
   const need = foodNeedOf(g.day);
+  const weapon = getWeapon(g.equipped);
   const C = BALANCE.cycle, t = g.cycle.t, night = isNightAt(t);
   const phaseLeft = Math.max(0, Math.ceil((night ? C.daySec + C.nightSec - t : C.daySec - t)));
   const dusk = !night && C.daySec - t <= C.duskWarnSec;
@@ -55,13 +59,19 @@ function TopBar() {
       </div>
       <div className="chips">
         <span className={`chip ${dusk ? 'warn' : ''}`}>{night ? '🌙' : '☀️'} {Math.floor(phaseLeft / 60)}:{String(phaseLeft % 60).padStart(2, '0')}</span>
+        <span className="chip" title="Dân sống sót">👥 {g.survivors.count}/{survivorCap(g)}</span>
+        <span className="chip" title="Lính canh tháp">🛡️ {g.survivors.guards}</span>
+        <span className="chip" title="Trang bị">{weapon.icon} {weapon.name}</span>
+        <span className="chip" title="Quái đã hạ">🧟 {fmt(g.stats.kills)}</span>
+        <button className="chip" style={{ marginLeft: 'auto', cursor: 'pointer' }} aria-label="Bật/tắt âm thanh" onClick={() => setMuted(!muted)}>
+          {muted ? '🔇' : '🔊'}
+        </button>
+      </div>
+      <div className="chips sub">
         <span className="chip">⚡ {g.energy}</span>
         <span className="chip" style={{ color: 'var(--gold)' }}>🪙 {fmt(g.gold)}</span>
         <span className="chip" style={{ color: 'var(--gem)' }}>💎 {fmt(g.gems)}</span>
         <span className={`chip ${g.resources.food < need ? 'warn' : ''}`}>🥫 {g.resources.food}/{need}</span>
-        <button className="chip" style={{ marginLeft: 'auto', cursor: 'pointer' }} aria-label="Bật/tắt âm thanh" onClick={() => setMuted(!muted)}>
-          {muted ? '🔇' : '🔊'}
-        </button>
       </div>
       <div className={`cycle-bar ${night ? 'night' : ''}`}>
         <i style={{ width: `${(night ? (t - C.daySec) / C.nightSec : t / C.daySec) * 100}%` }} />
@@ -71,6 +81,27 @@ function TopBar() {
     </header>
     {open && <ProfileModal onClose={() => setOpen(false)} />}
     </>
+  );
+}
+
+/** Lối tắt nhỏ ở lề phải; chấm đỏ khi có thứ chưa nhận. (Chưa có hệ thống thư nên ✉️ chỉ mở chat.) */
+function EdgeTabs() {
+  const setTab = useUiStore((s) => s.setTab);
+  const setChatOpen = useUiStore((s) => s.setChatOpen);
+  const quests = useClaimableQuests();
+  const gift = useGame((g) => (chestStatus(g).left > 0 && chestStatus(g).waitMs <= 0) || !!currentObjective(g)?.done);
+  const items: { icon: string; label: string; dot: boolean; go: () => void }[] = [
+    { icon: '📜', label: 'Nhiệm vụ', dot: quests > 0, go: () => setTab('quests') },
+    { icon: '🎁', label: 'Quà', dot: gift, go: () => setTab('shop') },
+    { icon: '✉️', label: 'Thư', dot: false, go: () => setChatOpen(true) },
+    { icon: '🎒', label: 'Túi đồ', dot: false, go: () => setTab('inventory') },
+  ];
+  return (
+    <div className="edge-tabs">
+      {items.map((i) => (
+        <button key={i.label} aria-label={i.label} title={i.label} onClick={i.go}>{i.icon}{i.dot && <i className="dot" />}</button>
+      ))}
+    </div>
   );
 }
 
@@ -130,6 +161,7 @@ export function AppShell() {
           </nav>
         </>
       )}
+      {!inRun && <EdgeTabs />}
       {!inRun && tab !== 'social' && <ChatFab open={chatOpen} setOpen={setChatOpen} />}
       <NightReportModal />
       <DaySplash />

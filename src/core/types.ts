@@ -283,6 +283,8 @@ export interface GameState {
   quests: { date: string; progress: Record<string, number>; claimed: string[] };
   /** `open`: các ô đã mở (id 0-11, mỗi cạnh 3 ô: trên, phải, dưới, trái); `slots` = số ô đã mở. */
   machines: { slots: number; open: number[]; list: Machine[] };
+  /** Dân sống sót: `workers` trồng trọt/nhặt đồ, `guards` canh Tháp súng, phần còn lại rảnh. */
+  survivors: { count: number; workers: number; guards: number };
   /** Máu hàng rào căn cứ. */
   fenceHp: number;
   cycle: CycleState;

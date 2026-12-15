@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { toLeaderboardEntry } from '@/core/stateUtils';
+import { leaderboardEntryOf } from '@/systems/survivors';
 import { allianceService, leaderboardService } from '@/services';
 import type { Alliance, LeaderboardEntry } from '@/services/remote/types';
 import { useGame, useGameStore } from '@/store/gameStore';
@@ -15,7 +15,7 @@ function Leaderboard() {
     let alive = true;
     const load = async () => {
       // Đẩy điểm hiện tại lên trước để hồ sơ/khung/skin luôn mới nhất.
-      await leaderboardService.submitScore(toLeaderboardEntry(useGameStore.getState().game));
+      await leaderboardService.submitScore(leaderboardEntryOf(useGameStore.getState().game));
       const top = await leaderboardService.getTop(20);
       if (alive) setRows(top);
     };
@@ -30,7 +30,7 @@ function Leaderboard() {
           <span className="rank-no">{i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</span>
           <Avatar frameId={e.frameId} characterId={e.characterId} size={42} />
           <div className="grow">
-            <b>{e.name}</b>{e.playerId === me && <span className="muted"> · bạn</span>}
+            <b>{e.name}</b> <span className="power">💪 {fmt(e.power ?? 0)}</span>{e.playerId === me && <span className="muted"> · bạn</span>}
             <div className="muted">⚔️ {fmt(e.kills)} hạ gục</div>
           </div>
           <b style={{ color: 'var(--accent)' }}>Ngày {e.bestDay}</b>
