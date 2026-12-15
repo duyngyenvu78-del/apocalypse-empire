@@ -22,7 +22,10 @@ import { useUiStore } from '@/store/uiStore';
 import { fxRadioTrip } from '@/systems/buildings';
 import { HOME_ID, dangerOf, distanceOf, isAtHome, isExplored, parseCell, partyOf, skullsOf, stockOf, tripEnergy, tripSec } from '@/systems/worldmap';
 import type { LocationId, WorldState } from '@/core/types';
-import { getDpr } from '../format';
+import { getDpr, isWeakDevice } from '../format';
+import type { PlanetHandle } from '@/ui/three/planet';
+
+const webglOk = (): boolean => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } };
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
@@ -51,6 +54,37 @@ export function MapScreen() {
   const mini = useRef<HTMLCanvasElement>(null);
   const view = useRef<View>({ cx: WORLD.home.x + 0.5, cy: WORLD.home.y + 0.5, zoom: BALANCE.mapFx.zoomStart, vx: 0, vy: 0 });
   const live = useRef<Live>(null!);
+  // Chế độ hành tinh (Three.js, nạp lười): 'on' → 'fade' (crossfade) → 'off' (bản đồ phẳng). Đồ họa Thấp/không WebGL → luôn phẳng.
+  const quality = useGame((g) => g.settings.quality);
+  const canPlanet = quality !== 'low' && !(quality === 'auto' && isWeakDevice()) && webglOk();
+  const [pl, setPl] = useState<'on' | 'fade' | 'off'>(canPlanet ? 'on' : 'off');
+  const planetEl = useRef<HTMLDivElement>(null);
+  const planetH = useRef<PlanetHandle | null>(null);
+  const planetOn = useRef(false); planetOn.current = pl === 'on';
+  const planetStart = useRef<{ x: number; y: number; mode: 'space' | 'out' }>({ x: WORLD.home.x + 0.5, y: WORLD.home.y + 0.5, mode: 'space' });
+  const fadeT = useRef(0);
+  const planetUp = pl !== 'off';
+  useEffect(() => {
+    if (!planetUp) return;
+    let dead = false;
+    void import('@/ui/three/planet').then((m) => {
+      if (dead || !planetEl.current) return;
+      try {
+        planetH.current = m.createPlanet({
+          container: planetEl.current, mode: planetStart.current.mode, start: planetStart.current, weak: isWeakDevice(),
+          getData: () => { const L = live.current; return { explored: L.world.explored, seen: L.world.seen, pois: L.pois, party: partyOf(L.world), allianceId: L.myAlliance, cycleT: useGameStore.getState().game.cycle.t }; },
+          onPick: (id) => { playSfx('select'); live.current.onPick(id, null); },
+          onHome: () => live.current.onHome(),
+          onNear: (c) => {
+            const v = view.current; v.cx = c.x; v.cy = c.y; v.zoom = Math.max(BALANCE.mapFx.zoomMin, Math.min(BALANCE.mapFx.zoomMax, c.zoom)); v.vx = v.vy = 0;
+            setPl('fade'); fadeT.current = window.setTimeout(() => setPl('off'), 650);
+          },
+        });
+      } catch { setPl('off'); }
+    }, () => setPl('off'));
+    return () => { dead = true; planetH.current?.dispose(); planetH.current = null; };
+  }, [planetUp]);
+  useEffect(() => () => clearTimeout(fadeT.current), []);
   const chId = useGame((g) => g.equippedCharacter), ofId = useGame((g) => g.equippedOutfit);
   live.current = { me: { col: lookOf(chId, ofId).accent, aura: getOutfit(ofId)?.fx.aura ?? null }, squadSize: 1 + (world.march?.squad?.length ?? 0), pois, world, selId, myAlliance: terr.allianceId, myName: myAllianceName(terr), onHome: () => setTab('base'), day, cell, onPick: (id, c) => { setSelId(id); setCell(c); } };
 
@@ -436,7 +470,7 @@ export function MapScreen() {
     /** Vòng lặp: chỉ vẽ khi tab hiện; đang tương tác/đi bộ thì mượt, rảnh thì ~15fps cho hiệu ứng nền. */
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
-      if (document.hidden) return;
+      if (document.hidden || planetOn.current) return;
       const L = live.current, dt = Math.min(50, t - lastT || 16); lastT = t;
       let moving = ptr.size > 0 || ripples.length > 0 || !!L.world.march || !isAtHome(L.world);
       if (Math.abs(v.vx) + Math.abs(v.vy) > 0.0005 && ptr.size === 0) { v.cx += v.vx * dt; v.cy += v.vy * dt; const k = Math.pow(FX.friction, dt); v.vx *= k; v.vy *= k; clamp(); moving = true; }
@@ -535,13 +569,14 @@ export function MapScreen() {
     };
   }, []);
 
-  const zoomBy = (f: number) => { playSfx('zoom'); view.current.zoom = Math.max(BALANCE.mapFx.zoomMin, Math.min(BALANCE.mapFx.zoomMax, view.current.zoom * f)); };
+  const zoomBy = (f: number) => { playSfx('zoom'); if (pl === 'on' && planetH.current) return planetH.current.zoom(f); view.current.zoom = Math.max(BALANCE.mapFx.zoomMin, Math.min(BALANCE.mapFx.zoomMax, view.current.zoom * f)); };
   const sel = pois.find((p) => p.id === selId);
   const report = world.report;
 
   return (
     <div className="wm" ref={wrap}>
       <canvas ref={cv} className="wm-canvas" />
+      {pl !== 'off' && <div ref={planetEl} className={`wm-planet${pl === 'fade' ? ' fade' : ''}`} />}
       <div className="wm-tip" ref={tipEl} />
       <div className="wm-tools">
         <button className="btn primary" onClick={() => setTab('base')}>🏠 Về nhà</button>
@@ -549,12 +584,13 @@ export function MapScreen() {
         <span className="grow" />
         <button className="btn" aria-label="Trinh sát" onClick={() => setScoutOpen((v) => !v)}>🔭</button>
         <button className="btn" aria-label="Lãnh thổ liên minh" onClick={() => { setPanel((v) => !v); setSelId(null); setCell(null); }}>🏛️</button>
+        {pl === 'off' && canPlanet && <button className="btn" aria-label="Xem hành tinh" onClick={() => { planetStart.current = { x: view.current.cx, y: view.current.cy, mode: 'out' }; setPl('on'); }}>🌍</button>}
         <button className="btn" aria-label="Phóng to" onClick={() => zoomBy(1.3)}>＋</button>
         <button className="btn" aria-label="Thu nhỏ" onClick={() => zoomBy(1 / 1.3)}>－</button>
-        <button className="btn" aria-label="Về vị trí nhà" onClick={() => { view.current.cx = WORLD.home.x + 0.5; view.current.cy = WORLD.home.y + 0.5; view.current.vx = view.current.vy = 0; }}>🎯</button>
+        <button className="btn" aria-label="Về vị trí nhà" onClick={() => { if (pl === 'on' && planetH.current) return planetH.current.flyHome(); view.current.cx = WORLD.home.x + 0.5; view.current.cy = WORLD.home.y + 0.5; view.current.vx = view.current.vy = 0; }}>🎯</button>
       </div>
 
-      <canvas ref={mini} className="wm-mini" aria-label="Minimap" />
+      <canvas ref={mini} className={`wm-mini${pl === 'on' ? ' hide' : ''}`} aria-label="Minimap" />
       {scoutOpen && !march && (
         <div className="wm-sheet">
           <div className="row between"><b>🔭 Trinh sát · ⚡{BALANCE.world.scoutEnergy}</b><button className="btn" aria-label="Đóng" onClick={() => setScoutOpen(false)}>✕</button></div>
