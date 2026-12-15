@@ -19,6 +19,7 @@ import { buyOffer, equip, sellResource, sellWeapon, unequip } from '@/systems/ec
 import { repairGear, upgradeGear } from '@/systems/gear';
 import * as bld from '@/systems/buildings';
 import * as exp from '@/systems/expedition';
+import { settleRaid, startRaid, type RaidResult } from '@/systems/raid';
 import { buyPlot, harvest, plant } from '@/systems/farming';
 import * as mach from '@/systems/machines';
 import * as wm from '@/systems/worldmap';
@@ -58,6 +59,9 @@ interface GameActions {
   sellWeapon: (weaponId: string) => void;
   sellResource: (id: ResourceId, amount: number) => void;
   startExpedition: (loc: LocationId) => void;
+  /** Chế độ Tiêu diệt Zombie: trừ năng lượng (true = được vào) / chốt kết quả trận. */
+  raidStart: (loc: LocationId) => boolean;
+  raidSettle: (loc: LocationId, r: RaidResult) => void;
   attack: () => void;
   useMedicine: () => void;
   flee: () => void;
@@ -186,6 +190,8 @@ export const useGameStore = create<GameStore>()(
         sellWeapon: (id) => void apply((g) => sellWeapon(g, id)),
         sellResource: (id, n) => void apply((g) => sellResource(g, id, n)),
         startExpedition: (loc) => void apply((g) => exp.startExpedition(g, loc), 'battle'),
+        raidStart: (loc) => apply((g) => startRaid(g, loc), 'battle'),
+        raidSettle: (loc, r) => void apply((g) => settleRaid(g, loc, r), r.outcome === 'dead' ? 'lose' : r.outcome === 'leave' ? 'win' : 'bossWarn'),
         attack: () => {
           playSfx(weaponSfx(get().game.equipped));
           apply((g) => exp.attack(g));

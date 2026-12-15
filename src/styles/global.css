@@ -480,3 +480,15 @@ html[data-gfx='medium'] * { backdrop-filter: none !important; }
 @keyframes lu-pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes lu-fade { from { opacity: 0; } to { opacity: 1; } }
 [data-motion='reduce'] .levelup-rays, [data-motion='reduce'] .levelup-card { animation: none; }
+
+/* Chế độ Tiêu diệt Zombie */
+.raid-scene { position: absolute; inset: 0; z-index: 60; background: #0c110c; user-select: none; -webkit-user-select: none; }
+.raid-hud { position: absolute; top: 6px; left: 8px; right: 8px; display: flex; gap: 10px; align-items: flex-start; pointer-events: none; text-shadow: 0 1px 2px #000; }
+.raid-bar { position: relative; height: 18px; border-radius: 9px; background: #000a; border: 1px solid var(--line); overflow: hidden; }
+.raid-bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#d9534a, #a8382c); }
+.raid-bar span { position: relative; font-size: 12px; font-weight: 700; padding-left: 8px; line-height: 18px; }
+.raid-prompt { position: absolute; left: 0; right: 0; bottom: 96px; text-align: center; font-weight: 700; font-size: 13px; pointer-events: none; text-shadow: 0 1px 3px #000; }
+.raid-items { position: absolute; display: flex; gap: 10px; }
+.raid-items button { position: relative; border-radius: 50%; border: 2px solid #9bb83a; background: rgba(30,40,20,.85); display: flex; align-items: center; justify-content: center; touch-action: none; }
+.raid-items button:disabled { opacity: .35; }
+.raid-items button b { position: absolute; right: -2px; bottom: -2px; background: #000c; border-radius: 9px; padding: 0 5px; font-size: 12px; }

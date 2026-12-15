@@ -1,11 +1,12 @@
 import { getCharacter } from '@/data/characters';
-import { maxHpOf } from '@/core/balance';
+import { RAID, maxHpOf } from '@/core/balance';
+import { useEffect } from 'react';
 import { CRITICAL_HP_PCT } from '@/data/shop';
 import { adsLeft } from '@/systems/ads';
 import { SPECIAL_INFO } from '@/data/monsters';
 import { LOCATIONS } from '@/data/locations';
 import { WEAPONS, getWeapon } from '@/data/weapons';
-import { useActions, useGame } from '@/store/gameStore';
+import { useActions, useGame, useGameStore } from '@/store/gameStore';
 import { ProgressBar } from '../components/ProgressBar';
 import { resourceLine } from '../format';
 
@@ -33,6 +34,18 @@ export function ExpeditionScreen() {
   const e = run.enemy;
   const fx = run.fx;
   const items = WEAPONS.filter((w) => w.slot === 'consumable' && owned[w.id] > 0 && (w.heal > 0 ? hp < max : run.phase === 'combat'));
+
+  const auto = !!run.auto && run.phase === 'combat';
+  // Boss cuối công trình: tự động theo luật lượt hiện có (tạm dừng khi ẩn tab; uống thuốc khi máu thấp).
+  useEffect(() => {
+    if (!auto) return;
+    const id = setInterval(() => {
+      if (document.hidden) return;
+      const g = useGameStore.getState().game;
+      if (g.hp < maxHpOf(g.day) * RAID.bossAutoHealBelow && g.resources.medicine > 0) act.useMedicine(); else act.attack();
+    }, RAID.bossTickMs);
+    return () => clearInterval(id);
+  }, [auto, act]);
 
   if (run.phase === 'result') {
     const reward = run.reward;
@@ -122,7 +135,9 @@ export function ExpeditionScreen() {
 
       {run.phase === 'combat' ? (
         <div className="actions">
-          <button className="btn danger" onClick={act.attack}>⚔️ Tấn công</button>
+          {auto
+            ? <button className="btn danger" disabled>🤖 Tự động chiến đấu…</button>
+            : <button className="btn danger" onClick={act.attack}>⚔️ Tấn công</button>}
           <button className="btn" disabled={medicine < 1 || hp >= max} onClick={act.useMedicine}>💊 Thuốc ({medicine})</button>
           <button className="btn ghost" onClick={act.flee}>🏃 Bỏ chạy</button>
           {hp <= max * CRITICAL_HP_PCT && healLeft > 0 && (

@@ -74,6 +74,7 @@ export function createInitialState(): GameState {
     adsDate: dayKeyOf(),
     freeChest: { ...DEFAULT_FREE_CHEST },
     stats: { kills: 0, expeditions: 0, deaths: 0, plants: 0, trips: 0, nights: 0 },
+    raidClears: {},
     cosmetics: {
       owned: [DEFAULT_COSMETICS.character, DEFAULT_COSMETICS.base, DEFAULT_COSMETICS.frame],
       equipped: { ...DEFAULT_COSMETICS },
@@ -142,6 +143,7 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
       nights: old.stats?.nights ?? ((old.day ?? 1) > 1 ? 1 : 0),
     },
     onboarding: old.onboarding ? { ...d.onboarding, ...old.onboarding } : ((old.machines?.list.length ?? 0) > 0 || (old.day ?? 1) > 3) ? { claimed: 5, dismissed: true } : d.onboarding,
+    raidClears: { ...old.raidClears },
     cosmetics: { owned: [...owned], equipped: { ...d.cosmetics.equipped, ...old.cosmetics?.equipped } },
     quests: legacy.quests ?? { ...d.quests, ...old.quests },
     plots: (old.plots ?? d.plots).map((p) => ({ ...p, grown: p.grown ?? (p.cropId && v < 7 ? Math.max(0, (old.day ?? 1) - (p.plantedDay ?? 0)) * BALANCE.cycle.growSecPerDay : 0) })),

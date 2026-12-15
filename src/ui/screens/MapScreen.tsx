@@ -3,12 +3,15 @@ import { useEffect, useRef, useState } from 'react';
 import { playSfx } from '@/audio/audio';
 import { RESOURCES } from '@/data/resources';
 import { getWeapon } from '@/data/weapons';
-import { BALANCE, ZONES } from '@/core/balance';
+import { BALANCE, RAID, ZONES } from '@/core/balance';
 import { BLOCK, OFFLINE_POIS, POI_KIND, type Poi, ROAD, TERRAIN, TERRITORIES, TERRITORY_MAP, WORLD, ZONE_MAP, cellHash, idx, routeFrom, routeTo, zoneAt } from '@/data/worldMap';
 import { lightAt } from '@/systems/clock';
 import { TERRITORY } from '@/core/balance';
 import { PoiInterior } from '@/ui/components/PoiInterior';
 import { PoiScene } from '@/ui/components/PoiScene';
+import { RaidPrep } from '@/ui/components/RaidPrep';
+import { RaidScene } from '@/ui/components/RaidScene';
+import { hasRaid } from '@/data/raids';
 import { SquadPicker } from '@/ui/components/SquadPicker';
 import type { Friend } from '@/services/remote/types';
 import { StrategicSheet, TerritoryPanel } from '@/ui/components/TerritoryPanel';
@@ -18,7 +21,7 @@ import { useActions, useGame, useGameStore } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
 import { fxRadioTrip } from '@/systems/buildings';
 import { HOME_ID, dangerOf, distanceOf, isAtHome, isExplored, parseCell, partyOf, skullsOf, stockOf, tripEnergy, tripSec } from '@/systems/worldmap';
-import type { WorldState } from '@/core/types';
+import type { LocationId, WorldState } from '@/core/types';
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
@@ -74,6 +77,8 @@ export function MapScreen() {
   const [hideArrival, setHideArrival] = useState(false);
   const [scene, setScene] = useState<{ poi: Poi; squad: Friend[] } | null>(null);
   const [pick, setPick] = useState<Poi | null>(null);
+  /** Chế độ Tiêu diệt Zombie: `items` = null khi đang ở màn chuẩn bị, mảng vật phẩm khi đang chơi. */
+  const [raid, setRaid] = useState<{ poi: Poi; items: string[] | null } | null>(null);
   const allianceId = terr.allianceId;
   const enter = (p: Poi) => {
     const ids = march?.squad ?? [];
@@ -591,9 +596,11 @@ export function MapScreen() {
       )}
       {sel && !report && !march && isExplored(world, sel.x, sel.y) && (sel.kind === 'strategic'
         ? <StrategicSheet poi={sel} explored={isExplored(world, sel.x, sel.y)} onClose={() => setSelId(null)} />
-        : <PoiSheet poi={sel} day={day} energy={energy} world={world} now={now} boost={inMyTerritory(sel.x, sel.y, terr.allianceId)} onGo={() => setPick(sel)} onPeek={() => setPeek(sel)} onClose={() => setSelId(null)} />)}
+        : <PoiSheet poi={sel} day={day} energy={energy} world={world} now={now} boost={inMyTerritory(sel.x, sel.y, terr.allianceId)} onGo={() => setPick(sel)} onPeek={() => setPeek(sel)} onRaid={() => setRaid({ poi: sel, items: null })} onClose={() => setSelId(null)} />)}
 
       {scene && report && <PoiScene poi={scene.poi} report={report} squad={scene.squad} onLeave={() => { setScene(null); act.dismissReport(); }} />}
+      {raid && raid.items === null && <RaidPrep poi={raid.poi} onCancel={() => setRaid(null)} onStart={(items) => setRaid({ poi: raid.poi, items })} />}
+      {raid && raid.items && <RaidScene loc={raid.poi.kind as LocationId} items={raid.items} onEnd={() => { setRaid(null); setSelId(null); }} />}
       {pick && <SquadPicker poi={pick} onCancel={() => setPick(null)} onGo={(ids) => { act.startTrip(pick, ids); setPick(null); setSelId(null); }} />}
 
       {report && !scene && (
@@ -638,7 +645,7 @@ function UnknownSheet({ poi, energy, boost, onGo, onClose }: { poi: Poi; energy:
   );
 }
 
-function PoiSheet({ poi, day, energy, world, now, boost, onGo, onPeek, onClose }: { poi: Poi; onPeek: () => void; boost: boolean; day: number; energy: number; world: WorldState; now: number; onGo: () => void; onClose: () => void }) {
+function PoiSheet({ poi, day, energy, world, now, boost, onGo, onPeek, onRaid, onClose }: { poi: Poi; onPeek: () => void; onRaid: () => void; boost: boolean; day: number; energy: number; world: WorldState; now: number; onGo: () => void; onClose: () => void }) {
   const radio = useGame(fxRadioTrip);
   const def = POI_KIND[poi.kind];
   const danger = dangerOf(poi, day);
@@ -664,6 +671,7 @@ function PoiSheet({ poi, day, energy, world, now, boost, onGo, onPeek, onClose }
           <p>{poi.kind === 'nest' ? 'Tổ quái' : 'Còn lại'}: <b>{stock.left}/{stock.max}</b>{empty && <> · hồi sau <b>{mmss(Math.max(0, Math.ceil((stock.readyAt - now) / 1000)))}</b></>}</p>
           <p>Thời gian đi: <b>{mmss(tripSec(poi, boost, radio, from))}</b> · Tốn <b>⚡{cost}</b></p>
           <button className="btn block" onClick={onPeek}>🔍 Xem bên trong · Rủ liên minh</button>
+          {hasRaid(poi.kind) && !locked && <button className="btn gold block" style={{ marginTop: 6 }} onClick={onRaid}>🧟 Tiêu diệt Zombie · ⚡−{RAID.energy}</button>}
           {locked ? (
             <div className="small" style={{ color: 'var(--warn)' }}>🔒 Mở khóa ở Ngày {def.minDay}</div>
           ) : (

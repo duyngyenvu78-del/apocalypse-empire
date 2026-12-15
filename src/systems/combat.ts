@@ -9,7 +9,7 @@ export const monstersForDay = (day: number) => MONSTERS.filter((m) => m.minDay <
 export function spawnEnemy(day: number, danger: number, opts: { boss?: boolean }, rng: Rng): Enemy {
   const boss = !!opts.boss;
   const def = boss
-    ? BOSSES[(Math.floor(day / 10) - 1 + BOSSES.length * 100) % BOSSES.length]
+    ? BOSSES[(Math.max(0, Math.floor(day / 10) - 1) + BOSSES.length * 100) % BOSSES.length]
     : weightedPick(rng, monstersForDay(day), (m) => m.weight);
   const elite = !boss && chance(rng, eliteChance(day));
   const info = def.special ? SPECIAL_INFO[def.special] : undefined;

@@ -177,11 +177,13 @@ export function finishRun(s: GameState, outcome: RunOutcome): GameState {
 
   let weapons = s.weapons;
   for (const id of reward.weapons) weapons = addWeapon(weapons, id);
+  const raidClears = run.auto && outcome === 'complete' ? { ...s.raidClears, [run.locationId]: (s.raidClears[run.locationId] ?? 0) + 1 } : s.raidClears;
   return {
     ...s,
     gold: s.gold + reward.gold,
     resources: addResources(s.resources, loot),
     weapons,
+    raidClears,
     stats: { ...s.stats, kills: s.stats.kills + run.kills, expeditions: s.stats.expeditions + 1 },
     run: { ...base, reward },
   };

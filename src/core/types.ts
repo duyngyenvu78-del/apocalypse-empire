@@ -229,6 +229,8 @@ export interface Run {
   log: string[];
   fx: Fx;
   outcome?: RunOutcome;
+  /** Boss cuối công trình (chế độ Tiêu diệt Zombie): giao tranh tự động theo luật lượt. */
+  auto?: boolean;
   /** Phần thưởng thực nhận khi kết thúc (rỗng nếu thất bại). */
   reward?: RunReward;
   doubled?: boolean;
@@ -336,6 +338,8 @@ export interface GameState {
   /** Rương sinh tồn miễn phí: theo ngày thực, có thời gian hồi. */
   freeChest: { date: string; count: number; readyAt: number };
   stats: { kills: number; expeditions: number; deaths: number; /** Số lần gieo hạt / xuất phát từ bản đồ / đêm đã sống sót (dùng cho mục tiêu người mới). */ plants: number; trips: number; nights: number };
+  /** Số lần đã dọn sạch từng công trình ở chế độ Tiêu diệt Zombie. */
+  raidClears: Partial<Record<LocationId, number>>;
   /** Trang trí đã mua + đang mặc (thuần thẩm mỹ). */
   cosmetics: { owned: string[]; equipped: { character: string; base: string; frame: string } };
   /** Nhiệm vụ hằng ngày: `date` là ngày địa phương (YYYY-MM-DD), qua ngày thì làm mới. */

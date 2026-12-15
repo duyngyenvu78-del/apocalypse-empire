@@ -626,3 +626,32 @@ export const NAME_RULES = {
   /** Từ cấm: chỉ cần chứa (đã bỏ dấu, bỏ khoảng trắng/gạch dưới). Giữ từ đủ dài để tránh chặn nhầm. */
   banned: ['fuck', 'shit', 'bitch', 'asshole', 'dumme', 'ditme', 'ditcon', 'concac', 'dcm', 'dkm', 'vcl', 'cailon', 'buoi', 'lonma', 'dmm', 'caidit'],
 };
+
+/* ============================ CHẾ ĐỘ TIÊU DIỆT ZOMBIE (Canvas nhìn từ trên xuống) ============================ */
+/** Mọi số liệu của RaidScene. Đơn vị: tile (ô), giây. Muốn chỉnh độ khó/phần thưởng chỉ cần sửa ở đây. */
+export const RAID = {
+  energy: 1, // năng lượng mỗi lần vào công trình
+  maxAlive: 14, // trần zombie cùng lúc trên màn hình (phần còn lại xếp hàng, sinh dần)
+  maxBullets: 32, maxFx: 60, // kích thước pool đạn / hạt hiệu ứng
+  dprMax: 2,
+  playerSpeed: 4.2, playerRadius: 0.38, // ô/giây
+  melee: { range: 1.7, cd: 0.75 }, // đòn chém: tầm (ô), hồi chiêu gốc (giây, chia cho speed vũ khí)
+  ranged: { base: 4.5, perRange: 0.8, cd: 0.55, bulletSpeed: 15 },
+  noAmmoMult: 0.15, // hết đạn: đập báng súng (cùng luật combat cũ)
+  zombie: { contactCd: 0.9, dmgMult: 0.5, reach: 0.85, spawnGap: 0.7, speedBase: 1.5 }, // dmgMult: nhiều zombie cùng đánh nên giảm sát thương mỗi cú
+  /** Hệ số cộng dồn của từng bộ phận ghép thành zombie. */
+  parts: {
+    head: { plain: { hp: 1, def: 0 }, helmet: { hp: 1.1, def: 0.3 }, big: { hp: 1.35, def: 0 } },
+    body: { thin: { hp: 0.8, dmg: 0.9 }, normal: { hp: 1, dmg: 1 }, fat: { hp: 1.7, dmg: 1.25 } },
+    legs: { walk: { spd: 1 }, sprint: { spd: 1.7, hp: 0.85 }, crawl: { spd: 0.65, hp: 0.9 } },
+  },
+  eliteChance: 0.12, // zombie "tinh anh": to hơn, nhiều máu/sát thương
+  openSec: { shelf: 1.4, crate: 2.0, cabinet: 1.7 }, // thời gian đứng gần để mở
+  exitSec: 1.0, // đứng ở điểm thoát để cất đồ
+  deathLossPct: 0.5, // thua: mất phần trăm đồ đang cầm (chưa cất)
+  fragChance: 0.18, // mỗi tủ có thể có mảnh đồ (Sử thi)
+  grenade: { radius: 2.4, cd: 0.6 }, bandageCd: 0.8,
+  bossTickMs: 700, // boss cuối chạy tự động theo luật lượt (combat.ts): mỗi nhịp một lượt
+  bossAutoHealBelow: 0.3, // tự uống thuốc khi máu dưới ngưỡng
+  maxItems: 3,
+};
