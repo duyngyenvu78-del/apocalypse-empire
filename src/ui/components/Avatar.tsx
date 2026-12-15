@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import { characterOf, frameOf } from '@/data/cosmetics';
 
 /** Avatar dựng từ bảng màu: khung (frameId) bao quanh nhân vật (characterId). */
-export function Avatar({ frameId, characterId, size = 44 }: { frameId?: string; characterId?: string; size?: number }) {
+export function Avatar({ frameId, characterId, size = 44, imageUrl }: { frameId?: string; characterId?: string; size?: number | string; imageUrl?: string }) {
   const f = frameOf(frameId ?? '');
   const c = characterOf(characterId ?? '');
   const style = {
@@ -13,9 +13,13 @@ export function Avatar({ frameId, characterId, size = 44 }: { frameId?: string; 
   return (
     <span className={`avatar ${f.anim ?? 'none'}`} style={style} aria-hidden>
       <span className="avatar-in">
-        <i className="av-body" />
-        <i className="av-head" />
-        <i className="av-hair" />
+        {imageUrl?.startsWith('data:image/') ? <img src={imageUrl} alt="" draggable={false} /> : (
+          <>
+            <i className="av-body" />
+            <i className="av-head" />
+            <i className="av-hair" />
+          </>
+        )}
       </span>
     </span>
   );

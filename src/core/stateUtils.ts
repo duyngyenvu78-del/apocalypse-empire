@@ -45,7 +45,7 @@ export function createInitialState(): GameState {
     version: SAVE_VERSION,
     dayKey: '', // '' = chưa khởi tạo: checkDailyReset đặt dayKey hôm nay và chiếu "NGÀY 1"
     weekKey: weekKeyOf(),
-    profile: { playerId: crypto.randomUUID(), name: 'Người sống sót', createdAt: Date.now() },
+    profile: { playerId: crypto.randomUUID(), name: 'Người sống sót', createdAt: Date.now(), avatarUrl: '', renameCount: 0 },
     day: 1,
     bestDay: 1,
     energy: BALANCE.energyPerDay,
@@ -109,7 +109,11 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     version: SAVE_VERSION,
     seenPrologue: old.seenPrologue ?? true,
     seenTutorial: old.seenTutorial ?? true,
-    profile: { ...d.profile, ...old.profile, createdAt: old.profile?.createdAt ?? Date.now() },
+    profile: {
+      ...d.profile, ...old.profile, createdAt: old.profile?.createdAt ?? Date.now(),
+      avatarUrl: typeof old.profile?.avatarUrl === 'string' ? old.profile.avatarUrl : '',
+      renameCount: Number.isFinite(old.profile?.renameCount) ? Math.max(0, old.profile!.renameCount) : 0,
+    },
     energyShop: { ...d.energyShop, ...old.energyShop },
     iap: { ...d.iap, ...old.iap },
     resources: { ...d.resources, ...old.resources }, // tài nguyên mới (mảnh ghép) = 0

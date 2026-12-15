@@ -490,3 +490,14 @@ export const levelOfXp = (xp: number): { level: number; into: number; need: numb
   while (rest >= 100 * l) { rest -= 100 * l; l++; }
   return { level: l, into: rest, need: 100 * l };
 };
+
+/** Đổi tên: lần đầu miễn phí, từ lần 2 trừ kim cương. */
+export const RENAME_GEM_COST = 50;
+export const NAME_RULES = {
+  min: 2,
+  max: 16,
+  /** Tên giả mạo: khớp nguyên cả tên hoặc nguyên một từ (đã bỏ dấu, viết thường). */
+  reserved: ['admin', 'administrator', 'gm', 'gamemaster', 'mod', 'moderator', 'system', 'staff', 'support', 'bot', 'hethong', 'quantri', 'apocalypseempire', 'apocalypse', 'empire'],
+  /** Từ cấm: chỉ cần chứa (đã bỏ dấu, bỏ khoảng trắng/gạch dưới). Giữ từ đủ dài để tránh chặn nhầm. */
+  banned: ['fuck', 'shit', 'bitch', 'asshole', 'dumme', 'ditme', 'ditcon', 'concac', 'dcm', 'dkm', 'vcl', 'cailon', 'buoi', 'lonma', 'dmm', 'caidit'],
+};

@@ -59,7 +59,7 @@ function TopBar() {
     <header className="topbar" data-tour="topbar">
       <div className="topbar-row">
         <button className="avatar-btn" data-tour="avatar" aria-label="Hồ sơ" onClick={() => setOpen(true)}>
-          <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.cosmetics.equipped.character} size={40} />
+          <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.cosmetics.equipped.character} imageUrl={g.profile.avatarUrl} size={40} />
         </button>
         <div className="day-badge">NGÀY <b>{g.day}</b></div>
         <div className="hp-wrap">

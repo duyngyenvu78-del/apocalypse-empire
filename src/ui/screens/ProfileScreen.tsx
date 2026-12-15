@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { baseOf, characterOf, getCosmetic, priceOf, type Cosmetic } from '@/data/cosmetics';
 import { useActions, useGame } from '@/store/gameStore';
 import { Avatar } from '../components/Avatar';
@@ -8,7 +7,6 @@ import { fmt } from '../format';
 export function ProfileScreen() {
   const g = useGame((s) => s);
   const act = useActions();
-  const [name, setName] = useState(g.profile.name);
   const eq = g.cosmetics.equipped;
   const b = baseOf(eq.base), c = characterOf(eq.character);
   const owned = (k: Cosmetic['kind']) => g.cosmetics.owned.map(getCosmetic).filter((x): x is Cosmetic => !!x && x.kind === k);
@@ -17,10 +15,10 @@ export function ProfileScreen() {
     <>
       <div className="card">
         <div className="who">
-          <Avatar frameId={eq.frame} characterId={eq.character} size={76} />
+          <Avatar frameId={eq.frame} characterId={eq.character} imageUrl={g.profile.avatarUrl} size={76} />
           <div className="grow">
             <div className="row">
-              <input className="input" value={name} maxLength={20} onChange={(e) => setName(e.target.value)} onBlur={() => act.rename(name)} />
+              <b style={{ fontSize: 18 }}>{g.profile.name}</b>
             </div>
             <div className="muted" style={{ marginTop: 4 }}>Kỷ lục Ngày {g.bestDay} · ⚔️ {fmt(g.stats.kills)} · 🗺️ {g.stats.expeditions} chuyến · ☠️ {g.stats.deaths}</div>
             <div className="muted">

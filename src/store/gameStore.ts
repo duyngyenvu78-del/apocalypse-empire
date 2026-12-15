@@ -12,7 +12,7 @@ import { SAVE_KEY } from '@/services/storage/localStorageAdapter';
 import { applyAdReward, adsLeft } from '@/systems/ads';
 import { craft } from '@/systems/crafting';
 import { buyAllianceItem } from '@/systems/allianceShop';
-import { buyCosmetic, equipCosmetic } from '@/systems/cosmetics';
+import { buyCosmetic, equipCosmetic, renameProfile } from '@/systems/cosmetics';
 import { claimQuest, trackQuests } from '@/systems/quests';
 import { claimObjective } from '@/systems/onboarding';
 import { buyOffer, equip, sellResource, sellWeapon, unequip } from '@/systems/economy';
@@ -104,7 +104,9 @@ interface GameActions {
   buyEnergy: (how: EnergyHow) => Promise<void>;
   /** Nạp qua lớp thanh toán trừu tượng (bản chính: "Sắp ra mắt"). */
   purchase: (productId: string) => Promise<void>;
-  rename: (name: string) => void;
+  /** Đổi tên (trả phí từ lần 2). true = thành công. */
+  rename: (name: string) => boolean;
+  setAvatar: (url: string) => void;
   resetSave: () => void;
 }
 
@@ -341,10 +343,8 @@ export const useGameStore = create<GameStore>()(
           set({ game: n });
           if (n.territory.last?.weekId === wk) useUiStore.getState().toast(n.territory.last.message);
         },
-        rename: (name) => {
-          const n = name.trim().slice(0, 20);
-          if (n) set({ game: { ...get().game, profile: { ...get().game.profile, name: n } } });
-        },
+        rename: (name) => apply((g) => renameProfile(g, name)),
+        setAvatar: (url) => set({ game: { ...get().game, profile: { ...get().game.profile, avatarUrl: url } } }),
 
         resetSave: () => set({ game: createInitialState() }),
       };
