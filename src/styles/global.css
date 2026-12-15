@@ -308,3 +308,17 @@ button.plot { color: inherit; }
 .scene-dead-box h3 { margin: 0; color: #ff6a5a; }
 .scene-dead-box p { margin: 0; }
 .scene-bar { display: flex; gap: 8px; padding: 8px; background: rgba(15,20,15,.96); border-top: 1px solid var(--line); }
+
+/* ---------- Cổng vào game: chạm / mở đầu / đăng nhập ---------- */
+.gate { position: fixed; inset: 0; z-index: 999; width: 100%; max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 24px; background: radial-gradient(120% 70% at 50% 0%, #2a1a14 0%, #0b0e0c 65%); }
+.gate.intro { padding: 0; background: #000; }
+.gate-title { margin: 0; text-align: center; font-size: 40px; line-height: 1.05; letter-spacing: .12em; font-weight: 900; color: #e8ddc4; text-shadow: 0 0 24px rgba(224, 90, 40, .55); }
+.tap { cursor: pointer; }
+.tap-hint { color: var(--muted); font-weight: 700; letter-spacing: .08em; animation: tapPulse 1.6s ease-in-out infinite; }
+@keyframes tapPulse { 50% { opacity: .25; } }
+.intro-skip { position: absolute; top: 12px; right: 12px; background: rgba(0, 0, 0, .55); }
+.login-box { width: 100%; display: grid; gap: 10px; }
+.login-err { color: #ff8a7d; font-size: 13px; }
+.login-links { display: flex; justify-content: space-between; }
+.link { background: none; border: 0; color: var(--accent); font-size: 13px; padding: 6px 0; text-decoration: underline; }
+@media (min-width: 520px) { .gate { border-radius: 22px; max-height: 900px; } }

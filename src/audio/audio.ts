@@ -132,3 +132,46 @@ export const subscribeMuted = (l: () => void): (() => void) => {
   listeners.add(l);
   return () => listeners.delete(l);
 };
+
+/** Nhạc mở đầu tạo bằng code (drone + arpeggio La thứ + nhịp tim). Trả về hàm dừng (fade out). */
+export function startIntroMusic(seconds = 19): () => void {
+  const c = muted ? null : ensureCtx();
+  if (!c) return () => {};
+  const t0 = c.currentTime + 0.05;
+  const master = c.createGain();
+  master.gain.setValueAtTime(0.0001, t0);
+  master.gain.exponentialRampToValueAtTime(0.5, t0 + 2);
+  master.gain.setValueAtTime(0.5, t0 + seconds - 2);
+  master.gain.exponentialRampToValueAtTime(0.0001, t0 + seconds);
+  master.connect(c.destination);
+  const lp = c.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(260, t0);
+  lp.frequency.linearRampToValueAtTime(900, t0 + seconds * 0.8);
+  lp.connect(master);
+  const nodes: OscillatorNode[] = [];
+  const osc = (type: OscillatorType, f: number, dest: AudioNode, vol: number, start: number, dur: number) => {
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t0 + start);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + start + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + dur);
+    o.connect(g).connect(dest);
+    o.start(t0 + start); o.stop(t0 + start + dur + 0.05);
+    nodes.push(o);
+  };
+  osc('sawtooth', 55, lp, 0.22, 0, seconds);
+  osc('sawtooth', 55.4, lp, 0.18, 0, seconds);
+  osc('sawtooth', 82.4, lp, 0.08, 4, seconds - 4);
+  const arp = [220, 261.6, 329.6, 261.6, 220, 246.9, 293.7, 246.9]; // Am – Bdim
+  for (let i = 0, t = 2; t < seconds - 1.5; i++, t += 0.5) osc('triangle', arp[i % arp.length], master, 0.07, t, 0.6);
+  for (let t = 8; t < seconds - 1; t += 1) { osc('sine', 70, master, 0.5, t, 0.18); osc('sine', 62, master, 0.35, t + 0.22, 0.16); }
+  osc('sawtooth', 440, lp, 0.1, seconds - 3.5, 3); // nốt kết
+  return () => {
+    const n = c.currentTime;
+    master.gain.cancelScheduledValues(n);
+    master.gain.setValueAtTime(Math.max(master.gain.value, 0.0001), n);
+    master.gain.exponentialRampToValueAtTime(0.0001, n + 0.4);
+    nodes.forEach((o) => { try { o.stop(n + 0.5); } catch { /* đã dừng */ } });
+  };
+}

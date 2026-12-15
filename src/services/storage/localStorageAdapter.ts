@@ -14,6 +14,8 @@ export const localStorageAdapter: StateStorage = {
   },
   setItem: (key, value) => {
     try {
+      // Đóng dấu thời gian khi nội dung save thật sự đổi (để hợp nhất với cloud: bản mới hơn thắng).
+      if (key === SAVE_KEY && localStorage.getItem(key) !== value) localStorage.setItem(SAVE_TS_KEY, String(Date.now()));
       localStorage.setItem(key, value);
     } catch {
       /* storage đầy hoặc bị chặn – bỏ qua để game vẫn chạy */
@@ -29,3 +31,6 @@ export const localStorageAdapter: StateStorage = {
 };
 
 export const SAVE_KEY = 'apocalypse-empire.save';
+export const SAVE_TS_KEY = 'apocalypse-empire.save.ts';
+export const getSaveTs = (): number => Number(localStorage.getItem(SAVE_TS_KEY)) || 0;
+export const setSaveTs = (t: number): void => localStorage.setItem(SAVE_TS_KEY, String(t));

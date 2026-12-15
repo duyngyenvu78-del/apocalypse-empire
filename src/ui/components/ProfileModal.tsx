@@ -5,11 +5,48 @@ import { myAllianceName } from '@/systems/territory';
 import { getCosmetic } from '@/data/cosmetics';
 import { useGame } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
+import { cloudEnabled, currentUser, isGuest, linkEmail, linkGoogle, signOutAndWipe } from '@/services/cloud';
+import type { User } from '@supabase/supabase-js';
 import { Avatar } from './Avatar';
 import { Modal } from './Modal';
 import { fmt } from '../format';
 
 const DOW = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
+/** Tài khoản đám mây: hiện email, cho khách liên kết email/Google, đăng xuất. */
+function AccountRow() {
+  const [user, setUser] = useState<User | null>(null);
+  const [form, setForm] = useState(false);
+  const [email, setEmail] = useState('');
+  const [pw, setPw] = useState('');
+  const [msg, setMsg] = useState('');
+  useEffect(() => { void currentUser().then(setUser); }, []);
+  if (!cloudEnabled || !user) return null;
+  const guest = isGuest(user);
+  const run = async (fn: () => Promise<void>, ok?: string) => { try { await fn(); setMsg(ok ?? ''); } catch (e) { setMsg((e as Error).message); } };
+  return (
+    <div className="card" style={{ marginTop: 10 }}>
+      <div className="row" style={{ gap: 8 }}>
+        <div className="grow"><span className="muted">Tài khoản</span><br /><b>{guest ? '👤 Khách (chưa liên kết)' : user.email ?? 'Google'}</b></div>
+        <button className="btn sm danger" onClick={() => { if (!guest || confirm('Khách đăng xuất sẽ mất tiến độ nếu chưa liên kết tài khoản. Tiếp tục?')) void signOutAndWipe(); }}>Đăng xuất</button>
+      </div>
+      {guest && !form && (
+        <div className="row" style={{ gap: 8, marginTop: 8 }}>
+          <button className="btn sm grow" onClick={() => setForm(true)}>Liên kết email</button>
+          <button className="btn sm grow" onClick={() => void run(linkGoogle)}>Liên kết Google</button>
+        </div>
+      )}
+      {guest && form && (
+        <form style={{ display: 'grid', gap: 6, marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); void run(() => linkEmail(email, pw), 'Đã gửi email xác nhận – bấm link trong email để hoàn tất liên kết.'); }}>
+          <input className="input" type="email" required placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input className="input" type="password" required minLength={6} placeholder="Mật khẩu (≥ 6 ký tự)" value={pw} onChange={(e) => setPw(e.target.value)} />
+          <button className="btn sm primary" type="submit">Liên kết</button>
+        </form>
+      )}
+      {msg && <div className="muted" style={{ marginTop: 6 }}>{msg}</div>}
+    </div>
+  );
+}
+
 const p2 = (n: number) => String(n).padStart(2, '0');
 
 /** Bảng hồ sơ nhanh (bấm avatar): thông tin tài khoản + đồng hồ giờ VN + đếm ngược làm mới ngày. */
@@ -46,6 +83,11 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
         <div className="grow muted">Âm thanh</div>
         <button className="btn sm" onClick={() => setMuted(!muted)}>{muted ? '🔇 Tắt' : '🔊 Bật'}</button>
       </div>
+      <div className="item">
+        <div className="grow muted">Đoạn mở đầu</div>
+        <button className="btn sm" onClick={() => { useUiStore.getState().setIntroOpen(true); onClose(); }}>▶ Xem lại</button>
+      </div>
+      <AccountRow />
       <div className="row" style={{ marginTop: 10, gap: 8 }}>
         <button className="btn grow" onClick={() => { useUiStore.getState().setTab('profile'); onClose(); }}>Trang phục & đổi tên</button>
         <button className="btn primary" onClick={onClose}>Đóng</button>

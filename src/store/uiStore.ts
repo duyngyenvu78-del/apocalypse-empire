@@ -19,6 +19,9 @@ interface UiStore {
   daySplash: number | null;
   /** Khung chat nổi (nút góc màn hình). */
   chatOpen: boolean;
+  /** Đang xem lại đoạn mở đầu (từ Cài đặt). */
+  introOpen: boolean;
+  setIntroOpen: (o: boolean) => void;
   setChatOpen: (o: boolean) => void;
   /** Kênh chat muốn mở sẵn (n tăng mỗi lần yêu cầu để ChatPanel đổi kênh dù cùng giá trị). */
   chatTarget: { channel: ChatChannel; n: number };
@@ -41,6 +44,8 @@ export const useUiStore = create<UiStore>((set, get) => ({
   nightReport: null,
   daySplash: null,
   chatOpen: false,
+  introOpen: false,
+  setIntroOpen: (introOpen) => set({ introOpen }),
   setChatOpen: (chatOpen) => set({ chatOpen }),
   chatTarget: { channel: 'world', n: 0 },
   openChat: (channel) => set({ chatOpen: true, chatTarget: { channel, n: get().chatTarget.n + 1 } }),

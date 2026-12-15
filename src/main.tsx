@@ -4,6 +4,7 @@ import './styles/global.css';
 import { initAudioOnFirstGesture } from './audio/audio';
 import { validateFreeAccess } from './data/weapons';
 import { AppShell } from './ui/layout/AppShell';
+import { EntryGate } from './ui/screens/EntryGate';
 
 initAudioOnFirstGesture();
 
@@ -15,6 +16,8 @@ if (import.meta.env.DEV) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <AppShell />
+    <EntryGate>
+      <AppShell />
+    </EntryGate>
   </StrictMode>,
 );
