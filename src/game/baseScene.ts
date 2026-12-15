@@ -798,6 +798,7 @@ export class BaseScene {
     this.drawRange(ctx);
     this.drawBeams(ctx);
     this.drawFx(ctx);
+    this.drawAmbient(ctx);
     this.drawNightShade(ctx, k);
     this.drawLights(ctx);
     this.drawForecast(ctx);
@@ -1000,6 +1001,20 @@ export class BaseScene {
     orb((t - C.daySec) / C.nightSec, '#f4ecc8', 'rgba(220,230,255,.4)', 8.5);
   }
 
+  /** Sáng: nắng ấm nhẹ; chiều: phủ cam hoàng hôn (đậm nhất lúc giao ngày-đêm). Đêm do drawNightShade lo. */
+  private drawAmbient(ctx: CanvasRenderingContext2D) {
+    const n = this.nightAmt;
+    const day = Math.max(0, 1 - n * 2.2), warm = Math.max(0, Math.min(1, glowAmt(1 - n) * 1.25));
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const w = ctx.canvas.width, h = ctx.canvas.height;
+    if (day > 0.02) { ctx.fillStyle = `rgba(255,236,190,${0.07 * day})`; ctx.globalCompositeOperation = 'soft-light'; ctx.fillRect(0, 0, w, h); }
+    if (warm > 0.02) {
+      ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = `rgba(255,150,80,${0.38 * warm})`; ctx.fillRect(0, 0, w, h);
+      ctx.globalCompositeOperation = 'soft-light'; ctx.fillStyle = `rgba(255,120,40,${0.3 * warm})`; ctx.fillRect(0, 0, w, h);
+    }
+    ctx.restore();
+  }
+
   /** Ban đêm: phủ lớp tối, đục vùng sáng quanh lửa trại (và đèn máy móc). */
   private drawNightShade(ctx: CanvasRenderingContext2D, k: number) {
     const dk = this.dark;
@@ -1155,8 +1170,13 @@ export class BaseScene {
       ctx.strokeStyle = '#aeb4ba'; ctx.lineWidth = 0.9; ctx.beginPath();
       for (let u = a; u < b; u += 3) line(u, wv + ((u / 3) % 2 ? 1.6 : -1.6), u + 3, wv + ((u / 3) % 2 ? -1.6 : 1.6));
       ctx.stroke();
+      if (m.tier >= 7) { // cuộn thứ hai phía trên: rào cấp cao
+        ctx.strokeStyle = '#c3c9ce'; ctx.beginPath();
+        for (let u = a; u < b; u += 3) line(u, wv - 4 + ((u / 3) % 2 ? -1.6 : 1.6), u + 3, wv - 4 + ((u / 3) % 2 ? 1.6 : -1.6));
+        ctx.stroke();
+      }
       ctx.strokeStyle = '#6a7078'; ctx.lineWidth = 0.7; ctx.beginPath();
-      for (let u = a + 4; u < b; u += 9) { line(u - 1.5, wv - 2.4, u + 1.5, wv + 2.4); line(u + 1.5, wv - 2.4, u - 1.5, wv + 2.4); }
+      for (let u = a + 4; u < b; u += m.tier >= 4 ? 7 : 9) { line(u - 1.5, wv - 2.4, u + 1.5, wv + 2.4); line(u + 1.5, wv - 2.4, u - 1.5, wv + 2.4); }
       ctx.stroke();
     }
   }
@@ -1188,6 +1208,47 @@ export class BaseScene {
     this.rails(ctx, side);
     ctx.restore();
     for (let x = fx0; x <= fx1 + 1; x += 16) this.drawPost(ctx, side, x, side === 0 ? fy0 : fy1);
+    if (side === 2) this.drawGate(ctx);
+    this.drawCorner(ctx, side === 0 ? fy0 : fy1);
+  }
+
+  /** Trụ bê tông to ở bốn góc rào (vẽ cùng cạnh trên/dưới), cao thêm theo cấp rào, có đèn pha. */
+  private drawCorner(ctx: CanvasRenderingContext2D, y: number) {
+    const { fx0, fx1 } = this, B = this.look.base, tier = this.fenceMat().tier, h = 22 + tier * 0.8, n = this.nightAmt;
+    for (const x of [fx0 + 1, fx1 - 1]) {
+      ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(x - 5, y - 1, 11, 3);
+      ctx.fillStyle = mixHex(B.fence, '#a9aca6', 0.55); ctx.fillRect(x - 4, y - h, 8, h + 1);
+      ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(x - 4, y - h, 2, h + 1);
+      ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fillRect(x + 2, y - h, 2, h + 1);
+      ctx.fillStyle = '#3a3f44'; ctx.fillRect(x - 5, y - h - 2, 10, 3); // mũ trụ
+      ctx.fillStyle = mixHex('#7a7f84', '#fff3c4', n); ctx.fillRect(x - 2, y - h - 5, 4, 3); // đèn pha
+      if (tier >= 5) { ctx.fillStyle = '#e0b23c'; for (let k = 0; k < 3; k++) ctx.fillRect(x - 4, y - h + 5 + k * 6, 8, 1.5); }
+    }
+  }
+
+  /** Cổng ra vào ở giữa cạnh dưới: hai cánh sắt, hai trụ bê tông, đèn; mở hé ban ngày, đóng ban đêm. */
+  private drawGate(ctx: CanvasRenderingContext2D) {
+    const { fx0, fx1, fy1, t } = this, B = this.look.base, m = this.fenceMat(), cx = (fx0 + fx1) / 2, gw = 34, h = 22 + m.tier * 0.4, n = this.nightAmt, y = fy1;
+    const open = this.isNight ? 0 : 0.28; // hé cổng ban ngày
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(cx - gw / 2, y - 4, gw, 5); // cửa tối phía sau
+    ctx.fillStyle = mixHex(B.ground1, '#7a7468', 0.5); ctx.fillRect(cx - gw / 2, y - 1, gw, 3); // ngưỡng cổng
+    const leaf = (x0: number, dir: number) => {
+      const w = gw / 2 * (1 - open);
+      ctx.fillStyle = this.sideColor(2, '#4a535b'); ctx.fillRect(dir > 0 ? x0 : x0 - w, y - h + 4, w, h - 6);
+      ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 0.8; ctx.beginPath();
+      for (let u = 0; u <= w; u += 4) { const x = dir > 0 ? x0 + u : x0 - u; ctx.moveTo(x, y - h + 4); ctx.lineTo(x, y - 2); }
+      ctx.moveTo(dir > 0 ? x0 : x0 - w, y - h * 0.5); ctx.lineTo(dir > 0 ? x0 + w : x0, y - h * 0.5); ctx.stroke();
+      ctx.fillStyle = '#c9a23a'; ctx.fillRect(dir > 0 ? x0 + w - 3 : x0 - w + 1, y - h * 0.5 - 1, 2, 3);
+    };
+    leaf(cx - gw / 2, 1); leaf(cx + gw / 2, -1);
+    for (const x of [cx - gw / 2 - 4, cx + gw / 2 + 4]) { // trụ cổng
+      ctx.fillStyle = mixHex(B.fence, '#b0b3ad', 0.55); ctx.fillRect(x - 4, y - h - 4, 8, h + 5);
+      ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(x - 4, y - h - 4, 2, h + 5);
+      ctx.fillStyle = '#3a3f44'; ctx.fillRect(x - 5, y - h - 6, 10, 3);
+      ctx.fillStyle = mixHex('#8a8f94', '#fff0b0', n); ctx.fillRect(x - 1.5, y - h - 10, 3, 4);
+    }
+    ctx.fillStyle = '#2a2f34'; ctx.fillRect(cx - gw / 2 - 4, y - h - 8, gw + 8, 2.5); // xà ngang
+    ctx.fillStyle = Math.sin(t * 3) > 0 || n < 0.1 ? '#8a8f94' : '#ffb24a'; ctx.fillRect(cx - 4, y - h - 10, 8, 2.5);
   }
 
   /** Nền sân + ray hai cạnh trái/phải (cạnh trên/dưới & các cột vẽ theo độ sâu). */
@@ -1305,6 +1366,20 @@ export class BaseScene {
     ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(tx - hw - 3, top - 1.5, hw * 2 + 6, 1.5);
     const solar = villa || tier >= 8 || (!box && tier >= 7);
     if (solar) panels(tx - 22, ry - 7, tier >= 6 ? 4 : 3, 1, villa ? '#3c6fd0' : '#2a4a7a'); else { ctx.strokeStyle = 'rgba(255,255,255,.14)'; ctx.lineWidth = 0.6; ctx.beginPath(); for (let i = -5; i <= 5; i++) { ctx.moveTo(tx + i * 3.4, ry - 7); ctx.lineTo(tx + i * 4.2, top - 1); } ctx.stroke(); }
+    // mái ngói/tôn: hàng ngói xếp so le (nhà thường/villa) hoặc gân tôn (container/hầm)
+    ctx.strokeStyle = 'rgba(0,0,0,.22)'; ctx.lineWidth = 0.6; ctx.beginPath();
+    for (let r = 0, yy = ry - 6; yy < top - 1; yy += 2.4, r++) { ctx.moveTo(tx - hw - 2 + (yy - ry) * 0.2, yy); ctx.lineTo(tx + hw + 2 - (yy - ry) * 0.2, yy); if (!box && !bunk) for (let xx = tx - hw + (r % 2) * 2; xx < tx + hw; xx += 4) { ctx.moveTo(xx, yy); ctx.lineTo(xx, yy + 2.4); } }
+    ctx.stroke();
+    if (!bunk) { // ống khói gạch + khói bay
+      const cxh = tx + hw - 7, cyh = ry - 8;
+      R(cxh, cyh - 8, 5, 9, '#6b4a3c'); R(cxh - 1, cyh - 10, 7, 2.4, '#4a3329'); R(cxh, cyh - 8, 1.4, 9, 'rgba(255,255,255,.15)');
+      for (let k = 0; k < 4; k++) {
+        const ph = (this.t * 0.35 + k / 4) % 1;
+        ctx.globalAlpha = (1 - ph) * 0.45; ctx.fillStyle = mixHex('#d6d6d0', '#5a5f66', n);
+        ctx.beginPath(); ctx.arc(cxh + 2.5 + Math.sin(ph * 6 + k) * 2 + ph * 7, cyh - 12 - ph * 26, 2 + ph * 4, 0, 6.3); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
     if (tier >= 3) tank(tx + (solar ? 15 : 8), ry - 15);
     if (tier >= 2 && !solar) panels(tx - 20, ry - 7, 1 + (tier >= 5 ? 1 : 0), 1, '#2a4a7a'); // pin nhỏ cấp thấp
     if (tier >= 6) { ctx.strokeStyle = '#8a929a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(tx - 20, ry - 8); ctx.lineTo(tx - 20, ry - 20); ctx.stroke(); R(tx - 21, ry - 21, 2, 2, Math.sin(this.t * 4) > 0 ? '#ff5a4a' : '#6a2a26'); }
@@ -1325,6 +1400,13 @@ export class BaseScene {
     L(cx, cy - 5, 78 + Math.sin(t * 9) * 4, 0.5);
     L(tx - 12, ty - 6, 20, 0.5); L(tx + 12, ty - 6, 20, 0.5); L(tx, ty + 4, 26, 0.3);
     if (this.houseSkin !== 'house_tent') { L(tx - 24, ty - 8, 16, 0.4); L(tx + 24, ty - 8, 16, 0.4); if (this.houseLv >= 4) { L(tx - 14, ty - 19, 14, 0.35); L(tx + 14, ty - 19, 14, 0.35); } } else L(tx, ty - 8, 22, 0.4);
+    for (const v of this.machines) { // ánh chớp nòng + tia lửa ụ phòng thủ
+      if (v.status !== 'ok' || this.t - (this.firedAt.get(v.m.id) ?? -9) > 0.35) continue;
+      const [x, y] = this.slotPos(v.m.slot), k = 1 - (this.t - (this.firedAt.get(v.m.id) ?? -9)) / 0.35;
+      L(x, y - 4, 30 + k * 14, 0.9 * k);
+      ctx.globalAlpha = n * k; ctx.fillStyle = '#ffe9a0';
+      for (let q = 0; q < 5; q++) { const a = q * 1.9 + this.t * 20, d = (1 - k) * 16 + 3; ctx.fillRect(x + Math.cos(a) * d, y - 4 + Math.sin(a) * d * 0.7, 1.6, 1.6); }
+    }
     for (const [x, y] of [[fx0 + 2, fy0 - 6], [fx1 - 2, fy0 - 6], [fx0 + 2, fy1 - 4], [fx1 - 2, fy1 - 4]]) { L(x, y + 6, 46, 0.32); ctx.globalAlpha = n; ctx.fillStyle = '#fff3c4'; ctx.fillRect(x - 1.5, y - 17, 3, 2); }
     ctx.restore();
   }

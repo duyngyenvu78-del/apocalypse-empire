@@ -3,9 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 import { GEAR, WEAR_SLOTS, maxHpOf } from '@/core/balance';
 import type { GearSlot, WeaponTier, WeaponType, WearSlot } from '@/core/types';
 import { RESOURCE_IDS, RESOURCES } from '@/data/resources';
-import { SLOT_ORDER, TIER_INFO, WEAPONS, getWeapon, isWeaponSlot } from '@/data/weapons';
+import { SLOT_ORDER, TIER_INFO, WEAPONS, getWeapon, gearStatParts, isWeaponSlot } from '@/data/weapons';
 import { useActions, useGame } from '@/store/gameStore';
-import { activeSets, combatOf, gearDur, gearLevel } from '@/systems/gear';
+import { activeSets, combatOf, gearDur, gearLevel, upgradeCap, upgradeCost } from '@/systems/gear';
+import { hasResources } from '@/core/stateUtils';
+import { CostList } from '../components/CostList';
 import { TierBadge, WeaponStats } from '../components/WeaponStats';
 
 const BONUS: Record<string, string> = { atkPct: 'ATK', crit: 'Chí mạng', dodge: 'Né', def: 'Giáp', regen: 'Hồi/kill', fire: 'Cháy', bleed: 'Chảy máu', stun: 'Choáng' };
@@ -125,6 +127,8 @@ export function InventoryScreen() {
   const { weapons, equipped, resources } = g;
   const act = useActions();
   const [sel, setSel] = useState<SlotKey | null>(null);
+  const [tab, setTab] = useState<'gear' | 'items'>('gear');
+  const [open, setOpen] = useState<string | null>(null);
   const cb = combatOf(g), sets = activeSets(g);
   const pc = (x: number) => `${Math.round(x * 100)}%`;
   const isWorn = (id: string) => id === equipped || WEAR_SLOTS.some((k) => g.gear.slots[k] === id);
@@ -136,8 +140,7 @@ export function InventoryScreen() {
       <button key={k.key} className={`card inv-slot${on ? ' on' : ''}`} onClick={() => setSel(on ? null : k.key)} title={k.label}
         style={{ ['--tc' as string]: w ? TIER_INFO[w.tier].color : 'var(--line)' }}>
         <div style={{ fontSize: 26, lineHeight: 1 }}>{w ? <GearIcon tpl={w.tpl} slot={w.slot} tier={w.tier} size={34} /> : k.icon}</div>
-        <div className="small muted" style={{ fontSize: 10 }}>{k.label}</div>
-        <div className="small" style={{ fontSize: 10 }}>{w ? <>{w.name} <span style={{ color: 'var(--gold)' }}>+{gearLevel(g, w.id)}</span></> : 'Trống'}</div>
+        <div className="small inv-slot-name">{w ? w.name : k.label}</div>
       </button>
     );
   };
@@ -150,9 +153,39 @@ export function InventoryScreen() {
   const byKey = (ks: SlotKey[]) => ks.map((k) => SLOT_LAYOUT.find((x) => x.key === k)!);
   const left = byKey(['main', 'sidearm', 'boots']), right = byKey(['helmet', 'armor', 'accessory']);
 
+  const openW = open && weapons[open] ? getWeapon(open) : null;
+  const closeBtn = () => setOpen(null);
+  const modal = openW && (() => {
+    const w = openW, worn = isWorn(w.id), count = weapons[w.id], slot = w.slot;
+    const L = gearLevel(g, w.id), cap = upgradeCap(g), up = upgradeCost(g, w.id), canUp = w.durability > 0 && L < cap;
+    return (
+      <div className="overlay" onClick={closeBtn}>
+        <div className="modal inv-modal" onClick={(e) => e.stopPropagation()} style={{ ['--tc' as string]: TIER_INFO[w.tier].color }}>
+          <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+            <GearIcon tpl={w.tpl} slot={w.slot} tier={w.tier} size={48} />
+            <div className="grow"><b>{w.name}</b> <TierBadge tier={w.tier} />{count > 1 && <span className="muted"> ×{count}</span>}<WeaponStats w={w} /></div>
+            <button className="btn sm ghost" aria-label="Đóng" onClick={closeBtn}>✕</button>
+          </div>
+          <div className="inv-detail">{gearStatParts(w).map((x) => <span className="badge" key={x}>{x}</span>)}</div>
+          {w.durability > 0 && <div className="small">Cấp +{L}/{cap} · 🛠️ Độ bền {gearDur(g, w.id)}/{w.durability}</div>}
+          {canUp && <><CostList cost={up} have={resources} /><div style={{ height: 6 }} /></>}
+          {w.durability > 0 && !canUp && <div className="small muted">{L >= GEAR.upgrade.max ? 'Đã nâng tối đa.' : 'Nâng Xưởng vũ khí để nâng tiếp.'}</div>}
+          <div className="inv-modal-actions">
+            {slot === 'consumable'
+              ? <button className="btn primary" disabled={w.heal <= 0} onClick={() => { act.useItem(w.id); if (count <= 1) closeBtn(); }}>{w.heal > 0 ? 'Dùng' : 'Ném khi đánh'}</button>
+              : worn && !isWeaponSlot(slot)
+                ? <button className="btn" disabled={!!g.run} onClick={() => { act.unequip(slot as WearSlot); closeBtn(); }}>Tháo</button>
+                : <button className="btn primary" disabled={worn || !!g.run} onClick={() => { act.equip(w.id); closeBtn(); }}>{worn ? 'Đang cầm' : 'Mặc'}</button>}
+            {w.durability > 0 && <button className="btn gold" disabled={!canUp || !hasResources(resources, up)} onClick={() => act.upgradeGear(w.id)}>⬆️ Nâng cấp</button>}
+            <button className="btn" disabled={worn && count === 1} onClick={() => { act.sellWeapon(w.id); if (count <= 1) closeBtn(); }}>Bán 🪙{w.sellPrice}</button>
+          </div>
+        </div>
+      </div>
+    );
+  })();
+
   return (
     <div className="inv">
-      <h2 className="section">Nhân vật</h2>
       <div className="card inv-panel">
         <div className="inv-equip">
           <div className="inv-col">{left.map(cell)}</div>
@@ -163,73 +196,89 @@ export function InventoryScreen() {
               <Figure L={look} />
               <div className="inv-pedestal" />
             </div>
-            <div className="inv-stats">
-              {stat('❤️', 'Máu tối đa', `${maxHpOf(g.day)}`)}
-              {stat('⚔️', 'Tấn công', `${cb.weapon.atk}`)}
-              {stat('🛡️', 'Phòng thủ', `${pc(cb.def)}${cb.dodge > 0 ? ` · né ${pc(cb.dodge)}` : ''}`)}
-              {stat('👟', 'Tốc độ di chuyển', `${100 + Math.round(cb.move * 100)}%`)}
-              {stat('💥', 'Chí mạng', pc(cb.weapon.critRate))}
-            </div>
           </div>
           <div className="inv-col">{right.map(cell)}</div>
         </div>
-        {sets.map((st) => <div className="small" key={st.key} style={{ color: 'var(--ok)', marginTop: 6 }}>✨ Bộ {st.name} {st.count}/{st.total}: {Object.entries(st.bonus).map(([k, v]) => `${BONUS[k] ?? k} +${pc(v)}`).join(', ')}</div>)}
-        <div className="inv-filter">
-          <button className={`btn sm ${sel === null ? 'primary' : 'ghost'}`} onClick={() => setSel(null)}>Tất cả</button>
-          <span className="small muted">{sel ? `Đang lọc: ${SLOT_LAYOUT.find((x) => x.key === sel)!.label}` : 'Bấm vào một ô trang bị để lọc món cùng loại.'}</span>
+        <div className="inv-stats">
+          {stat('❤️', 'Máu', `${maxHpOf(g.day)}`)}
+          {stat('⚔️', 'ATK', `${cb.weapon.atk}`)}
+          {stat('🛡️', 'Giáp', `${pc(cb.def)}${cb.dodge > 0 ? ` · né ${pc(cb.dodge)}` : ''}`)}
+          {stat('👟', 'Tốc', `${100 + Math.round(cb.move * 100)}%`)}
+          {stat('💥', 'Chí mạng', pc(cb.weapon.critRate))}
         </div>
+        {sets.map((st) => <div className="small" key={st.key} style={{ color: 'var(--ok)', marginTop: 6 }}>✨ Bộ {st.name} {st.count}/{st.total}: {Object.entries(st.bonus).map(([k, v]) => `${BONUS[k] ?? k} +${pc(v)}`).join(', ')}</div>)}
       </div>
 
-      {SLOT_ORDER.filter((slot) => matches(sel, slot)).map((slot) => {
-        const list = WEAPONS.filter((w) => w.slot === slot && weapons[w.id]);
-        if (list.length === 0) return sel ? <div className="muted small" key={slot} style={{ padding: 8 }}>Chưa có món {GEAR.slots[slot].label.toLowerCase()} nào — mua ở Cửa hàng hoặc chế tạo ở Xưởng.</div> : null;
-        return (
-          <div key={slot}>
-            <h2 className="section">{GEAR.slots[slot].icon} {GEAR.slots[slot].label} ({list.length})</h2>
-            <div className="inv-grid">
-              {list.map((w) => {
-                const worn = isWorn(w.id), count = weapons[w.id];
-                return (
-                  <div className="card inv-item" key={w.id} style={{ ['--tc' as string]: TIER_INFO[w.tier].color }}>
-                    <div className="icon-lg"><GearIcon tpl={w.tpl} slot={w.slot} tier={w.tier} size={40} /></div>
-                    <div className="grow inv-info">
-                      <b>{w.name}</b> <TierBadge tier={w.tier} /> {count > 1 && <span className="muted">×{count}</span>}
-                      <WeaponStats w={w} />
-                      {w.durability > 0 && <div className="small">+{gearLevel(g, w.id)} · 🛠️ {gearDur(g, w.id)}/{w.durability}</div>}
-                    </div>
-                    <div className="inv-actions">
-                      {slot === 'consumable'
-                        ? <button className="btn primary sm" disabled={w.heal <= 0} onClick={() => act.useItem(w.id)}>{w.heal > 0 ? 'Dùng' : 'Ném khi đánh'}</button>
-                        : worn && !isWeaponSlot(slot)
-                          ? <button className="btn ghost sm" disabled={!!g.run} onClick={() => act.unequip(slot as WearSlot)}>Tháo ra</button>
-                          : <button className="btn primary sm" disabled={worn || !!g.run} onClick={() => act.equip(w.id)}>{worn ? 'Đang cầm' : 'Trang bị'}</button>}
-                      <button className="btn gold sm" disabled={worn && count === 1} onClick={() => act.sellWeapon(w.id)}>Bán 🪙{w.sellPrice}</button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+      <div className="inv-tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'gear'} className={`btn ${tab === 'gear' ? 'primary' : 'ghost'}`} onClick={() => setTab('gear')}>⚔️ Trang bị</button>
+        <button role="tab" aria-selected={tab === 'items'} className={`btn ${tab === 'items' ? 'primary' : 'ghost'}`} onClick={() => setTab('items')}>🎒 Vật phẩm & Nguyên liệu</button>
+      </div>
+
+      {tab === 'gear' && (
+        <>
+          <div className="inv-filter">
+            <button className={`btn sm ${sel === null ? 'primary' : 'ghost'}`} onClick={() => setSel(null)}>Tất cả</button>
+            <span className="small muted">{sel ? `Lọc: ${SLOT_LAYOUT.find((x) => x.key === sel)!.label}` : 'Chạm ô trang bị để lọc.'}</span>
           </div>
-        );
-      })}
-
-      <h2 className="section">Nguyên liệu & Vật phẩm</h2>
-      <div className="inv-grid">
-        {RESOURCE_IDS.map((id) => {
-          const r = RESOURCES[id];
-          const n = resources[id];
-          return (
-            <div className="card inv-item" key={id}>
-              <div className="icon-lg">{r.icon}</div>
-              <div className="grow inv-info"><b>{r.name}</b> <span className="muted">×{n}</span></div>
-              <div className="inv-actions">
-                <button className="btn ghost sm" disabled={n < 1} onClick={() => act.sellResource(id, 1)}>Bán 1</button>
-                <button className="btn gold sm" disabled={n < 1} onClick={() => act.sellResource(id, n)}>Bán hết</button>
+          {SLOT_ORDER.filter((slot) => slot !== 'consumable' && matches(sel, slot)).map((slot) => {
+            const list = WEAPONS.filter((w) => w.slot === slot && weapons[w.id]);
+            if (list.length === 0) return sel ? <div className="muted small" key={slot} style={{ padding: 8 }}>Chưa có món {GEAR.slots[slot].label.toLowerCase()} nào — mua ở Cửa hàng hoặc chế tạo ở Xưởng.</div> : null;
+            return (
+              <div key={slot}>
+                <h2 className="section">{GEAR.slots[slot].icon} {GEAR.slots[slot].label} ({list.length})</h2>
+                <div className="inv-grid">
+                  {list.map((w) => {
+                    const worn = isWorn(w.id), count = weapons[w.id];
+                    return (
+                      <div className="card inv-item" key={w.id} role="button" tabIndex={0} onClick={() => setOpen(w.id)} onKeyDown={(e) => { if (e.key === 'Enter') setOpen(w.id); }} style={{ ['--tc' as string]: TIER_INFO[w.tier].color }}>
+                        <div className="icon-lg"><GearIcon tpl={w.tpl} slot={w.slot} tier={w.tier} size={36} /></div>
+                        <div className="grow inv-info">
+                          <b className="inv-name">{w.name}</b> <TierBadge tier={w.tier} />{count > 1 && <span className="muted"> ×{count}</span>}
+                          <div className="small muted">{gearStatParts(w)[0] ?? ''}{w.durability > 0 ? ` · +${gearLevel(g, w.id)}` : ''}</div>
+                        </div>
+                        {worn && isWeaponSlot(slot)
+                          ? <span className="badge" style={{ color: 'var(--ok)' }}>Đang cầm</span>
+                          : worn
+                            ? <button className="btn ghost sm" disabled={!!g.run} onClick={(e) => { e.stopPropagation(); act.unequip(slot as WearSlot); }}>Tháo</button>
+                            : <button className="btn primary sm" disabled={!!g.run} onClick={(e) => { e.stopPropagation(); act.equip(w.id); }}>Mặc</button>}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </>
+      )}
+
+      {tab === 'items' && (
+        <>
+          {WEAPONS.some((w) => w.slot === 'consumable' && weapons[w.id]) && <h2 className="section">🧪 Vật phẩm dùng</h2>}
+          <div className="inv-grid">
+            {WEAPONS.filter((w) => w.slot === 'consumable' && weapons[w.id]).map((w) => (
+              <div className="card inv-item" key={w.id} role="button" tabIndex={0} onClick={() => setOpen(w.id)} onKeyDown={(e) => { if (e.key === 'Enter') setOpen(w.id); }} style={{ ['--tc' as string]: TIER_INFO[w.tier].color }}>
+                <div className="icon-lg"><GearIcon tpl={w.tpl} slot={w.slot} tier={w.tier} size={36} /></div>
+                <div className="grow inv-info"><b className="inv-name">{w.name}</b> <span className="muted">×{weapons[w.id]}</span><div className="small muted">{gearStatParts(w)[0] ?? ''}</div></div>
+                <button className="btn primary sm" disabled={w.heal <= 0} onClick={(e) => { e.stopPropagation(); act.useItem(w.id); }}>{w.heal > 0 ? 'Dùng' : 'Ném'}</button>
+              </div>
+            ))}
+          </div>
+          <h2 className="section">📦 Nguyên liệu</h2>
+          <div className="inv-grid">
+            {RESOURCE_IDS.map((id) => {
+              const r = RESOURCES[id], n = resources[id];
+              return (
+                <div className="card inv-item" key={id}>
+                  <div className="icon-lg">{r.icon}</div>
+                  <div className="grow inv-info"><b>{r.name}</b> <span className="muted">×{n}</span></div>
+                  <button className="btn gold sm" disabled={n < 1} onClick={() => act.sellResource(id, n)}>Bán hết</button>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+      {modal}
     </div>
   );
 }

@@ -25,8 +25,6 @@ import type { WorldState } from '@/core/types';
 import { getDpr, isWeakDevice } from '../format';
 import type { PlanetHandle } from '@/ui/three/planet';
 
-const webglOk = (): boolean => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } };
-
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 interface View { cx: number; cy: number; zoom: number; vx: number; vy: number }
@@ -55,9 +53,8 @@ export function MapScreen() {
   const view = useRef<View>({ cx: WORLD.home.x + 0.5, cy: WORLD.home.y + 0.5, zoom: BALANCE.mapFx.zoomStart, vx: 0, vy: 0 });
   const live = useRef<Live>(null!);
   // Chế độ hành tinh (Three.js, nạp lười): 'on' → 'fade' (crossfade) → 'off' (bản đồ phẳng). Đồ họa Thấp/không WebGL → luôn phẳng.
-  const quality = useGame((g) => g.settings.quality);
-  const canPlanet = quality !== 'low' && !(quality === 'auto' && isWeakDevice()) && webglOk();
-  const [pl, setPl] = useState<'on' | 'fade' | 'off'>(canPlanet ? 'on' : 'off');
+  // Mặc định (và hiện chỉ có) bản đồ phẳng 2D toàn màn hình; quả cầu 3D đã được ẩn. Mã hành tinh giữ lại nhưng không bao giờ bật.
+  const [pl, setPl] = useState<'on' | 'fade' | 'off'>('off');
   const planetEl = useRef<HTMLDivElement>(null);
   const planetH = useRef<PlanetHandle | null>(null);
   const planetOn = useRef(false); planetOn.current = pl === 'on';
@@ -605,7 +602,6 @@ export function MapScreen() {
         <span className="grow" />
         <button className="btn" aria-label="Trinh sát" onClick={() => setScoutOpen((v) => !v)}>🔭</button>
         <button className="btn" aria-label="Lãnh thổ liên minh" onClick={() => { setPanel((v) => !v); setSelId(null); setCell(null); }}>🏛️</button>
-        {pl === 'off' && canPlanet && <button className="btn" aria-label="Xem hành tinh" onClick={() => { planetStart.current = { x: view.current.cx, y: view.current.cy, mode: 'out' }; setPl('on'); }}>🌍</button>}
         <button className="btn" aria-label="Phóng to" onClick={() => zoomBy(1.3)}>＋</button>
         <button className="btn" aria-label="Thu nhỏ" onClick={() => zoomBy(1 / 1.3)}>－</button>
         <button className="btn" aria-label="Về vị trí nhà" onClick={() => { if (pl === 'on' && planetH.current) return planetH.current.flyHome(); view.current.cx = WORLD.home.x + 0.5; view.current.cy = WORLD.home.y + 0.5; view.current.vx = view.current.vy = 0; }}>🎯</button>
