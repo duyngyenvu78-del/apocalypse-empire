@@ -12,6 +12,9 @@ export interface Toast {
 
 interface UiStore {
   tab: TabId;
+  /** Đang ở màn chuẩn bị ('prep') hoặc trong trận ('play') chế độ Tiêu diệt Zombie: tab Bản đồ luôn sáng, khóa các tab khác khi đang đánh. */
+  raid: 'prep' | 'play' | null;
+  setRaid: (r: 'prep' | 'play' | null) => void;
   /** Tab con của màn Căn cứ (để mục tiêu dẫn thẳng tới đúng chỗ). */
   baseSub: 'farm' | 'work' | 'mach' | 'bld';
   toasts: Toast[];
@@ -66,6 +69,8 @@ const errorSfx = (t: string): Sfx =>
 
 export const useUiStore = create<UiStore>((set, get) => ({
   tab: 'map',
+  raid: null,
+  setRaid: (raid) => set(raid ? { raid, tab: 'map' } : { raid }),
   baseSub: 'farm',
   toasts: [],
   nightReport: null,
@@ -88,7 +93,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   setTutorialOpen: (tutorialOpen) => set({ tutorialOpen }),
   sessionEnd: 0,
   endSession: () => set({
-    tab: 'map', baseSub: 'farm', toasts: [], nightReport: null, daySplash: null, idlePopup: false, topupOpen: false,
+    tab: 'map', raid: null, baseSub: 'farm', toasts: [], nightReport: null, daySplash: null, idlePopup: false, topupOpen: false,
     energyOpen: false, chatOpen: false, introOpen: false, storyOpen: false, tutorialOpen: false, levelUp: null, charOpen: false, sessionEnd: get().sessionEnd + 1,
   }),
   setTab: (tab) => set({ tab }),

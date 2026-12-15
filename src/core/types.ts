@@ -343,7 +343,7 @@ export interface GameState {
   freeChest: { date: string; count: number; readyAt: number };
   stats: { kills: number; expeditions: number; deaths: number; /** Số lần gieo hạt / xuất phát từ bản đồ / đêm đã sống sót (dùng cho mục tiêu người mới). */ plants: number; trips: number; nights: number };
   /** Số lần đã dọn sạch từng công trình ở chế độ Tiêu diệt Zombie. */
-  raidClears: Partial<Record<LocationId, number>>;
+  raidClears: Partial<Record<string, number>>;
   /** Trang trí đã mua + đang mặc (thuần thẩm mỹ). */
   cosmetics: { owned: string[]; equipped: { character: string; base: string; frame: string } };
   /** Nhiệm vụ hằng ngày: `date` là ngày địa phương (YYYY-MM-DD), qua ngày thì làm mới. */

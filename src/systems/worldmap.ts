@@ -197,6 +197,14 @@ export const cellId = (x: number, y: number): string => `cell:${x},${y}`;
 export const parseCell = (id: string): Pt | null => { const m = /^cell:(\d+),(\d+)$/.exec(id); return m ? { x: +m[1], y: +m[2] } : null; };
 
 /** Đi tới một ô đã khám phá (không giao tranh), xuất phát từ vị trí hiện tại của đội. Đến nơi thì mở sương mù quanh đó. */
+/** Tới công trình có Raid: chốt vị trí đội tại công trình, bỏ chuyến đi (không giao tranh kiểu cũ) và mở sương mù quanh đó. */
+export function arrivePoi(s: GameState, poi: Poi, now = Date.now()): Result {
+  const m = s.world.march;
+  if (!m || m.poiId !== poi.id) return fail('Không có chuyến đi này.');
+  if (now < m.endsAt) return fail('Chưa đến nơi.');
+  return ok({ ...s, world: { ...s.world, march: null, partyPos: { x: poi.x, y: poi.y }, ...revealAll(s.world, poi.x, poi.y, W.revealPath + 1 + s.world.tower) } }, `📍 Đã tới ${poi.name}.`);
+}
+
 export function startWalk(s: GameState, x: number, y: number, now = Date.now()): Result {
   if (s.run) return fail('Bạn đang trong một chuyến đi.');
   if (s.world.march) return fail('Bạn đang trên đường rồi.');

@@ -11,7 +11,7 @@ import { PoiInterior } from '@/ui/components/PoiInterior';
 import { PoiScene } from '@/ui/components/PoiScene';
 import { RaidPrep } from '@/ui/components/RaidPrep';
 import { RaidScene } from '@/ui/components/RaidScene';
-import { hasRaid } from '@/data/raids';
+import { hasRaid, type RaidKind } from '@/data/raids';
 import { SquadPicker } from '@/ui/components/SquadPicker';
 import type { Friend } from '@/services/remote/types';
 import { StrategicSheet, TerritoryPanel } from '@/ui/components/TerritoryPanel';
@@ -21,7 +21,7 @@ import { useActions, useGame, useGameStore } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
 import { fxRadioTrip } from '@/systems/buildings';
 import { HOME_ID, dangerOf, distanceOf, isAtHome, isExplored, parseCell, partyOf, skullsOf, stockOf, tripEnergy, tripSec } from '@/systems/worldmap';
-import type { LocationId, WorldState } from '@/core/types';
+import type { WorldState } from '@/core/types';
 import { getDpr, isWeakDevice } from '../format';
 import type { PlanetHandle } from '@/ui/three/planet';
 
@@ -135,6 +135,27 @@ export function MapScreen() {
   useEffect(() => {
     if (arrived && arrivedFor.current !== marchKey) { arrivedFor.current = marchKey; playSfx('arrive'); }
   }, [arrived, marchKey]);
+  // Công trình có chế độ Tiêu diệt Zombie: tới nơi là vào thẳng màn chuẩn bị (không qua bảng "Bên trong địa điểm").
+  const raidDoor = arrived && !!target && hasRaid(target.kind) && day >= POI_KIND[target.kind].minDay;
+  const raidDoorFor = useRef('');
+  useEffect(() => {
+    if (!raidDoor || !target || raidDoorFor.current === marchKey) return;
+    raidDoorFor.current = marchKey;
+    act.arrivePoi(target);
+    setRaid({ poi: target, items: null });
+  }, [raidDoor, target, marchKey, act]);
+  // Bấm vào công trình đang đứng → mở thẳng màn chuẩn bị.
+  useEffect(() => {
+    const p = selId ? pois.find((q) => q.id === selId) : undefined;
+    if (!p || march || raid || !hasRaid(p.kind) || day < POI_KIND[p.kind].minDay) return;
+    const at = partyOf(world);
+    if (at.x === p.x && at.y === p.y && isExplored(world, p.x, p.y)) { setRaid({ poi: p, items: null }); setSelId(null); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selId]);
+  // Báo cho AppShell (đánh dấu tab Bản đồ, khóa tab khác khi đang trong trận).
+  const setRaidUi = useUiStore((s) => s.setRaid);
+  useEffect(() => { setRaidUi(raid ? (raid.items ? 'play' : 'prep') : null); }, [raid, setRaidUi]);
+  useEffect(() => () => setRaidUi(null), [setRaidUi]);
 
   useEffect(() => {
     const canvas = cv.current!, box = wrap.current!, ctx = canvas.getContext('2d')!, mc = mini.current!, mctx = mc.getContext('2d')!, tip = tipEl.current!;
@@ -610,7 +631,7 @@ export function MapScreen() {
           <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => { if (confirm('Hủy chuyến đi? Năng lượng đã tốn sẽ không được hoàn lại.')) act.endWalk(); }}>✕ Hủy</button>
         </div>
       )}
-      {arrived && target && (hideArrival
+      {arrived && target && !raidDoor && (hideArrival
         ? <div className="wm-sheet wm-march">📍 Đã tới <b>{target.name}</b> <button className="btn primary sm" onClick={() => setHideArrival(false)}>Vào trong</button></div>
         : <PoiInterior poi={target} arrived onEnter={() => enter(target)} onClose={() => setHideArrival(true)} />)}
       {peek && <PoiInterior poi={peek} onClose={() => setPeek(null)} />}
@@ -635,7 +656,7 @@ export function MapScreen() {
 
       {scene && report && <PoiScene poi={scene.poi} report={report} squad={scene.squad} onLeave={() => { setScene(null); act.dismissReport(); }} />}
       {raid && raid.items === null && <RaidPrep poi={raid.poi} onCancel={() => setRaid(null)} onStart={(items) => setRaid({ poi: raid.poi, items })} />}
-      {raid && raid.items && <RaidScene loc={raid.poi.kind as LocationId} items={raid.items} onEnd={() => { setRaid(null); setSelId(null); }} />}
+      {raid && raid.items && <RaidScene loc={raid.poi.kind as RaidKind} items={raid.items} onEnd={() => { setRaid(null); setSelId(null); }} />}
       {pick && <SquadPicker poi={pick} onCancel={() => setPick(null)} onGo={(ids) => { act.startTrip(pick, ids); setPick(null); setSelId(null); }} />}
 
       {report && !scene && (

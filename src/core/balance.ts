@@ -665,24 +665,39 @@ export const RAID = {
   energy: 1, // năng lượng mỗi lần vào công trình
   maxAlive: 14, // trần zombie cùng lúc trên màn hình (phần còn lại xếp hàng, sinh dần)
   maxBullets: 32, maxFx: 60, // kích thước pool đạn / hạt hiệu ứng
-  playerSpeed: 4.2, playerRadius: 0.38, // ô/giây
-  melee: { range: 1.7, cd: 0.75 }, // đòn chém: tầm (ô), hồi chiêu gốc (giây, chia cho speed vũ khí)
-  ranged: { base: 4.5, perRange: 0.8, cd: 0.55, bulletSpeed: 15 },
+  playerSpeed: 4.2, speedMult: 1.45, playerRadius: 0.38, // ô/giây: tốc độ gốc × hệ số nhanh × (1 + tốc độ trang bị)
+  melee: { range: 1.7, cd: 0.7 }, // đòn chém: tầm (ô), hồi chiêu gốc (giây, chia cho speed vũ khí)
+  ranged: { base: 4.5, perRange: 0.8, cd: 0.5, bulletSpeed: 16 },
   noAmmoMult: 0.15, // hết đạn: đập báng súng (cùng luật combat cũ)
-  zombie: { contactCd: 0.9, dmgMult: 0.5, reach: 0.85, spawnGap: 0.7, speedBase: 1.5 }, // dmgMult: nhiều zombie cùng đánh nên giảm sát thương mỗi cú
-  /** Hệ số cộng dồn của từng bộ phận ghép thành zombie. */
-  parts: {
-    head: { plain: { hp: 1, def: 0 }, helmet: { hp: 1.1, def: 0.3 }, big: { hp: 1.35, def: 0 } },
-    body: { thin: { hp: 0.8, dmg: 0.9 }, normal: { hp: 1, dmg: 1 }, fat: { hp: 1.7, dmg: 1.25 } },
-    legs: { walk: { spd: 1 }, sprint: { spd: 1.7, hp: 0.85 }, crawl: { spd: 0.65, hp: 0.9 } },
+  zombie: { contactCd: 0.9, dmgMult: 0.5, reach: 0.85, spawnGap: 0.6, speedBase: 1.7 }, // dmgMult: nhiều zombie cùng đánh nên giảm sát thương mỗi cú
+  /** Loài quái: hệ số so với zombie gốc. r = bán kính (ô), def = giảm sát thương (riot giáp dày). */
+  species: {
+    walker: { hp: 1, dmg: 1, spd: 1, r: 0.4, def: 0 },
+    crawler: { hp: 0.9, dmg: 0.8, spd: 0.65, r: 0.36, def: 0 },
+    runner: { hp: 0.75, dmg: 0.85, spd: 1.85, r: 0.38, def: 0 },
+    brute: { hp: 2.4, dmg: 1.6, spd: 0.85, r: 0.58, def: 0.1 },
+    spitter: { hp: 0.85, dmg: 0.9, spd: 0.9, r: 0.4, def: 0 },
+    riot: { hp: 1.8, dmg: 1.1, spd: 0.9, r: 0.45, def: 0.45 },
   },
-  eliteChance: 0.12, // zombie "tinh anh": to hơn, nhiều máu/sát thương
+  /** Cấp bậc quái tăng dần theo ải: Thường → Tinh nhuệ → Đột biến (viền màu + to hơn). */
+  tiers: {
+    normal: { name: 'Thường', hp: 1, dmg: 1, size: 1, gold: 1, ring: '' },
+    elite: { name: 'Tinh nhuệ', hp: 1.7, dmg: 1.3, size: 1.15, gold: 2, ring: '#4aa8ff' },
+    mutant: { name: 'Đột biến', hp: 2.6, dmg: 1.6, size: 1.3, gold: 4, ring: '#ff3aa8' },
+  },
+  brute: { windup: 0.55, dashSpd: 8.5, dashSec: 0.5, cd: 4.2, dmg: 1.9 }, // húc: báo hiệu → lao thẳng
+  spitter: { keep: 4.5, cd: 2.4, boltSpd: 7, dmg: 1.0 }, // giữ khoảng cách, phun axit
+  explosive: { hp: 2, radius: 2.7, dmgMult: 4, selfPct: 0.14, chain: 0.9 }, // thùng nổ: 2 phát; sát thương = max(ATK×dmgMult, máu zombie×0.7)
+  /** Trùm cuối: máu = máu zombie × hpMult; từng đòn có thời gian báo hiệu để né. */
+  boss: { hpMult: 18, warnSec: 2.6, cd: 2.4, enrageAt: 0.5, r: 1.1, spd: 1.35, charge: { windup: 0.9, dash: 0.6, spd: 9.5, dmg: 2.6 }, slam: { windup: 1.0, radius: 3.0, dmg: 3.2 }, spit: { n: 5, spread: 0.9, dmg: 1.2 }, summon: { n: 3 } },
+  gift: { healPct: 0.25, lootMult: 1 }, // quà vượt ải: hồi máu + thưởng đã cất ngay (không mất khi thua)
+  eliteChance: 0.08, // xác suất lên một bậc so với bậc của ải
   openSec: { shelf: 1.4, crate: 2.0, cabinet: 1.7 }, // thời gian đứng gần để mở
   exitSec: 1.0, // đứng ở điểm thoát để cất đồ
   deathLossPct: 0.5, // thua: mất phần trăm đồ đang cầm (chưa cất)
   fragChance: 0.18, // mỗi tủ có thể có mảnh đồ (Sử thi)
   grenade: { radius: 2.4, cd: 0.6 }, bandageCd: 0.8,
-  bossTickMs: 700, // boss cuối chạy tự động theo luật lượt (combat.ts): mỗi nhịp một lượt
+  bossTickMs: 700, // màn Thám hiểm cũ: boss chạy tự động theo lượt, mỗi nhịp một lượt
   bossAutoHealBelow: 0.3, // tự uống thuốc khi máu dưới ngưỡng
   maxItems: 3,
 };

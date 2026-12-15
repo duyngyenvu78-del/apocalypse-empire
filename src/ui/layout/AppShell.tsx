@@ -146,7 +146,8 @@ function EdgeTabs() {
 }
 
 export function AppShell() {
-  const tab = useUiStore((s) => s.tab);
+  const tab = useUiStore((s) => s.raid ? 'map' : s.tab); // đang chuẩn bị/đánh Raid → coi như đang ở Bản đồ
+  const raid = useUiStore((s) => s.raid);
   const setTab = useUiStore((s) => s.setTab);
   const inRun = useGame((g) => g.run !== null);
   const bossRun = useGame((g) => !!g.run?.enemy?.boss);
@@ -205,7 +206,7 @@ export function AppShell() {
           </main>
           <nav className="tabbar">
             {TABS.map((t) => (
-              <button key={t.id} data-tour={`tab-${t.id}`} className={`${tab === t.id ? 'on' : ''} ${guideTab === t.id && tab !== t.id ? 'guide-pulse' : ''}`} onClick={() => setTab(t.id)}>
+              <button key={t.id} data-tour={`tab-${t.id}`} className={`${tab === t.id ? 'on' : ''} ${!raid && guideTab === t.id && tab !== t.id ? 'guide-pulse' : ''}`} aria-current={tab === t.id ? 'page' : undefined} disabled={!!raid && t.id !== 'map'} onClick={() => setTab(t.id)}>
                 <span className="ico"><Icon name={t.icon} size={22} /></span>
                 {t.label}
                 {t.id === 'quests' && claimable > 0 && <i className="dot" />}

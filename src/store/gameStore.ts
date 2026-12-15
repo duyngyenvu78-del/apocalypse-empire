@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist, type PersistStorage } from 'zustand/middleware';
 import type { Result } from '@/core/result';
-import { BALANCE, IDLE } from '@/core/balance';
+import { BALANCE, IDLE, maxHpOf } from '@/core/balance';
 import { addResources, createInitialState, migrateGame } from '@/core/stateUtils';
 import type { AdPlacement, BuildingId, CropId, GameState, LocationId, MachineKind, ResourceId, Settings, WearSlot } from '@/core/types';
 import type { ShopOffer } from '@/data/shop';
@@ -20,6 +20,7 @@ import { repairGear, upgradeGear } from '@/systems/gear';
 import * as bld from '@/systems/buildings';
 import * as exp from '@/systems/expedition';
 import { settleRaid, startRaid, type RaidResult } from '@/systems/raid';
+import type { RaidKind } from '@/data/raids';
 import { buyPlot, harvest, plant } from '@/systems/farming';
 import * as mach from '@/systems/machines';
 import * as wm from '@/systems/worldmap';
@@ -60,8 +61,12 @@ interface GameActions {
   sellResource: (id: ResourceId, amount: number) => void;
   startExpedition: (loc: LocationId) => void;
   /** Chế độ Tiêu diệt Zombie: trừ năng lượng (true = được vào) / chốt kết quả trận. */
-  raidStart: (loc: LocationId) => boolean;
-  raidSettle: (loc: LocationId, r: RaidResult) => void;
+  raidStart: (loc: RaidKind) => boolean;
+  raidSettle: (loc: RaidKind, r: RaidResult) => void;
+  /** Đồng bộ máu trong trận Raid lên thanh Header (không ghi save mỗi lần). */
+  raidSyncHp: (hp: number) => void;
+  /** Tới nơi công trình có Raid: kết thúc chuyến đi (không trận cũ) để vào thẳng màn chuẩn bị. */
+  arrivePoi: (poi: Poi) => void;
   attack: () => void;
   useMedicine: () => void;
   flee: () => void;
@@ -195,7 +200,9 @@ export const useGameStore = create<GameStore>()(
         sellResource: (id, n) => void apply((g) => sellResource(g, id, n)),
         startExpedition: (loc) => void apply((g) => exp.startExpedition(g, loc), 'battle'),
         raidStart: (loc) => apply((g) => startRaid(g, loc), 'battle'),
-        raidSettle: (loc, r) => void apply((g) => settleRaid(g, loc, r), r.outcome === 'dead' ? 'lose' : r.outcome === 'leave' ? 'win' : 'bossWarn'),
+        raidSettle: (loc, r) => void apply((g) => settleRaid(g, loc, r), r.outcome === 'dead' ? 'lose' : 'win'),
+        raidSyncHp: (hp) => { const g = get().game; const v = Math.max(0, Math.min(maxHpOf(g.day), Math.round(hp))); if (v !== g.hp) setQuiet({ game: { ...g, hp: v } }); },
+        arrivePoi: (poi) => void apply((g) => wm.arrivePoi(g, poi)),
         attack: () => {
           playSfx(weaponSfx(get().game.equipped));
           apply((g) => exp.attack(g));
