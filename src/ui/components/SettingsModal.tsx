@@ -233,6 +233,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
       </div>
 
       <h4>ℹ️ Giới thiệu</h4>
+      <div className="item"><div className="grow muted">Biểu tượng</div><span className="small">Tự vẽ SVG cho game, không dùng tài nguyên ngoài</span></div>
       <div className="item"><div className="grow muted">Phiên bản</div><b>{APP_VERSION} (save v{SAVE_VERSION})</b></div>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <button className="btn sm grow" onClick={() => setLayer('terms')}>Điều khoản</button>

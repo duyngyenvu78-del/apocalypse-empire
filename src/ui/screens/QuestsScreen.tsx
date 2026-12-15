@@ -1,3 +1,4 @@
+import { Glyph, Money } from '../components/Icon';
 import { useEffect, useState } from 'react';
 import { fmt } from '../format';
 import { RESOURCES } from '@/data/resources';
@@ -30,14 +31,11 @@ export function QuestsScreen() {
       <div className="card" style={{ padding: '4px 12px' }}>
         {views.map(({ def, progress, done, claimed }) => {
           const r = def.reward;
-          const rewards = [
-            r.gold ? `🪙${fmt(r.gold)}` : '',
-            r.gems ? `💎${r.gems}` : '',
-            ...Object.entries(r.resources ?? {}).map(([id, n]) => `${RESOURCES[id as keyof typeof RESOURCES].icon}${n}`),
-          ].filter(Boolean).join(' ');
+          const rest = Object.entries(r.resources ?? {}).map(([id, n]) => `${RESOURCES[id as keyof typeof RESOURCES].icon}${n}`).join(' ');
+          const rewards = <>{r.gold ? <Money kind="gold" value={fmt(r.gold)} size={16} /> : null} {r.gems ? <Money kind="gem" value={r.gems} size={16} /> : null} {rest}</>;
           return (
             <div className="item" key={def.id}>
-              <div className="icon-lg">{def.icon}</div>
+              <div className="icon-lg"><Glyph g={def.icon} size={34} /></div>
               <div className="grow">
                 <b>{def.title}</b>
                 <div className="muted">Thưởng: {rewards}</div>

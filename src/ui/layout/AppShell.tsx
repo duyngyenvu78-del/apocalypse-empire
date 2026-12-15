@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { isMuted, setMusicContext, setMuted, subscribeMuted } from '@/audio/audio';
-import { BALANCE, foodNeedOf, maxHpOf } from '@/core/balance';
+import { BALANCE, foodNeedOf, levelOfXp, maxHpOf } from '@/core/balance';
 import { isNightAt } from '@/systems/clock';
 import { useActions, useGame, useGameStore } from '@/store/gameStore';
 import { Tutorial } from '../components/Tutorial';
@@ -60,6 +60,7 @@ function useApplySettings() {
 function TopBar() {
   const [open, setOpen] = useState(false);
   const [setOpenS, setSetOpenS] = useState(false);
+  const [more, setMore] = useState(false);
   const g = useGame((s) => s);
   const muted = useSyncExternalStore(subscribeMuted, isMuted);
   const setEnergyOpen = useUiStore((s) => s.setEnergyOpen);
@@ -70,36 +71,47 @@ function TopBar() {
   const C = BALANCE.cycle, t = g.cycle.t, night = isNightAt(t);
   const phaseLeft = Math.max(0, Math.ceil((night ? C.daySec + C.nightSec - t : C.daySec - t)));
   const dusk = !night && C.daySec - t <= C.duskWarnSec;
+  const level = levelOfXp(g.xp).level;
+  const mm = `${Math.floor(phaseLeft / 60)}:${String(phaseLeft % 60).padStart(2, '0')}`;
   return (
     <>
     <header className="topbar" data-tour="topbar">
-      <div className="topbar-row">
-        <button className="avatar-btn" data-tour="avatar" aria-label="Hồ sơ" onClick={() => setOpen(true)}>
+      <div className="tb-row tb-1">
+        <button className="avatar-btn" data-tour="avatar" aria-label={`Hồ sơ, cấp ${level}`} onClick={() => setOpen(true)}>
           <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} size={40} />
+          <span className="lv-badge">{level}</span>
         </button>
-        <div className="day-badge">NGÀY <b>{g.day}</b></div>
-        <div className="hp-wrap">
-          <ProgressBar value={g.hp} max={max} kind="hp" label={<><Icon name="heart" size={14} /> {g.hp}/{max}</>} />
+        <div className="hp-wrap" aria-label={`Máu ${g.hp}/${max}`}>
+          <div className="hp-num"><Icon name="heart" size={16} /> <b>{g.hp}</b><span>/{max}</span></div>
+          <ProgressBar value={g.hp} max={max} kind="hp" />
         </div>
-        <button className="gear-btn" aria-label="Cài đặt" title="Cài đặt" onClick={() => setSetOpenS(true)}><Icon name="gear" size={20} /></button>
+        <div className={`clock-chip ${night ? 'night' : ''} ${dusk ? 'warn' : ''}`} title={night ? 'Ban đêm' : 'Ban ngày'}>
+          <Icon name="clock" size={18} />
+          <span><small>NGÀY {g.day}</small><b>{mm}</b></span>
+        </div>
+        <button className="gear-btn" aria-label="Cài đặt" title="Cài đặt" onClick={() => setSetOpenS(true)}><Icon name="gear" size={26} /></button>
       </div>
-      <div className="chips">
-        <span className={`chip ${dusk ? 'warn' : ''}`}>{night ? '🌙' : '☀️'} {Math.floor(phaseLeft / 60)}:{String(phaseLeft % 60).padStart(2, '0')}</span>
-        <span className="chip" title="Dân sống sót">👥 {g.survivors.count}/{survivorCap(g)}</span>
-        <span className="chip" title="Lính canh tháp"><Icon name="shield" size={14} /> {g.survivors.guards}</span>
-        <span className="chip" title="Trang bị">{weapon.icon} {weapon.name}</span>
-        <span className="chip" title="Quái đã hạ">🧟 {fmt(g.stats.kills)}</span>
-        <button className="chip" style={{ marginLeft: 'auto', cursor: 'pointer' }} aria-label="Bật/tắt âm thanh" onClick={() => setMuted(!muted)}>
-          {muted ? '🔇' : '🔊'}
-        </button>
+      <div className="tb-row tb-2">
+        <span className="cur cur-gold"><Icon name="gold" size={22} /><b>{fmt(g.gold)}</b><button className="chip-plus" aria-label="Nạp vàng" onClick={() => setTopupOpen(true)}><Icon name="plus" size={18} /></button></span>
+        <span className="cur cur-gem"><Icon name="gem" size={22} /><b>{fmt(g.gems)}</b><button className="chip-plus" aria-label="Nạp kim cương" onClick={() => setTopupOpen(true)}><Icon name="plus" size={18} /></button></span>
+        <span className="cur cur-energy"><Icon name="energy" size={22} /><b>{g.energy}</b><button className="chip-plus" aria-label="Thêm năng lượng" onClick={() => setEnergyOpen(true)}><Icon name="plus" size={18} /></button></span>
+        <button className="more-btn" aria-label={more ? 'Thu gọn' : 'Thông tin thêm'} aria-expanded={more} onClick={() => setMore(!more)}>{more ? '▴' : '▾'}</button>
       </div>
-      <div className="chips sub">
-        <span className="chip chip-energy"><Icon name="energy" size={15} /> {g.energy}<button className="chip-plus" aria-label="Thêm năng lượng" onClick={() => setEnergyOpen(true)}>+</button></span>
-        <span className="chip chip-gold"><Icon name="gold" size={15} /> {fmt(g.gold)}<button className="chip-plus" aria-label="Nạp vàng" onClick={() => setTopupOpen(true)}>+</button></span>
-        <span className="chip chip-gem"><Icon name="gem" size={15} /> {fmt(g.gems)}<button className="chip-plus" aria-label="Nạp kim cương" onClick={() => setTopupOpen(true)}>+</button></span>
-        <span className={`chip ${g.resources.food < need ? 'warn' : ''}`}><Icon name="food" size={14} /> {g.resources.food}/{need}</span>
-      </div>
-      <XpBar />
+      {more && (
+        <div className="tb-more">
+          <div className="chips">
+            <span className={`chip ${g.resources.food < need ? 'warn' : ''}`} title="Lương thực"><Icon name="food" size={16} /> {g.resources.food}/{need}</span>
+            <span className="chip" title="Dân sống sót">👥 {g.survivors.count}/{survivorCap(g)}</span>
+            <span className="chip" title="Lính canh tháp"><Icon name="shield" size={16} /> {g.survivors.guards}</span>
+            <span className="chip" title="Trang bị">{weapon.icon} {weapon.name}</span>
+            <span className="chip" title="Quái đã hạ">🧟 {fmt(g.stats.kills)}</span>
+            <button className="chip" style={{ marginLeft: 'auto', cursor: 'pointer' }} aria-label="Bật/tắt âm thanh" onClick={() => setMuted(!muted)}>
+              {muted ? '🔇' : '🔊'}
+            </button>
+          </div>
+          <XpBar />
+        </div>
+      )}
       <div className={`cycle-bar ${night ? 'night' : ''}`}>
         <i style={{ width: `${(night ? (t - C.daySec) / C.nightSec : t / C.daySec) * 100}%` }} />
       </div>
@@ -119,10 +131,10 @@ function EdgeTabs() {
   const quests = useClaimableQuests();
   const gift = useGame((g) => (chestStatus(g).left > 0 && chestStatus(g).waitMs <= 0) || !!currentObjective(g)?.done);
   const items: { icon: ReactNode; label: string; dot: boolean; go: () => void }[] = [
-    { icon: <Icon name="quest" size={20} />, label: 'Nhiệm vụ', dot: quests > 0, go: () => setTab('quests') },
-    { icon: '🎁', label: 'Quà', dot: gift, go: () => setTab('shop') },
+    { icon: <Icon name="quest" size={26} />, label: 'Nhiệm vụ', dot: quests > 0, go: () => setTab('quests') },
+    { icon: <Icon name="gift" size={26} />, label: 'Quà', dot: gift, go: () => setTab('shop') },
     { icon: '✉️', label: 'Thư', dot: false, go: () => setChatOpen(true) },
-    { icon: <Icon name="bag" size={20} />, label: 'Túi đồ', dot: false, go: () => setTab('inventory') },
+    { icon: <Icon name="bag" size={26} />, label: 'Túi đồ', dot: false, go: () => setTab('inventory') },
   ];
   return (
     <div className="edge-tabs">

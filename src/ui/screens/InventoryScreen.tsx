@@ -1,3 +1,4 @@
+import { GearIcon } from '../components/Icon';
 import { useEffect, useRef, useState } from 'react';
 import { GEAR, WEAR_SLOTS, maxHpOf } from '@/core/balance';
 import type { GearSlot, WeaponTier, WeaponType, WearSlot } from '@/core/types';
@@ -134,7 +135,7 @@ export function InventoryScreen() {
     return (
       <button key={k.key} className={`card inv-slot${on ? ' on' : ''}`} onClick={() => setSel(on ? null : k.key)} title={k.label}
         style={{ ['--tc' as string]: w ? TIER_INFO[w.tier].color : 'var(--line)' }}>
-        <div style={{ fontSize: 26 }}>{w ? w.icon : k.icon}</div>
+        <div style={{ fontSize: 26, lineHeight: 1 }}>{w ? <GearIcon tpl={w.tpl} slot={w.slot} tier={w.tier} size={34} /> : k.icon}</div>
         <div className="small muted" style={{ fontSize: 10 }}>{k.label}</div>
         <div className="small" style={{ fontSize: 10 }}>{w ? <>{w.name} <span style={{ color: 'var(--gold)' }}>+{gearLevel(g, w.id)}</span></> : 'Trống'}</div>
       </button>
@@ -190,7 +191,7 @@ export function InventoryScreen() {
                 const worn = isWorn(w.id), count = weapons[w.id];
                 return (
                   <div className="card inv-item" key={w.id} style={{ ['--tc' as string]: TIER_INFO[w.tier].color }}>
-                    <div className="icon-lg">{w.icon}</div>
+                    <div className="icon-lg"><GearIcon tpl={w.tpl} slot={w.slot} tier={w.tier} size={40} /></div>
                     <div className="grow inv-info">
                       <b>{w.name}</b> <TierBadge tier={w.tier} /> {count > 1 && <span className="muted">×{count}</span>}
                       <WeaponStats w={w} />
