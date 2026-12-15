@@ -3,7 +3,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import type { Result } from '@/core/result';
 import { BALANCE, IDLE } from '@/core/balance';
 import { SAVE_VERSION, addResources, createInitialState, migrateGame } from '@/core/stateUtils';
-import type { AdPlacement, BuildingId, CropId, GameState, LocationId, MachineKind, ResourceId, WearSlot } from '@/core/types';
+import type { AdPlacement, BuildingId, CropId, GameState, LocationId, MachineKind, ResourceId, Settings, WearSlot } from '@/core/types';
 import type { ShopOffer } from '@/data/shop';
 import { playSfx, weaponSfx, type Sfx } from '@/audio/audio';
 import { allianceService, chatService, leaderboardService, paymentService, saveStorage, showRewardedAd, territoryService } from '@/services';
@@ -115,6 +115,9 @@ interface GameActions {
   rename: (name: string) => boolean;
   setAvatar: (url: string) => void;
   resetSave: () => void;
+  setSettings: (p: Partial<Settings>) => void;
+  /** Nhập save đã sao lưu (đã kiểm tra phiên bản ở UI). */
+  importSave: (raw: unknown) => void;
 }
 
 interface GameStore {
@@ -364,7 +367,9 @@ export const useGameStore = create<GameStore>()(
         rename: (name) => apply((g) => renameProfile(g, name)),
         setAvatar: (url) => set({ game: { ...get().game, profile: { ...get().game.profile, avatarUrl: url } } }),
 
-        resetSave: () => set({ game: createInitialState() }),
+        resetSave: () => set({ game: { ...createInitialState(), settings: get().game.settings } }),
+        setSettings: (p) => set({ game: { ...get().game, settings: { ...get().game.settings, ...p } } }),
+        importSave: (raw) => set({ game: migrateGame(raw as Partial<GameState>) }),
       };
 
       return { game: createInitialState(), actions };

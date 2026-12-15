@@ -435,3 +435,24 @@ button.plot { color: inherit; }
 }
 @media (min-width: 700px) { .content > .inv.inv { max-width: 1040px; } }
 @media (prefers-reduced-motion: reduce) { .inv-eye, .inv-pulse, .inv-wpn { animation: none; } }
+
+/* ---------- Cài đặt (áp dụng qua data-attr trên <html>) ---------- */
+.gear-btn { min-width: 44px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); font-size: 20px; padding: 0; }
+.modal.st { max-width: 520px; max-height: 90dvh; overflow-y: auto; overscroll-behavior: contain; }
+.overlay:has(.modal.st) { padding-top: calc(18px + env(safe-area-inset-top)); padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+.st h4 { margin: 14px 0 4px; color: var(--accent); font-size: 14px; }
+.st .item { min-height: 44px; }
+.st .btn { min-height: 44px; }
+.st .seg { display: flex; gap: 4px; flex-wrap: wrap; }
+.st .seg .btn.on { background: var(--accent); color: #111; }
+.st textarea.input { width: 100%; min-height: 70px; user-select: text; -webkit-user-select: text; }
+html[data-font='lg'] #root { zoom: 1.12; }
+html[data-btn='sm'] .scene-fire { width: 68px; height: 68px; font-size: 28px; }
+html[data-btn='lg'] .scene-fire { width: 104px; height: 104px; font-size: 42px; }
+html[data-btn='sm'] .actions .btn { min-height: 44px; }
+html[data-btn='lg'] .actions .btn { min-height: 64px; font-size: 16px; }
+html[data-hand='left'] .scene-fire { right: auto; left: 18px; }
+html[data-hints='off'] .guide-pulse { animation: none; outline: none; }
+html[data-motion='reduce'] *, html[data-motion='reduce'] *::before, html[data-motion='reduce'] *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+html[data-gfx='low'] *, html[data-gfx='low'] *::before, html[data-gfx='low'] *::after { box-shadow: none !important; text-shadow: none !important; filter: none !important; backdrop-filter: none !important; }
+html[data-gfx='medium'] * { backdrop-filter: none !important; }

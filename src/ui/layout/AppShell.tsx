@@ -26,6 +26,7 @@ import { Avatar } from '../components/Avatar';
 import { ChatFab } from '../components/ChatPanel';
 import { NightReportModal } from '../components/NightReportModal';
 import { ProfileModal } from '../components/ProfileModal';
+import { SettingsModal } from '../components/SettingsModal';
 import { DaySplash } from '../components/DaySplash';
 import { currentObjective, guideOf } from '@/systems/onboarding';
 import { chestStatus } from '@/systems/ads';
@@ -42,8 +43,21 @@ const TABS: { id: TabId; icon: string; label: string }[] = [
   { id: 'social', icon: '🏆', label: 'Xã hội' },
 ];
 
+/** Áp dụng cài đặt ngay lên <html> (CSS đọc data-attr) – đồ họa, chuyển động, cỡ chữ, nút, tay trái, gợi ý. */
+function useApplySettings() {
+  const s = useGame((g) => g.settings);
+  useEffect(() => {
+    const d = document.documentElement.dataset;
+    const weak = (navigator.hardwareConcurrency ?? 8) <= 4 || ((navigator as unknown as { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
+    d.gfx = s.quality === 'auto' ? (weak ? 'low' : 'high') : s.quality;
+    d.motion = s.reduceMotion || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'reduce' : 'full';
+    d.font = s.fontSize; d.btn = s.btnSize; d.hand = s.leftHand ? 'left' : 'right'; d.hints = s.hints ? 'on' : 'off';
+  }, [s]);
+}
+
 function TopBar() {
   const [open, setOpen] = useState(false);
+  const [setOpenS, setSetOpenS] = useState(false);
   const g = useGame((s) => s);
   const muted = useSyncExternalStore(subscribeMuted, isMuted);
   const setEnergyOpen = useUiStore((s) => s.setEnergyOpen);
@@ -65,6 +79,7 @@ function TopBar() {
         <div className="hp-wrap">
           <ProgressBar value={g.hp} max={max} kind="hp" label={`❤️ ${g.hp}/${max}`} />
         </div>
+        <button className="gear-btn" aria-label="Cài đặt" title="Cài đặt" onClick={() => setSetOpenS(true)}>⚙️</button>
       </div>
       <div className="chips">
         <span className={`chip ${dusk ? 'warn' : ''}`}>{night ? '🌙' : '☀️'} {Math.floor(phaseLeft / 60)}:{String(phaseLeft % 60).padStart(2, '0')}</span>
@@ -89,6 +104,7 @@ function TopBar() {
       {g.cycle.night?.attacking && <div className="alert-line">🧱 Rào đang bị tấn công!</div>}
     </header>
     {open && <ProfileModal onClose={() => setOpen(false)} />}
+    {setOpenS && <SettingsModal onClose={() => setSetOpenS(false)} />}
     </>
   );
 }
@@ -124,6 +140,7 @@ export function AppShell() {
   useEffect(() => {
     setMusicContext(inRun ? (bossRun ? 'boss' : 'battle') : tab === 'map' ? 'map' : night ? 'base-night' : 'base-day');
   }, [inRun, bossRun, tab, night]);
+  useApplySettings();
   const claimable = useClaimableQuests();
   const idleDot = useGame(idleFull);
   const guideTab = useGame((g) => guideOf(g).tab);
@@ -133,7 +150,7 @@ export function AppShell() {
   const tutorialOpen = useUiStore((s) => s.tutorialOpen);
 
   // Người mới: tự chạy hướng dẫn khi vào game lần đầu.
-  useEffect(() => { if (!useGameStore.getState().game.seenTutorial) useUiStore.getState().setTutorialOpen(true); }, []);
+  useEffect(() => { if (!useGameStore.getState().game.seenTutorial && useGameStore.getState().game.settings.hints) useUiStore.getState().setTutorialOpen(true); }, []);
 
   // Đồng hồ ngày-đêm: chỉ chạy khi game đang hiển thị; mở game / quay lại tab thì chốt ngày thật.
   useEffect(() => {

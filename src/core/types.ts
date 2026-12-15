@@ -283,6 +283,16 @@ export interface TerritoryState {
   last: { weekId: number; holders: Record<string, { id: string; name: string }>; won: string[]; message: string } | null;
 }
 
+export interface Settings {
+  quality: 'high' | 'medium' | 'low' | 'auto';
+  reduceMotion: boolean;
+  leftHand: boolean;
+  btnSize: 'sm' | 'md' | 'lg';
+  autoAim: boolean;
+  fontSize: 'md' | 'lg';
+  hints: boolean;
+}
+
 export interface GameState {
   version: number;
   /** Ngày thật (giờ địa phương, YYYY-MM-DD) của lần cập nhật "ngày sinh tồn" gần nhất. '' = chưa khởi tạo. */
@@ -353,6 +363,8 @@ export interface GameState {
   seenPrologue: boolean;
   /** Đã xem/bỏ qua hướng dẫn spotlight (save cũ mặc định true). */
   seenTutorial: boolean;
+  /** Cài đặt đồ họa/điều khiển/giao diện (âm thanh nằm riêng ở audio.ts). */
+  settings: Settings;
   /** Chuyến đi đang diễn ra (null khi ở căn cứ). */
   run: Run | null;
 }

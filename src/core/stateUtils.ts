@@ -1,5 +1,5 @@
 import { BALANCE, DEFAULT_SKIN, STRUCT, STRUCT_SKIN, fenceMaxOf, fenceSideMaxOf, maxHpOf } from './balance';
-import type { GameState, Resources, ResourceId } from './types';
+import type { GameState, Resources, ResourceId, Settings } from './types';
 import { DEFAULT_COSMETICS } from '@/data/cosmetics';
 import { STARTER_WEAPON_ID } from '@/data/weapons';
 import { RESOURCE_IDS } from '@/data/resources';
@@ -30,6 +30,8 @@ import type { LeaderboardEntry } from '@/services/remote/types';
  * Đổi cấu trúc save: tăng số này và bổ sung bước vào migrateGame().
  */
 export const SAVE_VERSION = 15;
+
+export const DEFAULT_SETTINGS: Settings = { quality: 'auto', reduceMotion: false, leftHand: false, btnSize: 'md', autoAim: true, fontSize: 'md', hints: true };
 
 /** 3 ô máy miễn phí mở sẵn: giữa cạnh trên, phải, dưới (mỗi cạnh một ô để có phòng thủ nhiều hướng). */
 export const FREE_SLOTS = [1, 4, 7];
@@ -79,6 +81,7 @@ export function createInitialState(): GameState {
     onboarding: { claimed: 0, dismissed: false },
     seenPrologue: false,
     seenTutorial: false,
+    settings: { ...DEFAULT_SETTINGS },
     allianceShop: { weekKey: weekKeyOf(), spent: 0, bought: {} },
     survivors: { count: BALANCE.survivors.start, workers: 0, guards: 0 },
     fenceSides: Array.from({ length: BALANCE.fence.sides }, () => fenceSideMaxOf(1)),
@@ -117,6 +120,7 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     version: SAVE_VERSION,
     seenPrologue: old.seenPrologue ?? true,
     seenTutorial: old.seenTutorial ?? true,
+    settings: { ...DEFAULT_SETTINGS, ...old.settings },
     profile: {
       ...d.profile, ...old.profile, createdAt: old.profile?.createdAt ?? Date.now(),
       avatarUrl: typeof old.profile?.avatarUrl === 'string' ? old.profile.avatarUrl : '',

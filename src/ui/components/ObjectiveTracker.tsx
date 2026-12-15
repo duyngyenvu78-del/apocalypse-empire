@@ -8,6 +8,7 @@ export function ObjectiveTracker() {
   const g = useGame((s) => s);
   const act = useActions();
   const cur = currentObjective(g);
+  if (!g.settings.hints) return null;
 
   if (!cur) {
     if (g.onboarding.dismissed) return null;

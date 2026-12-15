@@ -10,7 +10,7 @@ import { combatOf, outfitOf } from '@/systems/gear';
 import { POI_KIND, type Poi } from '@/data/worldMap';
 import type { Friend } from '@/services/remote/types';
 import { showRewardedAd } from '@/services';
-import { useActions, useGame } from '@/store/gameStore';
+import { useActions, useGame, useGameStore } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
 import { BALANCE } from '@/core/balance';
 import { drawMonster, type Species } from './monsterArt';
@@ -198,7 +198,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
 
     const fit = () => {
       const r = wrap.getBoundingClientRect();
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, document.documentElement.dataset.gfx === 'low' ? 1 : 2);
       w = r.width; h = r.height;
       canvas.width = Math.max(1, Math.round(w * dpr)); canvas.height = Math.max(1, Math.round(h * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -252,7 +252,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       if (rng() < cbRef.current.dodge) { invul = time + 0.4; pops.push({ x: me.x, y: me.y - 0.9, text: '💨 Né!', color: '#9fd8ff', t: 0 }); return; }
       const dmg = Math.max(1, Math.round(raw * squadMul * (1 - cbRef.current.def)));
       hpNow = Math.max(0, hpNow - dmg); invul = time + 0.4; setHp(Math.round(hpNow));
-      shake = Math.max(shake, shk);
+      if (document.documentElement.dataset.motion !== 'reduce') shake = Math.max(shake, shk);
       pops.push({ x: me.x, y: me.y - 0.9, text: `❤️ -${dmg}`, color: '#ff6a5a', t: 0, big: dmg >= 18 });
       if (hpNow <= 0) { isDead = true; setDead(true); playSfx('lose'); }
     };
@@ -379,7 +379,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       me.moving = Math.hypot(me.vx, me.vy) > 0.5;
       if (me.moving) { const l = Math.hypot(me.vx, me.vy); me.dirX = me.vx / l; me.dirY = me.vy / l; }
       if (touchMode) {
-        const t = nearestMon(me.x, me.y, 7);
+        const t = useGameStore.getState().game.settings.autoAim ? nearestMon(me.x, me.y, 7) : null;
         if (t) me.aim = Math.atan2(t.y - me.y, t.x - me.x); else if (me.moving) me.aim = Math.atan2(me.dirY, me.dirX);
       } else if (mouse.has) me.aim = Math.atan2(mouse.y - me.y, mouse.x - me.x);
       else if (me.moving) me.aim = Math.atan2(me.dirY, me.dirX);
@@ -919,7 +919,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
         try { canvas.setPointerCapture(e.pointerId); } catch { /* bỏ qua */ }
       } else {
         touchMode = true;
-        if (!joy.active && px < w * 0.62) {
+        if (!joy.active && (useGameStore.getState().game.settings.leftHand ? px > w * 0.38 : px < w * 0.62)) {
           joy.id = e.pointerId; joy.active = true; joy.ox = joy.kx = px; joy.oy = joy.ky = py; joy.vx = joy.vy = 0;
           try { canvas.setPointerCapture(e.pointerId); } catch { /* bỏ qua */ }
         }
