@@ -1,4 +1,4 @@
-import { BALANCE, DEFAULT_CHARACTER, DEFAULT_SKIN, STRUCT, STRUCT_SKIN, fenceMaxOf, fenceSideMaxOf, maxHpOf } from './balance';
+import { BALANCE, DEFAULT_CHARACTER, DEFAULT_SKIN, ENERGY_SHOP, LIMITS, STRUCT, STRUCT_SKIN, fenceMaxOf, fenceSideMaxOf, maxHpOf } from './balance';
 import type { GameState, Resources, ResourceId, Settings } from './types';
 import { DEFAULT_COSMETICS } from '@/data/cosmetics';
 import { getCharacter, getOutfit } from '@/data/characters';
@@ -30,6 +30,7 @@ import type { LeaderboardEntry } from '@/services/remote/types';
  * 15 – fenceLv/houseLv (cấp Tường rào & Nhà ở), ownedSkins/equippedFenceSkin/equippedHouseSkin; save cũ lấy mặc định (cấp 1, skin mặc định).
  * 16 – cấp người chơi (KN từ nhiều nguồn), equippedCharacter/equippedOutfit/ownedOutfits; save cũ lấy mặc định (Người sống sót, không bộ đồ).
  * Đổi cấu trúc save: tăng số này và bổ sung bước vào migrateGame().
+ * Đây là MỘT nguồn phiên bản duy nhất: chỉ createInitialState/migrateGame ghi `game.version`; lớp lưu trữ đọc lại từ đó.
  */
 export const SAVE_VERSION = 16;
 
@@ -119,9 +120,8 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
         quests: { date: today, progress: {}, claimed: [] },
       }
     : {};
-  return {
-    ...d,
-    ...old,
+  const merged = {
+    ...(deepMerge(d, old) as GameState),
     ...legacy,
     version: SAVE_VERSION,
     seenPrologue: old.seenPrologue ?? true,
@@ -144,6 +144,7 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     },
     onboarding: old.onboarding ? { ...d.onboarding, ...old.onboarding } : ((old.machines?.list.length ?? 0) > 0 || (old.day ?? 1) > 3) ? { claimed: 5, dismissed: true } : d.onboarding,
     raidClears: { ...old.raidClears },
+    weapons: isObj(old.weapons) ? { ...old.weapons } : d.weapons, // không trộn vũ khí khởi đầu vào save đã bán/đổi
     cosmetics: { owned: [...owned], equipped: { ...d.cosmetics.equipped, ...old.cosmetics?.equipped } },
     quests: legacy.quests ?? { ...d.quests, ...old.quests },
     plots: (old.plots ?? d.plots).map((p) => ({ ...p, grown: p.grown ?? (p.cropId && v < 7 ? Math.max(0, (old.day ?? 1) - (p.plantedDay ?? 0)) * BALANCE.cycle.growSecPerDay : 0) })),
@@ -165,6 +166,37 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     // Save cũ dùng lưới 36x36 nên chỉ số ô không còn đúng: bắt đầu lại sương mù.
     territory: { ...d.territory, ...old.territory },
     world: migrateWorld(old, d.world),
+  };
+  return sanitize(merged, d);
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+/**
+ * Trộn sâu `old` lên mặc định `d`: trường lồng bên trong (quests, world…) bị thiếu lấy mặc định; khóa có trong save nhưng
+ * không có trong mặc định (bản ghi động như adsToday, raidClears) được giữ; sai kiểu so với mặc định (số ↔ chuỗi…) → dùng mặc định.
+ */
+function deepMerge(d: unknown, old: unknown): unknown {
+  if (old === undefined) return d;
+  if (isObj(d)) {
+    if (!isObj(old)) return d;
+    const out: Record<string, unknown> = { ...d };
+    for (const k of Object.keys(old)) out[k] = k in d ? deepMerge(d[k], old[k]) : old[k];
+    return out;
+  }
+  if (Array.isArray(d)) return Array.isArray(old) ? old : d;
+  if (d === null) return old;
+  return typeof old === typeof d && (typeof d !== 'number' || Number.isFinite(old)) ? old : d;
+}
+
+const num = (v: unknown, def: number, max: number): number => (Number.isFinite(v) ? Math.min(max, Math.max(0, v as number)) : def);
+/** Kiểm tra/làm sạch số liệu cốt lõi: hữu hạn, không âm, không vượt tối đa hợp lệ. */
+function sanitize(g: GameState, d: GameState): GameState {
+  return {
+    ...g,
+    hp: Math.round(num(g.hp, maxHpOf(g.day), maxHpOf(g.day))),
+    gold: Math.floor(num(g.gold, d.gold, LIMITS.gold)),
+    gems: Math.floor(num(g.gems, d.gems, LIMITS.gems)),
+    energy: Math.floor(num(g.energy, d.energy, ENERGY_SHOP.cap)),
   };
 }
 

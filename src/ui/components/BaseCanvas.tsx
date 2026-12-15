@@ -11,6 +11,7 @@ import { fenceSideMax, isNightAt, nightActive, nightActiveBy, repairCost } from 
 import { BALANCE, nightPlan } from '@/core/balance';
 import { hasResources } from '@/core/stateUtils';
 import { CostList } from './CostList';
+import { getDpr } from '../format';
 
 /** Bản đồ căn cứ vẽ bằng Canvas. Bấm (Pointer Events) vào quái để tấn công. */
 export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: number) => void; guideSlot?: boolean }) {
@@ -75,7 +76,7 @@ export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: numb
     const ctx = canvas.getContext('2d')!;
     const fit = () => {
       const r = box.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, BALANCE.player.dprMax, 2);
+      const dpr = getDpr();
       canvas.width = Math.max(1, Math.round(r.width * dpr));
       canvas.height = Math.max(1, Math.round(r.height * dpr));
       s.resize(r.width, r.height, dpr);

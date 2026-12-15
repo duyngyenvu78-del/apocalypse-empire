@@ -1,13 +1,13 @@
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist, type PersistStorage } from 'zustand/middleware';
 import type { Result } from '@/core/result';
 import { BALANCE, IDLE } from '@/core/balance';
-import { SAVE_VERSION, addResources, createInitialState, migrateGame } from '@/core/stateUtils';
+import { addResources, createInitialState, migrateGame } from '@/core/stateUtils';
 import type { AdPlacement, BuildingId, CropId, GameState, LocationId, MachineKind, ResourceId, Settings, WearSlot } from '@/core/types';
 import type { ShopOffer } from '@/data/shop';
 import { playSfx, weaponSfx, type Sfx } from '@/audio/audio';
 import { allianceService, chatService, leaderboardService, paymentService, saveStorage, showRewardedAd, territoryService } from '@/services';
-import { SAVE_KEY } from '@/services/storage/localStorageAdapter';
+import { SAVE_KEY, flushSave, setSaveNotifier, setSaveQuiet } from '@/services/storage/localStorageAdapter';
 import { applyAdReward, adsLeft } from '@/systems/ads';
 import { craft } from '@/systems/crafting';
 import { buyAllianceItem } from '@/systems/allianceShop';
@@ -136,6 +136,9 @@ interface GameStore {
 export const useGameStore = create<GameStore>()(
   persist(
     (set, get) => {
+      /** Cập nhật do nhịp đồng hồ/máy móc: không kích hoạt ghi save (mốc thời gian được lưu khi có sự kiện thật hoặc ẩn tab). */
+      const setQuiet = (p: Partial<GameStore>): void => { setSaveQuiet(true); try { set(p); } finally { setSaveQuiet(false); } };
+
       /** Chạy một hàm logic thuần; thành công thì cập nhật state, thất bại thì báo toast lỗi. */
       const apply = (fn: (g: GameState) => Result, sfx?: Sfx): boolean => {
         const r = fn(get().game);
@@ -146,6 +149,7 @@ export const useGameStore = create<GameStore>()(
         }
         const before = get().game;
         set({ game: track(before, r.state) });
+        flushSave(); // sự kiện thật (mua, nâng cấp, nhận thưởng…): ghi ngay
         const lootSum = (g: GameState) => (g.run ? Object.values(g.run.loot).reduce((a, b) => a + (b ?? 0), 0) + g.run.gold : 0);
         if (r.state.gold > before.gold || lootSum(r.state) > lootSum(before)) playSfx(r.state.gold > before.gold ? 'gold' : 'pickup');
         if (r.state.run?.enemy && r.state.run.enemy.defId !== before.run?.enemy?.defId) playSfx('roar');
@@ -231,15 +235,16 @@ export const useGameStore = create<GameStore>()(
           const before = get().game;
           const r = stepClock(before, dt);
           const g = bld.settleBuildings(mach.settleMachines(r.state));
-          set({ game: track(before, g) });
+          setQuiet({ game: track(before, g) });
           handleClockEvents(r.events, r.report);
+          if (r.report || r.events.includes('breach')) flushSave(); // hết đêm / thủng rào = sự kiện thật
           actions.syncTime();
         },
         syncTime: () => {
           const now = Date.now(), g0 = get().game;
           const e = settleEnergy(g0, now);
           const { state, gapMs } = idleSync(e, now);
-          if (state !== g0) set({ game: state });
+          if (state !== g0) setQuiet({ game: state });
           if (gapMs >= IDLE.popupGapSec * 1000 && (state.idle?.banked ?? 0) >= IDLE.claimMinSec * 1000) useUiStore.getState().setIdlePopup(true);
         },
         startIdle: (id) => void apply((g) => startIdle(g, id)),
@@ -289,7 +294,7 @@ export const useGameStore = create<GameStore>()(
           const d = checkDailyReset(before, now);
           const w = checkWeeklyReset(d.state, now);
           if (w.state !== before) set({ game: track(before, w.state) });
-          if (d.isNew) { playSfx('newDay'); useUiStore.getState().showDaySplash(w.state.day); }
+          if (d.isNew) { flushSave(); playSfx('newDay'); useUiStore.getState().showDaySplash(w.state.day); }
         },
         repairFence: (side) => void apply((g) => repairFence(g, side), 'repair'),
         engage: () => {
@@ -373,7 +378,7 @@ export const useGameStore = create<GameStore>()(
           const g = get().game;
           let n = usage && Object.keys(usage).length ? mach.consumeSupply(g, usage) : g;
           n = bld.settleBuildings(mach.settleMachines(n));
-          if (n !== g) set({ game: n });
+          if (n !== g) setQuiet({ game: n });
         },
         supplyPoint: (id, res) => void apply((g) => supplyPoint(g, id, res)),
         syncTerritory: async () => {
@@ -400,11 +405,10 @@ export const useGameStore = create<GameStore>()(
     },
     {
       name: SAVE_KEY,
-      version: SAVE_VERSION,
-      storage: createJSONStorage(() => saveStorage),
+      // Phiên bản save chỉ có MỘT nguồn: game.version (migrateGame ghi); persist không giữ số phiên bản riêng.
+      storage: saveStorage as PersistStorage<Pick<GameStore, 'game'>>,
       partialize: (s) => ({ game: s.game }),
-      // Save cũ → cấu trúc mới (xem migrateGame). Giữ nguyên key localStorage hiện có.
-      migrate: (persisted) => ({ game: migrateGame((persisted as Partial<GameStore> | undefined)?.game) }) as GameStore,
+      // Save cũ → cấu trúc mới: merge() gọi migrateGame. Giữ nguyên key localStorage hiện có.
       merge: (persisted, current) => {
         const p = (persisted as Partial<GameStore> | undefined)?.game;
         return { ...current, game: p ? migrateGame(p) : current.game };
@@ -415,3 +419,5 @@ export const useGameStore = create<GameStore>()(
 
 export const useGame = <T,>(selector: (g: GameState) => T): T => useGameStore((s) => selector(s.game));
 export const useActions = (): GameActions => useGameStore((s) => s.actions);
+
+setSaveNotifier((msg, kind) => useUiStore.getState().toast(msg, kind));

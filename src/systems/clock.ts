@@ -26,17 +26,35 @@ export function zonedParts(now = Date.now()): ZonedParts {
   return { y: p.year, mo: p.month, d: p.day, h: p.hour % 24, mi: p.minute, s: p.second, dow };
 }
 
-/** Ngày (theo GAME_TIMEZONE) dạng YYYY-MM-DD (so sánh chuỗi = so sánh thời gian). */
+const SEEN_KEY = 'apocalypse-empire.maxday';
+let seenDay = ((): string => { try { return localStorage.getItem(SEEN_KEY) ?? ''; } catch { return ''; } })();
+
+/**
+ * Ngày (theo GAME_TIMEZONE) dạng YYYY-MM-DD (so sánh chuỗi = so sánh thời gian).
+ * Chống chỉnh giờ lùi: nhớ "ngày cao nhất đã thấy"; ngày hiện tại nhỏ hơn thì vẫn coi là ngày đó
+ * (không làm mới lượt quảng cáo, giới hạn mua, nhiệm vụ). Chỉ mốc gần hiện tại (±2 ngày) mới được ghi nhớ.
+ */
 export const dayKeyOf = (now = Date.now()): string => {
-  const z = zonedParts(now);
-  return `${z.y}-${pad(z.mo)}-${pad(z.d)}`;
+  const z = zonedParts(now), k = `${z.y}-${pad(z.mo)}-${pad(z.d)}`;
+  if (Math.abs(now - Date.now()) < 2 * 86400_000 && k > seenDay) {
+    seenDay = k;
+    try { localStorage.setItem(SEEN_KEY, k); } catch { /* bỏ qua */ }
+  }
+  return k > seenDay ? k : seenDay;
 };
+
+/** Mốc (ms) 00:00 thứ Hai của tuần chứa `now`, theo GAME_TIMEZONE – MỘT hàm dùng chung cho Chợ liên minh và Lãnh thổ. */
+export function weekStartOf(now = Date.now()): number {
+  const [y, mo, d] = dayKeyOf(now).split('-').map(Number);
+  const dow = new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
+  const z = zonedParts(now), offset = Date.UTC(z.y, z.mo - 1, z.d, z.h, z.mi, z.s) - Math.floor(now / 1000) * 1000;
+  return Date.UTC(y, mo - 1, d - ((dow + 6) % 7)) - offset;
+}
 
 /** Thứ Hai của tuần chứa `now` (theo GAME_TIMEZONE), YYYY-MM-DD. */
 export function weekKeyOf(now = Date.now()): string {
-  const z = zonedParts(now);
-  const m = new Date(Date.UTC(z.y, z.mo - 1, z.d - ((z.dow + 6) % 7)));
-  return `${m.getUTCFullYear()}-${pad(m.getUTCMonth() + 1)}-${pad(m.getUTCDate())}`;
+  const z = zonedParts(weekStartOf(now) + 12 * 3600_000);
+  return `${z.y}-${pad(z.mo)}-${pad(z.d)}`;
 }
 
 /** Số giây còn lại tới 00:00 (làm mới ngày) theo GAME_TIMEZONE. */

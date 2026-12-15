@@ -12,7 +12,7 @@ import { playSfx, setMusicContext, weaponSfx } from '@/audio/audio';
 import { useActions, useGameStore } from '@/store/gameStore';
 import { combatOf } from '@/systems/gear';
 import type { RaidResult } from '@/systems/raid';
-import { resourceLine } from '../format';
+import { getDpr, resourceLine } from '../format';
 
 interface Z { on: boolean; x: number; y: number; hp: number; maxHp: number; dmg: number; spd: number; def: number; r: number; head: HeadPart; body: BodyPart; legs: LegPart; elite: boolean; cd: number; stun: number; dot: number; dps: number; hit: number; dead: number; ph: number; kx: number; ky: number }
 interface B { on: boolean; x: number; y: number; vx: number; vy: number; life: number }
@@ -310,7 +310,7 @@ export function RaidScene({ loc, items, onEnd }: { loc: LocationId; items: strin
 
     // ---- khung hình, kích thước, nhập liệu ----
     const resize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, document.documentElement.dataset.gfx === 'low' ? 1 : RAID.dprMax);
+      dpr = getDpr();
       const bw = canvas.clientWidth, bh = canvas.clientHeight;
       cw = canvas.width = Math.max(1, Math.round(bw * dpr)); ch = canvas.height = Math.max(1, Math.round(bh * dpr));
       const top = 54 * dpr; s = Math.floor(Math.min(cw / lay.cols, (ch - top - 8 * dpr) / lay.rows));

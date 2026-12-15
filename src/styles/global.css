@@ -455,7 +455,12 @@ html[data-hand='left'] .scene-fire { right: auto; left: 18px; }
 html[data-hints='off'] .guide-pulse { animation: none; outline: none; }
 html[data-motion='reduce'] *, html[data-motion='reduce'] *::before, html[data-motion='reduce'] *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
 html[data-gfx='low'] *, html[data-gfx='low'] *::before, html[data-gfx='low'] *::after { box-shadow: none !important; text-shadow: none !important; filter: none !important; backdrop-filter: none !important; }
-html[data-gfx='medium'] * { backdrop-filter: none !important; }
+html[data-gfx='medium'] *, html[data-gfx='medium'] *::before, html[data-gfx='medium'] *::after { backdrop-filter: none !important; }
+/* Vừa/Thấp/Tự động-máy yếu (=low): bỏ blur/drop-shadow trên nền động, thay bằng nền đặc / bán trong suốt đậm hơn. */
+html[data-gfx='medium'] .hero-svg, html[data-gfx='medium'] .inv-glow, html[data-gfx='medium'] .inv-fig, html[data-gfx='medium'] .sprite { filter: none !important; }
+html[data-gfx='medium'] .inv-glow, html[data-gfx='low'] .inv-glow { display: none; }
+html[data-gfx='medium'] .login-panel, html[data-gfx='low'] .login-panel { background: rgba(8, 4, 5, .92); }
+html[data-gfx='medium'] .inv-stats, html[data-gfx='low'] .inv-stats { background: rgba(20, 28, 20, .92); }
 
 /* Cấp người chơi, chọn nhân vật, lên cấp */
 .xp-bar { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 6px; padding: 0; background: none; border: 0; color: inherit; cursor: pointer; font-size: 11px; }

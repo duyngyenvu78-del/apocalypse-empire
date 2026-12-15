@@ -4,12 +4,13 @@ import { seededRng } from '@/core/rng';
 import { addResources } from '@/core/stateUtils';
 import type { GameState, ResourceId, TerritoryState } from '@/core/types';
 import { STRATEGIC_POINTS, idx, territoryAt, type Poi } from '@/data/worldMap';
+import { weekStartOf } from './clock';
 import type { BotScore } from '@/services/remote/types';
 
 export const initialTerritory = (): TerritoryState => ({ weekId: 0, allianceId: null, allianceName: '', contrib: {}, supplied: {}, last: null });
 
 /* ---------- tuần ---------- */
-export const weekIdAt = (now = Date.now()): number => Math.floor((now - T.weekEpoch) / T.weekMs) + 1;
+export const weekIdAt = (now = Date.now()): number => Math.round((weekStartOf(now) - T.weekEpoch) / T.weekMs) + 1;
 export const weekEndsAt = (weekId: number): number => T.weekEpoch + weekId * T.weekMs;
 
 /** Điểm bot trong tuần: xác định theo (tuần, điểm, bot) nên không cần lưu; tăng tuyến tính theo giờ đã trôi qua. */

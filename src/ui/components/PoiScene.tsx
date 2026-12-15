@@ -15,6 +15,7 @@ import { useActions, useGame, useGameStore } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
 import { BALANCE } from '@/core/balance';
 import { drawMonster, type Species } from './monsterArt';
+import { getDpr } from '../format';
 import { bakeDecor, drawAmbience, drawBoom, drawDrum } from './poiScenery';
 
 interface Item { icon: string; text: string; res?: string; n?: number; gold?: number }
@@ -206,7 +207,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
 
     const fit = () => {
       const r = wrap.getBoundingClientRect();
-      dpr = Math.min(window.devicePixelRatio || 1, document.documentElement.dataset.gfx === 'low' ? 1 : 2);
+      dpr = getDpr();
       w = r.width; h = r.height;
       canvas.width = Math.max(1, Math.round(w * dpr)); canvas.height = Math.max(1, Math.round(h * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

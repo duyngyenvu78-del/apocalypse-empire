@@ -14,7 +14,7 @@ import { OfflineAllianceService } from './remote/OfflineAllianceService';
 import { OfflineTerritoryService } from './remote/OfflineTerritoryService';
 import { OfflineWorldMapService } from './remote/OfflineWorldMapService';
 import type { AllianceService, ChatService, LeaderboardService, TerritoryService, WorldMapService } from './remote/types';
-import { localStorageAdapter } from './storage/localStorageAdapter';
+import { saveStorage as saveStorageImpl } from './storage/localStorageAdapter';
 
 export const adService = new MockAdService(3);
 
@@ -32,4 +32,4 @@ export const allianceService: AllianceService = new OfflineAllianceService();
 export const worldMapService: WorldMapService = new OfflineWorldMapService();
 export const territoryService: TerritoryService = new OfflineTerritoryService();
 export const chatService: ChatService = new OfflineChatService();
-export const saveStorage = localStorageAdapter;
+export const saveStorage = saveStorageImpl;

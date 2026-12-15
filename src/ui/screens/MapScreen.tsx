@@ -22,6 +22,7 @@ import { useUiStore } from '@/store/uiStore';
 import { fxRadioTrip } from '@/systems/buildings';
 import { HOME_ID, dangerOf, distanceOf, isAtHome, isExplored, parseCell, partyOf, skullsOf, stockOf, tripEnergy, tripSec } from '@/systems/worldmap';
 import type { LocationId, WorldState } from '@/core/types';
+import { getDpr } from '../format';
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
@@ -104,12 +105,10 @@ export function MapScreen() {
   useEffect(() => {
     const canvas = cv.current!, box = wrap.current!, ctx = canvas.getContext('2d')!, mc = mini.current!, mctx = mc.getContext('2d')!, tip = tipEl.current!;
     const v = view.current, FX = BALANCE.mapFx, CH = FX.chunk, CPX = FX.chunkPx, CELLS = WORLD.cols * WORLD.rows;
-    const lowEnd = (navigator.hardwareConcurrency ?? 8) <= 4 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
-    const dprCap = lowEnd ? FX.dprLow : FX.dprMax;
     let w = 1, h = 1, raf = 0, need = true, lastDraw = 0, goal: { x: number; y: number } | null = null;
     const ripples: { x: number; y: number; t0: number }[] = [];
     const fit = () => {
-      const r = box.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, dprCap);
+      const r = box.getBoundingClientRect(), dpr = getDpr();
       w = Math.min(r.width, 4096 / dpr); h = Math.min(r.height, 4096 / dpr);
       const cw = Math.max(1, Math.round(w * dpr)), ch = Math.max(1, Math.round(h * dpr));
       if (canvas.width !== cw) canvas.width = cw;

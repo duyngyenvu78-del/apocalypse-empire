@@ -6,7 +6,7 @@
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 import { useGameStore } from '@/store/gameStore';
 import { createInitialState } from '@/core/stateUtils';
-import { getSaveTs, saveKeyOf, setActiveSaveId, setSaveTs } from './storage/localStorageAdapter';
+import { flushSave, getSaveTs, saveKeyOf, setActiveSaveId, setSaveTs } from './storage/localStorageAdapter';
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -68,6 +68,7 @@ export async function signOutKeepSave(): Promise<void> {
 }
 
 async function push(): Promise<void> {
+  flushSave();
   const raw = localStorage.getItem(saveKeyOf());
   const user = await currentUser();
   if (!raw || !user) return;
@@ -81,6 +82,7 @@ async function push(): Promise<void> {
 
 /** Lấy bản mới hơn giữa local và cloud. Lỗi mạng → giữ local. */
 export async function pullMerge(): Promise<void> {
+  flushSave();
   const user = await currentUser();
   if (!supabase || !user) return;
   const { data, error } = await supabase.from('saves').select('data, updated_at').eq('user_id', user.id).maybeSingle();

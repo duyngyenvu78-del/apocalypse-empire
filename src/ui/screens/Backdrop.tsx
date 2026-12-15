@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { getDpr } from '../format';
 
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const lowEnd = () => {
@@ -79,7 +80,7 @@ export function Backdrop({ from = 0, showHero = true }: { from?: number; showHer
   useEffect(() => {
     const cv = cvRef.current!, ctx = cv.getContext('2d')!;
     const still = reduced(), low = lowEnd();
-    const dpr = low ? 1 : Math.min(1.5, window.devicePixelRatio || 1);
+    const dpr = getDpr();
     const N = still ? 0 : low ? 24 : 70;
     const parts = Array.from({ length: N }, (_, i) => ({ x: rnd(i, 1), y: rnd(i, 2), s: 0.6 + rnd(i, 3) * 1.8, v: 0.01 + rnd(i, 4) * 0.025, dr: 0.01 + rnd(i, 5) * 0.02 }));
     let W = 0, H = 0, raf = 0, last = 0, t = 0, cam = still ? 1 : from;

@@ -8,7 +8,7 @@ import { type TabId, useUiStore } from '@/store/uiStore';
 import { AdOverlay } from '../components/AdOverlay';
 import { ProgressBar } from '../components/ProgressBar';
 import { Toasts } from '../components/Toasts';
-import { fmt } from '../format';
+import { fmt, isWeakDevice } from '../format';
 import { BaseScreen } from '../screens/BaseScreen';
 import { ExpeditionScreen } from '../screens/ExpeditionScreen';
 import { InventoryScreen } from '../screens/InventoryScreen';
@@ -50,8 +50,7 @@ function useApplySettings() {
   const s = useGame((g) => g.settings);
   useEffect(() => {
     const d = document.documentElement.dataset;
-    const weak = (navigator.hardwareConcurrency ?? 8) <= 4 || ((navigator as unknown as { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
-    d.gfx = s.quality === 'auto' ? (weak ? 'low' : 'high') : s.quality;
+    d.gfx = s.quality === 'auto' ? (isWeakDevice() ? 'low' : 'high') : s.quality;
     d.motion = s.reduceMotion || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'reduce' : 'full';
     d.font = s.fontSize; d.btn = s.btnSize; d.hand = s.leftHand ? 'left' : 'right'; d.hints = s.hints ? 'on' : 'off';
   }, [s]);

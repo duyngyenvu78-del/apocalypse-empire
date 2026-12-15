@@ -1,3 +1,4 @@
+import { PERF } from '@/core/balance';
 import type { Resources } from '@/core/types';
 import { RESOURCES } from '@/data/resources';
 
@@ -15,3 +16,15 @@ export const fmtDur = (ms: number): string => {
   return h > 0 ? `${h}g ${String(m).padStart(2, '0')}p` : `${m}p ${String(s % 60).padStart(2, '0')}s`;
 };
 export const fmtVnd = (n: number): string => `${n.toLocaleString('vi-VN')}₫`;
+
+/** Máy yếu: ít lõi hoặc ít RAM (dùng chung cho dpr và chế độ đồ họa Tự động). */
+export const isWeakDevice = (): boolean => {
+  const n = navigator as Navigator & { deviceMemory?: number };
+  return (n.hardwareConcurrency ?? 8) <= PERF.weakCores || (n.deviceMemory ?? 8) <= PERF.weakMemGb;
+};
+
+/** devicePixelRatio dùng chung cho mọi canvas: ≤ 2, ≤ 1.5 trên máy yếu, 1 khi đồ họa Thấp. */
+export function getDpr(): number {
+  const cap = document.documentElement.dataset.gfx === 'low' ? 1 : isWeakDevice() ? PERF.dprWeak : PERF.dprMax;
+  return Math.min(window.devicePixelRatio || 1, cap);
+}

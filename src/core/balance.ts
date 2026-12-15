@@ -67,7 +67,6 @@ export const BALANCE = {
     interactRange: 34, // tới gần cạnh rào / luống cây trong tầm này thì hiện nút nhanh
     meleeReach: 30, // vũ khí cận chiến đánh tới quái cách tối đa (qua rào)
     workSec: 0.5, // thời gian cúi sửa rào / thu hoạch
-    dprMax: 2, // devicePixelRatio tối đa khi vẽ
   },
   night: {
     waves: 3, // số đợt
@@ -152,7 +151,6 @@ export const BALANCE = {
     dblMs: 320, // khoảng thời gian nhấp đúp
     chunk: 12, // ô mỗi cạnh một khối cache địa hình
     chunkPx: 48, // px mỗi ô khi vẽ cache (zoom lớn hơn thì phóng lên)
-    dprMax: 2, dprLow: 1.5, // giới hạn devicePixelRatio (máy yếu: dưới ngưỡng lõi/RAM)
     fogSpeed: 0.0006, // tốc độ sương/mây trôi
     shadowZoom: 14, // dưới zoom này bỏ bóng/cây đá cho nhẹ
     labelZoom: 22, // dưới zoom này hiện nhãn khu
@@ -193,6 +191,13 @@ export const BALANCE = {
 } as const;
 
 /** Giá kim cương hiển thị/trừ thật = giá gốc × gemPriceMult (làm tròn lên). Mọi món bán bằng 💎 phải đi qua hàm này. */
+/** Hiệu năng vẽ: devicePixelRatio tối đa (máy yếu: ≤ weakCores lõi hoặc ≤ weakMemGb GB RAM) dùng chung mọi canvas. */
+export const PERF = { dprMax: 2, dprWeak: 1.5, weakCores: 4, weakMemGb: 4 };
+/** Lưu game: gom ghi tối đa mỗi saveDebounceMs; báo lỗi lưu không quá một lần mỗi saveWarnGapMs. */
+export const SAVE = { saveDebounceMs: 3000, saveWarnGapMs: 30000 };
+/** Giới hạn hợp lệ khi kiểm tra save (chống số liệu hỏng/NaN). */
+export const LIMITS = { gold: 1e12, gems: 1e9 };
+
 export const gemPriceOf = (base: number): number => Math.ceil(base * BALANCE.gemPriceMult);
 
 /** Sức mạnh một máy theo cấp (dùng cho phòng thủ đêm & sát thương). */
@@ -512,7 +517,7 @@ export const TERRITORY = {
   tripCut: 0.15, // trong lãnh thổ liên minh: đi nhanh hơn 15%
   respawnCut: 0.15, // và điểm hồi nhanh hơn 15%
   weekMs: 7 * 24 * 3600 * 1000,
-  weekEpoch: 4 * 24 * 3600 * 1000, // thứ Hai 00:00 UTC đầu tiên (05/01/1970)
+  weekEpoch: (4 * 24 - 7) * 3600 * 1000, // thứ Hai 00:00 giờ VN đầu tiên (05/01/1970, UTC+7)
   nearNest: 10, // dọn tổ trong bán kính này quanh điểm thì được tính đóng góp
   nestPoints: 6, // điểm = nestPoints × cấp khu
   supplyBatch: 5, // mỗi lần tiếp tế đưa bao nhiêu đơn vị
@@ -633,7 +638,6 @@ export const RAID = {
   energy: 1, // năng lượng mỗi lần vào công trình
   maxAlive: 14, // trần zombie cùng lúc trên màn hình (phần còn lại xếp hàng, sinh dần)
   maxBullets: 32, maxFx: 60, // kích thước pool đạn / hạt hiệu ứng
-  dprMax: 2,
   playerSpeed: 4.2, playerRadius: 0.38, // ô/giây
   melee: { range: 1.7, cd: 0.75 }, // đòn chém: tầm (ô), hồi chiêu gốc (giây, chia cho speed vũ khí)
   ranged: { base: 4.5, perRange: 0.8, cd: 0.55, bulletSpeed: 15 },
