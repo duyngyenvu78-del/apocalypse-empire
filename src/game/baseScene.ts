@@ -8,7 +8,7 @@ import { BASE_MONSTERS, type BaseMonsterKind } from '@/data/baseMonsters';
 import { CYCLE_SEC, lightAt } from '@/systems/clock';
 import { baseOf, characterOf, DEFAULT_COSMETICS, type BasePalette, type CharacterPalette } from '@/data/cosmetics';
 import { computePlayerHit } from '@/systems/combat';
-import { playSfx } from '@/audio/audio';
+import { panOf, playSfx } from '@/audio/audio';
 import type { PlotStatus } from '@/systems/farming';
 
 type Mode = 'wander' | 'approach' | 'idle';
@@ -442,9 +442,9 @@ export class BaseScene {
     return u;
   }
 
-  private fired(id: string, sfx: 'shoot' | 'slash') {
+  private fired(id: string, sfx: 'shoot' | 'slash', x = this.W / 2) {
     this.firedAt.set(id, this.t);
-    if (this.t - this.lastSfx > 0.1) { this.lastSfx = this.t; playSfx(sfx); }
+    if (this.t - this.lastSfx > 0.1) { this.lastSfx = this.t; playSfx(sfx, { pan: panOf(x, this.W) }); }
   }
 
   private hurt(z: Zombie, dmg: number, color: string) {
@@ -493,7 +493,7 @@ export class BaseScene {
       if (sup && !night) this.pending[m.id] = (this.pending[m.id] ?? 0) + 1;
       if (d.fx === 'spikes') {
         for (const z of inRange) this.hurt(z, dmg, '#c9ced6');
-        this.fired(m.id, 'slash');
+        this.fired(m.id, 'slash', mx);
         this.beams.push({ kind: 'spikes', x0: mx, y0: my, x1: mx, y1: my, r: range, ttl: 0.25, max: 0.25 });
         continue;
       }
@@ -504,7 +504,7 @@ export class BaseScene {
       if (d.fx === 'flame') {
         for (const z of inRange) if (z === t || Math.hypot(z.x - t.x, z.y - t.y) < 24) this.hurt(z, dmg, '#ff9a3c');
       } else this.hurt(t, dmg, '#ffe9a0');
-      this.fired(m.id, 'shoot');
+      this.fired(m.id, 'shoot', t.x);
       this.beams.push({ kind: d.fx === 'flame' ? 'flame' : 'bolt', x0: mx, y0: my - 6, x1: t.x, y1: ty, r: 0, ttl: d.fx === 'flame' ? 0.35 : 0.16, max: d.fx === 'flame' ? 0.35 : 0.16 });
     }
   }

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { playSfx } from '@/audio/audio';
 import type { NightReport } from '@/systems/clock';
 import type { ChatChannel } from '@/services/remote/types';
 
@@ -83,6 +84,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   setTab: (tab) => set({ tab }),
   setBaseSub: (baseSub) => set({ baseSub }),
   toast: (text, kind = 'ok') => {
+    playSfx(kind === 'error' ? 'error' : text.includes('💎') ? 'gem' : 'toast');
     const id = ++toastId;
     set({ toasts: [...get().toasts.slice(-2), { id, text, kind }] });
     setTimeout(() => get().dismissToast(id), 2200);

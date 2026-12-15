@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { setAdPlaying } from '@/audio/audio';
 import { AD_DEFS } from '@/data/shop';
 import { adService } from '@/services';
 
@@ -13,6 +14,8 @@ export function AdOverlay() {
     const t = setInterval(() => setLeft((n) => Math.max(0, n - 1)), 1000);
     return () => clearInterval(t);
   }, [req]);
+
+  useEffect(() => { setAdPlaying(!!req); return () => setAdPlaying(false); }, [req]);
 
   if (!req) return null;
   const def = AD_DEFS[req.placement];

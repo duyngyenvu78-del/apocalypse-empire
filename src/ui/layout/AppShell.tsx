@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { isMuted, playSfx, setMuted, subscribeMuted } from '@/audio/audio';
+import { isMuted, setMusicContext, setMuted, subscribeMuted } from '@/audio/audio';
 import { BALANCE, foodNeedOf, maxHpOf } from '@/core/balance';
 import { isNightAt } from '@/systems/clock';
 import { useActions, useGame, useGameStore } from '@/store/gameStore';
@@ -118,6 +118,12 @@ export function AppShell() {
   const tab = useUiStore((s) => s.tab);
   const setTab = useUiStore((s) => s.setTab);
   const inRun = useGame((g) => g.run !== null);
+  const bossRun = useGame((g) => !!g.run?.enemy?.boss);
+  const night = useGame((g) => isNightAt(g.cycle.t));
+  // Nhạc nền theo ngữ cảnh: chiến đấu/boss đè lên căn cứ (ngày/đêm) và bản đồ.
+  useEffect(() => {
+    setMusicContext(inRun ? (bossRun ? 'boss' : 'battle') : tab === 'map' ? 'map' : night ? 'base-night' : 'base-day');
+  }, [inRun, bossRun, tab, night]);
   const claimable = useClaimableQuests();
   const idleDot = useGame(idleFull);
   const guideTab = useGame((g) => guideOf(g).tab);
@@ -149,9 +155,6 @@ export function AppShell() {
   return (
     <div
       className="app"
-      onClickCapture={(e) => {
-        if ((e.target as HTMLElement).closest('button')) playSfx('click');
-      }}
     >
       <TopBar />
       {inRun ? (

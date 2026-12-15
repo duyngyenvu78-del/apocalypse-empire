@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { isMuted, setMuted, subscribeMuted } from '@/audio/audio';
+import { playSfx, getAudioSettings, isMuted, setAudioSettings, setMuted, subscribeMuted } from '@/audio/audio';
 import { GAME_TIMEZONE, secToNextDay, zonedParts } from '@/systems/clock';
 import { myAllianceName } from '@/systems/territory';
 import { getCosmetic } from '@/data/cosmetics';
@@ -179,6 +179,7 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener('keydown', h);
   }, []);
   const muted = useSyncExternalStore(subscribeMuted, isMuted);
+  const au = useSyncExternalStore(subscribeMuted, getAudioSettings);
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, []);
   const z = zonedParts(now), left = secToNextDay(now);
@@ -252,6 +253,19 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
         <div className="grow muted">Âm thanh</div>
         <button className="btn sm" onClick={() => setMuted(!muted)}>{muted ? '🔇 Tắt' : '🔊 Bật'}</button>
       </div>
+      {([['master', 'Âm tổng'], ['music', 'Nhạc nền'], ['sfx', 'Hiệu ứng']] as const).map(([k, label]) => (
+        <div className="item" key={k}>
+          <div className="grow muted">{label}</div>
+          <input type="range" min={0} max={1} step={0.05} value={au[k]} data-sfx="none" aria-label={label} style={{ width: 130 }}
+            onChange={(e) => setAudioSettings({ [k]: Number(e.target.value) })}
+            onPointerUp={() => playSfx('click')} />
+        </div>
+      ))}
+      <div className="item">
+        <div className="grow muted">Rung</div>
+        <button className="btn sm" onClick={() => setAudioSettings({ vibrate: !au.vibrate })}>{au.vibrate ? '📳 Bật' : '📴 Tắt'}</button>
+      </div>
+      <div className="muted small" style={{ padding: '2px 4px 8px' }}>iPhone: tắt chế độ im lặng để nghe âm thanh</div>
       <div className="item">
         <div className="grow muted">Đoạn mở đầu</div>
         <button className="btn sm" onClick={() => { useUiStore.getState().setIntroOpen(true); onClose(); }}>▶ Xem lại</button>

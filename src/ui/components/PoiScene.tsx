@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { seededRng } from '@/core/rng';
+import { setMusicContext } from '@/audio/audio';
 import type { WorldReport } from '@/core/types';
 import { characterOf } from '@/data/cosmetics';
 import { RESOURCES } from '@/data/resources';
@@ -146,6 +147,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       } catch { /* trình duyệt không hỗ trợ âm thanh */ }
     };
 
+    setMusicContext('battle', 'over');
     // Đội hình: bạn + đồng đội xuất hiện ở cửa.
     const doorX = 5.5;
     const mk = (name: string, charId: string | undefined, me: boolean, idx: number, x: number, y: number): Fighter =>
@@ -171,7 +173,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
         const q = rng();
         kinds.push(wi === 0 ? 'norm' : q < 0.25 ? 'fast' : q < 0.4 ? 'spit' : q < 0.55 ? 'riot' : q < 0.72 ? 'tank' : 'norm');
       }
-      if (last) kinds.push('boss');
+      if (last) { kinds.push('boss'); setMusicContext('boss', 'over'); }
       const me = fighters[0]!;
       const far = cand.filter((k) => Math.hypot((k % C) + 0.5 - me.x, Math.floor(k / C) + 0.5 - me.y) > 4.5);
       const pool = far.length ? far : cand;
@@ -968,6 +970,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointercancel', up);
       window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', blur);
       void ac?.close();
+      setMusicContext(null, 'over');
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

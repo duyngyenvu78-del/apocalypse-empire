@@ -5,7 +5,7 @@ import { BALANCE, IDLE } from '@/core/balance';
 import { SAVE_VERSION, addResources, createInitialState, migrateGame } from '@/core/stateUtils';
 import type { AdPlacement, BuildingId, CropId, GameState, LocationId, MachineKind, ResourceId, WearSlot } from '@/core/types';
 import type { ShopOffer } from '@/data/shop';
-import { playSfx } from '@/audio/audio';
+import { playSfx, type Sfx } from '@/audio/audio';
 import { getWeapon } from '@/data/weapons';
 import { allianceService, chatService, leaderboardService, paymentService, saveStorage, showRewardedAd, territoryService } from '@/services';
 import { SAVE_KEY } from '@/services/storage/localStorageAdapter';
@@ -127,7 +127,7 @@ export const useGameStore = create<GameStore>()(
   persist(
     (set, get) => {
       /** Chạy một hàm logic thuần; thành công thì cập nhật state, thất bại thì báo toast lỗi. */
-      const apply = (fn: (g: GameState) => Result): boolean => {
+      const apply = (fn: (g: GameState) => Result, sfx?: Sfx): boolean => {
         const r = fn(get().game);
         const ui = useUiStore.getState();
         if (!r.ok) {
@@ -139,6 +139,7 @@ export const useGameStore = create<GameStore>()(
         const lootSum = (g: GameState) => (g.run ? Object.values(g.run.loot).reduce((a, b) => a + (b ?? 0), 0) + g.run.gold : 0);
         if (r.state.gold > before.gold || lootSum(r.state) > lootSum(before)) playSfx(r.state.gold > before.gold ? 'gold' : 'pickup');
         if (r.state.run?.enemy && r.state.run.enemy.defId !== before.run?.enemy?.defId) playSfx('roar');
+        if (sfx) playSfx(sfx);
         if (r.message) ui.toast(r.message);
         return true;
       };
@@ -158,11 +159,11 @@ export const useGameStore = create<GameStore>()(
       const actions: GameActions = {
         plant: (i, c) => void (apply((g) => plant(g, i, c)) && playSfx('plant')),
         harvest: (i) => void apply((g) => harvest(g, i)),
-        buyPlot: () => void apply(buyPlot),
-        craft: (id) => void apply((g) => craft(g, id)),
+        buyPlot: () => void apply(buyPlot, 'buy'),
+        craft: (id) => void apply((g) => craft(g, id), 'upgrade'),
         healAtBase: () => void apply(useMedicineAtBase),
-        buy: (o) => void apply((g) => buyOffer(g, o)),
-        equip: (id) => void apply((g) => equip(g, id)),
+        buy: (o) => void apply((g) => buyOffer(g, o), 'buy'),
+        equip: (id) => void apply((g) => equip(g, id), 'equip'),
         sellWeapon: (id) => void apply((g) => sellWeapon(g, id)),
         sellResource: (id, n) => void apply((g) => sellResource(g, id, n)),
         startExpedition: (loc) => void apply((g) => exp.startExpedition(g, loc)),
@@ -173,11 +174,11 @@ export const useGameStore = create<GameStore>()(
         useMedicine: () => void apply((g) => exp.useMedicine(g)),
         flee: () => void apply((g) => exp.flee(g)),
         proceed: () => void apply((g) => exp.proceed(g)),
-        upgradeGear: (id) => void apply((g) => upgradeGear(g, id)),
+        upgradeGear: (id) => void apply((g) => upgradeGear(g, id), 'upgrade'),
         repairGear: (id) => void apply((g) => repairGear(g, id)),
         unequip: (slot) => void apply((g) => unequip(g, slot)),
         useItem: (id) => void apply((g) => exp.useItem(g, id)),
-        build: (id) => void apply((g) => bld.startBuilding(g, id)),
+        build: (id) => void apply((g) => bld.startBuilding(g, id), 'upgrade'),
         speedUpBuilding: async () => {
           const err = bld.canSpeedUpBuilding(get().game);
           if (err) return useUiStore.getState().toast(err, 'error');
@@ -310,12 +311,12 @@ export const useGameStore = create<GameStore>()(
           return apply((s) => doubleRest(s, restHeal));
         },
 
-        upgradeStruct: (k) => void apply((g) => bld.upgradeStruct(g, k)),
-        buySkin: (id, how) => void apply((g) => bld.buySkin(g, id, how)),
-        equipSkin: (id) => void apply((g) => bld.equipSkin(g, id)),
-        buyCosmetic: (id) => void apply((g) => buyCosmetic(g, id)),
-        equipCosmetic: (id) => void apply((g) => equipCosmetic(g, id)),
-        buyAllianceItem: (id) => void apply((g) => buyAllianceItem(g, id)),
+        upgradeStruct: (k) => void apply((g) => bld.upgradeStruct(g, k), 'upgrade'),
+        buySkin: (id, how) => void apply((g) => bld.buySkin(g, id, how), 'buy'),
+        equipSkin: (id) => void apply((g) => bld.equipSkin(g, id), 'equip'),
+        buyCosmetic: (id) => void apply((g) => buyCosmetic(g, id), 'buy'),
+        equipCosmetic: (id) => void apply((g) => equipCosmetic(g, id), 'equip'),
+        buyAllianceItem: (id) => void apply((g) => buyAllianceItem(g, id), 'buy'),
         claimQuest: (id) => void (apply((g) => claimQuest(g, id)) && playSfx('gold')),
         claimObjective: () => void (apply(claimObjective) && playSfx('gold')),
         markPrologueSeen: () => { if (!get().game.seenPrologue) set({ game: { ...get().game, seenPrologue: true } }); },
