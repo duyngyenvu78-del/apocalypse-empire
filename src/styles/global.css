@@ -323,3 +323,42 @@ button.plot { color: inherit; }
 .login-links { display: flex; justify-content: space-between; }
 .link { background: none; border: 0; color: var(--accent); font-size: 13px; padding: 6px 0; text-decoration: underline; }
 @media (min-width: 520px) { .gate { border-radius: 22px; max-height: 900px; } }
+
+/* ---------- Intro toàn màn hình, đăng nhập 2.5D ---------- */
+.gate.intro { max-width: none; width: 100vw; height: 100dvh; max-height: none; border-radius: 0; margin: 0; left: 0; right: 0; }
+.intro-skip { z-index: 2; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); }
+.gate-stack { position: fixed; inset: 0; z-index: 999; overflow: hidden; background: #000; }
+.gate-stack.fade-in { animation: gateFade 1.4s ease-out both; }
+@keyframes gateFade { from { opacity: 0; } to { opacity: 1; } }
+.backdrop { position: absolute; inset: 0; overflow: hidden; }
+.backdrop canvas { width: 100%; height: 100%; display: block; }
+.hero { position: absolute; left: 50%; bottom: 0; height: min(62dvh, 560px); aspect-ratio: 200 / 380; transform-origin: 50% 100%; will-change: transform; }
+.hero-svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 0 14px rgba(255, 110, 50, .25)); }
+.hero-breath { transform-origin: 100px 250px; animation: heroBreath 4s ease-in-out infinite; }
+.hero-look { transform-origin: 100px 115px; animation: heroLook 9s ease-in-out infinite; }
+@keyframes heroBreath { 50% { transform: scale(1.012, 1.02); } }
+@keyframes heroLook { 0%, 15% { transform: rotate(0); } 30%, 45% { transform: rotate(-7deg); } 60%, 75% { transform: rotate(6deg); } 100% { transform: rotate(0); } }
+.gate.login2, .gate.transparent { max-width: none; width: 100%; height: 100%; max-height: none; border-radius: 0; background: transparent; justify-content: flex-start; overflow-y: auto; padding-top: max(20px, env(safe-area-inset-top)); }
+.gate.login2 .gate-title, .gate.transparent .gate-title { font-size: clamp(28px, 6vw, 56px); }
+.gate.transparent { justify-content: center; }
+.gate.enter { gap: 32px; justify-content: flex-start; padding-top: 12dvh; }
+.enter-btn { letter-spacing: .14em; font-weight: 800; padding: 14px 28px; min-height: 52px; box-shadow: 0 0 24px rgba(224, 90, 40, .45); }
+.login-panel { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; width: min(720px, 100%); padding: 16px; border-radius: 14px; background: rgba(8, 4, 5, .72); border: 1px solid rgba(255, 120, 60, .25); backdrop-filter: blur(4px); z-index: 1; }
+.login-col { display: grid; gap: 10px; align-content: start; }
+.login-col + .login-col { border-left: 1px solid var(--line); padding-left: 16px; }
+.pw-wrap { position: relative; }
+.pw-wrap .input { padding-right: 56px; }
+.pw-eye { position: absolute; right: 4px; top: 4px; bottom: 4px; min-width: 44px; background: none; border: 0; color: var(--accent); font-size: 12px; }
+.chk { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--muted); }
+.chk input { margin-top: 2px; width: 18px; height: 18px; flex: none; }
+.terms { z-index: 1; max-width: 720px; background: rgba(8, 4, 5, .72); padding: 8px 12px; border-radius: 10px; }
+.soon { opacity: .7; font-weight: 500; }
+.legal { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: rgba(0, 0, 0, .7); padding: 16px; }
+.legal-box { display: grid; gap: 12px; max-width: 420px; padding: 18px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
+@media (max-width: 640px) {
+  .login-panel { grid-template-columns: 1fr; }
+  .login-col + .login-col { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-breath, .hero-look, .gate-stack.fade-in, .tap-hint { animation: none; }
+}

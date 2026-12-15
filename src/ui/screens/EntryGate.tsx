@@ -5,57 +5,104 @@ import {
   cloudEnabled, currentUser, pullMerge, resetPassword, setNewPassword, signIn, signInGoogle, signInGuest, signUp, startAutosync, supabase,
 } from '@/services/cloud';
 import { Intro } from './Intro';
+import { Backdrop } from './Backdrop';
 
 const INTRO_KEY = 'apocalypse-empire.introSeen';
 const OFFLINE_KEY = 'apocalypse-empire.offline';
-type Stage = 'tap' | 'intro' | 'login' | 'sync' | 'game';
+type Stage = 'tap' | 'intro' | 'login' | 'sync' | 'enter' | 'game';
 type Mode = 'in' | 'up' | 'forgot' | 'newpass';
+
+const TERMS_KEY = 'apocalypse-empire.termsOk';
+const REMEMBER_KEY = 'apocalypse-empire.remember'; // chỉ là cờ '0'/'1'; mật khẩu KHÔNG BAO GIỜ được lưu
+const ALIVE_KEY = 'apocalypse-empire.alive'; // sessionStorage: phân biệt phiên trình duyệt mới
+const SOON = 'Sắp ra mắt';
+
+function LegalModal({ kind, onClose }: { kind: 'terms' | 'privacy'; onClose: () => void }) {
+  return (
+    <div className="legal" onClick={onClose}>
+      <div className="legal-box" onClick={(e) => e.stopPropagation()}>
+        <b>{kind === 'terms' ? 'Điều khoản sử dụng' : 'Chính sách bảo mật'}</b>
+        <p className="muted">Trang tạm thời — nội dung chính thức sẽ được cập nhật trước khi phát hành. Tiến độ chơi được lưu trên thiết bị của bạn{cloudEnabled ? ' và đồng bộ lên tài khoản.' : '.'}</p>
+        <button className="btn primary" onClick={onClose}>Đóng</button>
+      </div>
+    </div>
+  );
+}
 
 function Login({ recovery, onDone }: { recovery: boolean; onDone: () => void }) {
   const [mode, setMode] = useState<Mode>(recovery ? 'newpass' : 'in');
   const [email, setEmail] = useState('');
   const [pw, setPw] = useState('');
+  const [showPw, setShowPw] = useState(false);
+  const [agree, setAgree] = useState(() => localStorage.getItem(TERMS_KEY) === '1');
+  const [remember, setRemember] = useState(() => localStorage.getItem(REMEMBER_KEY) !== '0');
+  const [legal, setLegal] = useState<null | 'terms' | 'privacy'>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
 
-  const run = async (fn: () => Promise<string | void>) => {
+  const run = async (fn: () => Promise<string | void>, needTerms = true) => {
+    if (needTerms && !agree) { setMsg({ text: 'Bạn cần tick đồng ý Điều khoản để tiếp tục.', err: true }); return; }
     setBusy(true); setMsg(null);
-    try { const m = await fn(); if (m) setMsg({ text: m }); } catch (e) { setMsg({ text: (e as Error).message, err: true }); }
+    try {
+      const m = await fn();
+      if (m) setMsg({ text: m });
+    } catch (e) { setMsg({ text: (e as Error).message, err: true }); }
     setBusy(false);
   };
+  const finish = () => {
+    localStorage.setItem(TERMS_KEY, '1');
+    localStorage.setItem(REMEMBER_KEY, remember ? '1' : '0');
+    sessionStorage.setItem(ALIVE_KEY, '1');
+    onDone();
+  };
+  const soon = () => setMsg({ text: SOON });
   const submit = () => run(async () => {
     if (mode === 'forgot') { await resetPassword(email); return 'Đã gửi email đặt lại mật khẩu. Hãy kiểm tra hộp thư.'; }
-    if (mode === 'newpass') { await setNewPassword(pw); onDone(); return; }
-    if (mode === 'up') { if (!(await signUp(email, pw))) return 'Đã gửi email xác nhận. Xác nhận xong hãy quay lại đăng nhập.'; onDone(); return; }
-    await signIn(email, pw); onDone();
-  });
+    if (mode === 'newpass') { await setNewPassword(pw); finish(); return; }
+    if (mode === 'up') { if (!(await signUp(email, pw))) return 'Đã gửi email xác nhận. Xác nhận xong hãy quay lại đăng nhập.'; finish(); return; }
+    await signIn(email, pw); finish();
+  }, mode !== 'forgot');
   const title = { in: 'Đăng nhập', up: 'Tạo tài khoản', forgot: 'Quên mật khẩu', newpass: 'Đặt mật khẩu mới' }[mode];
+  const off = !cloudEnabled;
 
   return (
-    <div className="gate login">
+    <div className="gate login2">
       <h1 className="gate-title">APOCALYPSE<br />EMPIRE</h1>
-      {!cloudEnabled ? (
-        <div className="login-box">
-          <p className="muted">Chưa cấu hình Supabase (thiếu biến môi trường) nên chưa thể đăng nhập. Bạn vẫn chơi được, tiến độ lưu trên máy này.</p>
-          <button className="btn primary block" onClick={() => { localStorage.setItem(OFFLINE_KEY, '1'); onDone(); }}>Chơi offline</button>
-        </div>
-      ) : (
-        <form className="login-box" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+      <div className="login-panel">
+        <form className="login-col" onSubmit={(e) => { e.preventDefault(); if (off) soon(); else void submit(); }}>
           <b>{title}</b>
-          {mode !== 'newpass' && <input className="input" type="email" required placeholder="Email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />}
-          {mode !== 'forgot' && <input className="input" type="password" required minLength={6} placeholder={mode === 'newpass' ? 'Mật khẩu mới (≥ 6 ký tự)' : 'Mật khẩu (≥ 6 ký tự)'} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} value={pw} onChange={(e) => setPw(e.target.value)} />}
-          <button className="btn primary block" type="submit" disabled={busy}>{busy ? '...' : title}</button>
-          {msg && <div className={msg.err ? 'login-err' : 'muted'}>{msg.text}</div>}
-          {mode === 'in' && <div className="row login-links"><button type="button" className="link" onClick={() => setMode('up')}>Tạo tài khoản</button><button type="button" className="link" onClick={() => setMode('forgot')}>Quên mật khẩu?</button></div>}
-          {(mode === 'up' || mode === 'forgot') && <button type="button" className="link" onClick={() => setMode('in')}>← Quay lại đăng nhập</button>}
-          {mode === 'in' && (
-            <>
-              <button type="button" className="btn block" disabled={busy} onClick={() => void run(signInGoogle)}>Đăng nhập bằng Google</button>
-              <button type="button" className="btn ghost block" disabled={busy} onClick={() => void run(async () => { await signInGuest(); onDone(); })}>👤 Chơi khách</button>
-            </>
+          {mode !== 'newpass' && <input className="input" type="email" required={!off} disabled={off} placeholder="Tài khoản (email)" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />}
+          {mode !== 'forgot' && (
+            <div className="pw-wrap">
+              <input className="input" type={showPw ? 'text' : 'password'} required={!off} minLength={6} disabled={off} placeholder={mode === 'newpass' ? 'Mật khẩu mới (≥ 6 ký tự)' : 'Mật khẩu (≥ 6 ký tự)'} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} value={pw} onChange={(e) => setPw(e.target.value)} />
+              <button type="button" className="pw-eye" aria-label={showPw ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} onClick={() => setShowPw(!showPw)}>{showPw ? 'Ẩn' : 'Hiện'}</button>
+            </div>
           )}
+          {mode === 'in' && <label className="chk"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Ghi nhớ đăng nhập (chỉ lưu phiên)</label>}
+          <button className="btn primary block" type="submit" disabled={busy}>{busy ? '...' : title}{off && <small className="soon"> · {SOON}</small>}</button>
+          {mode === 'in' && (
+            <div className="row login-links">
+              <button type="button" className="btn sm" onClick={() => (off ? soon() : setMode('up'))}>Đăng ký{off && <small className="soon"> · {SOON}</small>}</button>
+              <button type="button" className="link" onClick={() => (off ? soon() : setMode('forgot'))}>Quên mật khẩu?</button>
+            </div>
+          )}
+          {mode !== 'in' && <button type="button" className="link" onClick={() => setMode('in')}>← Quay lại đăng nhập</button>}
         </form>
-      )}
+        <div className="login-col">
+          <button type="button" className="btn primary block" disabled={busy} onClick={() => void run(async () => {
+            if (cloudEnabled) await signInGuest(); else localStorage.setItem(OFFLINE_KEY, '1');
+            finish();
+          })}>▶ Chơi ngay (khách)</button>
+          <button type="button" className="btn block" disabled={busy} onClick={() => (off ? soon() : void run(signInGoogle))}>Đăng nhập bằng Google{off && <small className="soon"> · {SOON}</small>}</button>
+          <p className="muted">Khách: tiến độ lưu trên máy này.</p>
+        </div>
+      </div>
+      {msg && <div className={msg.err ? 'login-err' : 'muted'} role="status">{msg.text}</div>}
+      <label className="chk terms">
+        <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+        <span>Tôi đã đọc và đồng ý với <button type="button" className="link" onClick={() => setLegal('terms')}>Điều khoản</button> / <button type="button" className="link" onClick={() => setLegal('privacy')}>Chính sách bảo mật</button></span>
+      </label>
+      {legal && <LegalModal kind={legal} onClose={() => setLegal(null)} />}
     </div>
   );
 }
@@ -64,6 +111,7 @@ function Login({ recovery, onDone }: { recovery: boolean; onDone: () => void }) 
 export function EntryGate({ children }: { children: ReactNode }) {
   const [stage, setStage] = useState<Stage>('tap');
   const [recovery, setRecovery] = useState(false);
+  const [fromIntro, setFromIntro] = useState(false);
   const introOpen = useUiStore((s) => s.introOpen);
   const setIntroOpen = useUiStore((s) => s.setIntroOpen);
 
@@ -74,17 +122,21 @@ export function EntryGate({ children }: { children: ReactNode }) {
 
   const proceed = useCallback(async () => {
     if (recovery) return setStage('login');
+    // "Không ghi nhớ": phiên trình duyệt mới thì đăng xuất cục bộ (không đụng tới save).
+    if (supabase && localStorage.getItem(REMEMBER_KEY) === '0' && !sessionStorage.getItem(ALIVE_KEY)) await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
     const user = await currentUser();
     if (user) {
+      sessionStorage.setItem(ALIVE_KEY, '1');
       setStage('sync');
       await Promise.race([pullMerge().catch(() => {}), new Promise((r) => setTimeout(r, 6000))]);
-      return setStage('game');
+      return setStage('enter');
     }
-    setStage(!cloudEnabled && localStorage.getItem(OFFLINE_KEY) ? 'game' : 'login');
+    setStage(!cloudEnabled && localStorage.getItem(OFFLINE_KEY) && localStorage.getItem(TERMS_KEY) === '1' ? 'enter' : 'login');
   }, [recovery]);
 
   const afterIntro = useCallback(() => {
     localStorage.setItem(INTRO_KEY, '1');
+    setFromIntro(true);
     void proceed();
   }, [proceed]);
 
@@ -99,8 +151,21 @@ export function EntryGate({ children }: { children: ReactNode }) {
     );
   }
   if (stage === 'intro') return <Intro onDone={afterIntro} />;
-  if (stage === 'login') return <Login recovery={recovery} onDone={() => { setRecovery(false); void proceed(); }} />;
-  if (stage === 'sync') return <div className="gate tap"><div className="tap-hint">Đang đồng bộ tiến độ…</div></div>;
+  if (stage === 'login' || stage === 'sync' || stage === 'enter') {
+    return (
+      <div className={`gate-stack${fromIntro ? ' fade-in' : ''}`}>
+        <Backdrop from={fromIntro ? 0 : 0.6} />
+        {stage === 'login' && <Login recovery={recovery} onDone={() => { setRecovery(false); void proceed(); }} />}
+        {stage === 'sync' && <div className="gate transparent"><div className="tap-hint">Đang đồng bộ tiến độ…</div></div>}
+        {stage === 'enter' && (
+          <div className="gate transparent enter">
+            <h1 className="gate-title">APOCALYPSE<br />EMPIRE</h1>
+            <button className="btn primary enter-btn" onClick={() => setStage('game')}>ENTER THE WASTELAND</button>
+          </div>
+        )}
+      </div>
+    );
+  }
   return (
     <>
       {children}
