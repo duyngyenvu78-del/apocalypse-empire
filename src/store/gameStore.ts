@@ -72,6 +72,8 @@ interface GameActions {
   assignSurvivor: (role: SurvivorRole, delta: 1 | -1) => void;
   scout: (dir: number) => void;
   finishTrip: (poi: Poi) => void;
+  walkTo: (x: number, y: number) => void;
+  endWalk: () => void;
   dismissReport: () => void;
   retreat: () => void;
   closeRun: () => void;
@@ -179,6 +181,8 @@ export const useGameStore = create<GameStore>()(
         assignSurvivor: (role, delta) => void apply((g) => assignSurvivor(g, role, delta)),
         scout: (dir) => void apply((g) => wm.scout(g, dir)),
         startTrip: (poi, squad) => void apply((g) => wm.startTrip(g, poi, Date.now(), squad)),
+        walkTo: (x, y) => void apply((g) => wm.startWalk(g, x, y)),
+        endWalk: () => void apply((g) => wm.endWalk(g)),
         finishTrip: (poi) => {
           if (!apply((g) => wm.finishTrip(g, poi))) return;
           playSfx('pickup');

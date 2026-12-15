@@ -110,6 +110,27 @@ export const BALANCE = {
     levelReward: 0.25, // +25% thưởng mỗi cấp điểm
     nestContrib: 5, // điểm đóng góp liên minh khi dọn tổ = nestContrib × cấp khu
     nestGold: 1, // nhân xu thưởng tổ theo cấp khu
+    // Đường đi A*: hệ số thời gian mỗi ô theo địa hình (nước = chặn)
+    roadMult: 0.6, // đường nhựa đi nhanh hơn
+    ruinMult: 1.15,
+    forestMult: 1.4,
+    rubbleChance: 0.22, // % ô phế tích bị đổ nát chắn đường (không đi qua được)
+  },
+
+  /** Giao diện bản đồ: thao tác, hiệu năng, hiệu ứng. */
+  mapFx: {
+    zoomMin: 8, zoomMax: 90, zoomStart: 38,
+    friction: 0.992, // quán tính kéo (mỗi ms)
+    dragPx: 8, // kéo quá ngưỡng này mới tính là kéo
+    dblMs: 320, // khoảng thời gian nhấp đúp
+    chunk: 12, // ô mỗi cạnh một khối cache địa hình
+    chunkPx: 48, // px mỗi ô khi vẽ cache (zoom lớn hơn thì phóng lên)
+    dprMax: 2, dprLow: 1.5, // giới hạn devicePixelRatio (máy yếu: dưới ngưỡng lõi/RAM)
+    fogSpeed: 0.0006, // tốc độ sương/mây trôi
+    shadowZoom: 14, // dưới zoom này bỏ bóng/cây đá cho nhẹ
+    labelZoom: 22, // dưới zoom này hiện nhãn khu
+    monstersPerNest: 3, // đàn quái bóng đen quanh mỗi tổ
+    rippleMs: 700,
   },
 
   /** Dân sống sót: số tối đa tăng theo nâng cấp căn cứ (ô máy đã mở + Tháp quan sát). */

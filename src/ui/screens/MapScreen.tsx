@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { RESOURCES } from '@/data/resources';
 import { getWeapon } from '@/data/weapons';
 import { BALANCE, ZONES } from '@/core/balance';
-import { POI_KIND, type Poi, TERRAIN, TERRITORIES, TERRITORY_MAP, WORLD, ZONE_MAP, idx, zoneAt } from '@/data/worldMap';
+import { BLOCK, OFFLINE_POIS, POI_KIND, type Poi, ROAD, TERRAIN, TERRITORIES, TERRITORY_MAP, WORLD, ZONE_MAP, cellHash, idx, routeTo, zoneAt } from '@/data/worldMap';
+import { lightAt } from '@/systems/clock';
 import { TERRITORY } from '@/core/balance';
 import { PoiInterior } from '@/ui/components/PoiInterior';
 import { PoiScene } from '@/ui/components/PoiScene';
@@ -11,18 +12,17 @@ import type { Friend } from '@/services/remote/types';
 import { StrategicSheet, TerritoryPanel } from '@/ui/components/TerritoryPanel';
 import { inMyTerritory, myAllianceName } from '@/systems/territory';
 import { chatService, worldMapService } from '@/services';
-import { useActions, useGame } from '@/store/gameStore';
+import { useActions, useGame, useGameStore } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
 import { fxRadioTrip } from '@/systems/buildings';
-import { dangerOf, distanceOf, isExplored, skullsOf, stockOf, tripEnergy, tripSec } from '@/systems/worldmap';
+import { dangerOf, distanceOf, isExplored, parseCell, skullsOf, stockOf, tripEnergy, tripSec } from '@/systems/worldmap';
 import type { WorldState } from '@/core/types';
 
-const TERRAIN_COLOR = ['#1d2a1f', '#2a2c2a', '#15321b', '#12283a'];
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 interface View { cx: number; cy: number; zoom: number; vx: number; vy: number }
-const MIN_ZOOM = 8, MAX_ZOOM = 90, MINI = 112;
-interface Live { squadSize: number; pois: readonly Poi[]; world: WorldState; selId: string | null; myAlliance: string | null; myName: string; onHome: () => void; onSelect: (id: string | null) => void }
+const MINI = 112;
+interface Live { day: number; cell: { x: number; y: number } | null; onPick: (id: string | null, cell: { x: number; y: number } | null) => void; squadSize: number; pois: readonly Poi[]; world: WorldState; selId: string | null; myAlliance: string | null; myName: string; onHome: () => void }
 
 /** Bản đồ thế giới 2D vẽ bằng Canvas: kéo để di chuyển, chụm/lăn chuột để zoom, bấm để chọn. */
 export function MapScreen() {
@@ -36,13 +36,16 @@ export function MapScreen() {
   const setTab = useUiStore((s) => s.setTab);
   const [pois, setPois] = useState<readonly Poi[]>([]);
   const [selId, setSelId] = useState<string | null>(null);
+  const [cell, setCell] = useState<{ x: number; y: number } | null>(null);
+  const tipEl = useRef<HTMLDivElement>(null);
+  const endedRef = useRef(false);
   const [now, setNow] = useState(Date.now());
   const wrap = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
   const mini = useRef<HTMLCanvasElement>(null);
-  const view = useRef<View>({ cx: WORLD.home.x + 0.5, cy: WORLD.home.y + 0.5, zoom: 38, vx: 0, vy: 0 });
+  const view = useRef<View>({ cx: WORLD.home.x + 0.5, cy: WORLD.home.y + 0.5, zoom: BALANCE.mapFx.zoomStart, vx: 0, vy: 0 });
   const live = useRef<Live>(null!);
-  live.current = { squadSize: 1 + (world.march?.squad?.length ?? 0), pois, world, selId, myAlliance: terr.allianceId, myName: myAllianceName(terr), onHome: () => setTab('base'), onSelect: setSelId };
+  live.current = { squadSize: 1 + (world.march?.squad?.length ?? 0), pois, world, selId, myAlliance: terr.allianceId, myName: myAllianceName(terr), onHome: () => setTab('base'), day, cell, onPick: (id, c) => { setSelId(id); setCell(c); } };
 
   useEffect(() => {
     let alive = true;
@@ -55,7 +58,12 @@ export function MapScreen() {
 
   // Đến nơi thì tự nhận kết quả.
   const march = world.march;
+  const walkCell = march ? parseCell(march.poiId) : null;
   const target = march ? pois.find((p) => p.id === march.poiId) : undefined;
+  useEffect(() => {
+    if (march && walkCell && now >= march.endsAt && !endedRef.current) { endedRef.current = true; act.endWalk(); }
+    if (!march) endedRef.current = false;
+  }, [march, walkCell, now, act]);
   // Tới nơi: hiện bảng "Bên trong địa điểm", người chơi bấm "Vào trong" mới giao tranh.
   const arrived = !!march && !!target && now >= march.endsAt;
   const [peek, setPeek] = useState<Poi | null>(null);
@@ -73,28 +81,114 @@ export function MapScreen() {
   useEffect(() => { if (!march) setHideArrival(false); }, [march]);
 
   useEffect(() => {
-    const canvas = cv.current!, box = wrap.current!, ctx = canvas.getContext('2d')!, mc = mini.current!, mctx = mc.getContext('2d')!;
-    const v = view.current;
-    let w = 1, h = 1, raf = 0;
+    const canvas = cv.current!, box = wrap.current!, ctx = canvas.getContext('2d')!, mc = mini.current!, mctx = mc.getContext('2d')!, tip = tipEl.current!;
+    const v = view.current, FX = BALANCE.mapFx, CH = FX.chunk, CPX = FX.chunkPx, CELLS = WORLD.cols * WORLD.rows;
+    const lowEnd = (navigator.hardwareConcurrency ?? 8) <= 4 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
+    const dprCap = lowEnd ? FX.dprLow : FX.dprMax;
+    let w = 1, h = 1, raf = 0, need = true, lastDraw = 0, goal: { x: number; y: number } | null = null;
+    const ripples: { x: number; y: number; t0: number }[] = [];
     const fit = () => {
-      const r = box.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
-      // Chặn cứng: không bao giờ để canvas vượt 4096px mỗi chiều, và chỉ đặt lại khi kích thước thật sự đổi.
+      const r = box.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, dprCap);
       w = Math.min(r.width, 4096 / dpr); h = Math.min(r.height, 4096 / dpr);
       const cw = Math.max(1, Math.round(w * dpr)), ch = Math.max(1, Math.round(h * dpr));
       if (canvas.width !== cw) canvas.width = cw;
       if (canvas.height !== ch) canvas.height = ch;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); need = true;
     };
     fit();
     const ro = new ResizeObserver(fit); ro.observe(box);
+    /** Giữ khung nhìn trong biên bản đồ (bản đồ nhỏ hơn màn hình thì căn giữa). */
     const clamp = () => {
-      v.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, v.zoom));
-      v.cx = Math.max(0, Math.min(WORLD.cols, v.cx)); v.cy = Math.max(0, Math.min(WORLD.rows, v.cy));
+      v.zoom = Math.max(FX.zoomMin, Math.min(FX.zoomMax, v.zoom));
+      const hw = w / 2 / v.zoom, hh = h / 2 / v.zoom;
+      v.cx = hw * 2 >= WORLD.cols ? WORLD.cols / 2 : Math.max(hw, Math.min(WORLD.cols - hw, v.cx));
+      v.cy = hh * 2 >= WORLD.rows ? WORLD.rows / 2 : Math.max(hh, Math.min(WORLD.rows - hh, v.cy));
     };
     const toScreen = (x: number, y: number) => [(x - v.cx) * v.zoom + w / 2, (y - v.cy) * v.zoom + h / 2] as const;
     const toWorld = (sx: number, sy: number) => [(sx - w / 2) / v.zoom + v.cx, (sy - h / 2) / v.zoom + v.cy] as const;
 
-    // Minimap: vẽ sẵn ra canvas phụ, chỉ vẽ lại khi vùng khám phá đổi.
+    /* ---------- Cache địa hình theo khối (chunk): chỉ vẽ một lần ---------- */
+    const chunks = new Map<number, HTMLCanvasElement>();
+    const roadAt = (x: number, y: number) => x >= 0 && y >= 0 && x < WORLD.cols && y < WORLD.rows && ROAD[idx(x, y)] === 1;
+    const buildChunk = (cxk: number, cyk: number): HTMLCanvasElement => {
+      const c = document.createElement('canvas'); c.width = c.height = CH * CPX;
+      const g = c.getContext('2d')!, x0 = cxk * CH, y0 = cyk * CH;
+      g.imageSmoothingEnabled = true;
+      for (let y = y0; y < Math.min(WORLD.rows, y0 + CH); y++) for (let x = x0; x < Math.min(WORLD.cols, x0 + CH); x++) {
+        const i = idx(x, y), t = TERRAIN[i], px = (x - x0) * CPX, py = (y - y0) * CPX, j = cellHash(x, y, 1), j2 = cellHash(x, y, 2);
+        let col: string;
+        if (t === 3) col = `hsl(205 ${42 + j * 10}% ${17 + j2 * 6}%)`;
+        else if (t === 2) col = `hsl(${128 + j * 14} ${34 + j2 * 10}% ${13 + j * 6}%)`;
+        else if (t === 1) col = `hsl(${40 + j * 10} 5% ${19 + j2 * 7}%)`;
+        else col = j > 0.55 ? `hsl(${92 + j2 * 20} ${26 + j * 10}% ${17 + j2 * 6}%)` : `hsl(${34 + j2 * 10} ${20 + j * 8}% ${17 + j * 6}%)`;
+        g.fillStyle = col; g.fillRect(px, py, CPX + 1, CPX + 1);
+        g.globalAlpha = 0.16; g.fillStyle = ZONES[ZONE_MAP[i]].color; g.fillRect(px, py, CPX + 1, CPX + 1); g.globalAlpha = 1;
+        if (t === 3) { // gợn nước tĩnh
+          g.strokeStyle = 'rgba(160,210,255,.16)'; g.lineWidth = 1.2; g.beginPath();
+          for (let k = 0; k < 2; k++) { const wx = px + CPX * (0.15 + 0.5 * cellHash(x, y, 10 + k)), wy = py + CPX * (0.2 + 0.6 * cellHash(x, y, 20 + k)); g.moveTo(wx, wy); g.quadraticCurveTo(wx + 7, wy - 3, wx + 14, wy); }
+          g.stroke();
+        } else {
+          // đốm nhiễu địa hình
+          for (let k = 0; k < 3; k++) { g.globalAlpha = 0.07; g.fillStyle = cellHash(x, y, 30 + k) > 0.5 ? '#fff' : '#000'; g.fillRect(px + cellHash(x, y, 40 + k) * CPX, py + cellHash(x, y, 50 + k) * CPX, 3 + 6 * cellHash(x, y, 60 + k), 3 + 5 * cellHash(x, y, 70 + k)); }
+          g.globalAlpha = 1;
+        }
+      }
+      // đường nhựa: nối tâm ô đường với 4 ô tiếp theo (vẽ cả ô lân cận khối để liền nét qua biên)
+      const seg = (x: number, y: number, nx: number, ny: number, style: string, lw: number, dash: number[]) => {
+        g.strokeStyle = style; g.lineWidth = lw; g.setLineDash(dash); g.beginPath();
+        g.moveTo((x - x0 + 0.5) * CPX, (y - y0 + 0.5) * CPX); g.lineTo((nx - x0 + 0.5) * CPX, (ny - y0 + 0.5) * CPX); g.stroke();
+      };
+      g.lineCap = 'round';
+      for (const pass of [0, 1]) for (let y = y0 - 1; y <= y0 + CH; y++) for (let x = x0 - 1; x <= x0 + CH; x++) {
+        if (!roadAt(x, y)) continue;
+        const ns: [number, number][] = [[1, 0], [0, 1], [1, 1], [-1, 1]].filter(([dx, dy]) => roadAt(x + dx, y + dy)) as [number, number][];
+        if (!ns.length && !pass) { g.fillStyle = '#2b2d30'; g.beginPath(); g.arc((x - x0 + 0.5) * CPX, (y - y0 + 0.5) * CPX, CPX * 0.2, 0, 7); g.fill(); }
+        for (const [dx, dy] of ns) pass ? seg(x, y, x + dx, y + dy, 'rgba(230,200,90,.35)', 1.5, [6, 8]) : seg(x, y, x + dx, y + dy, '#2b2d30', CPX * 0.36, []);
+      }
+      g.setLineDash([]);
+      // vật trang trí rải theo seed: cây, đá, xác xe, đổ nát
+      for (let y = y0; y < Math.min(WORLD.rows, y0 + CH); y++) for (let x = x0; x < Math.min(WORLD.cols, x0 + CH); x++) {
+        const i = idx(x, y), t = TERRAIN[i], px = (x - x0) * CPX, py = (y - y0) * CPX, r = cellHash(x, y, 80);
+        const at = (a: number, b: number) => [px + CPX * (0.15 + 0.7 * cellHash(x, y, a)), py + CPX * (0.15 + 0.7 * cellHash(x, y, b))] as const;
+        if (BLOCK[i]) {
+          for (let k = 0; k < 4; k++) { const [a, b] = at(90 + k, 95 + k); g.fillStyle = k % 2 ? '#4a4742' : '#3a3834'; g.save(); g.translate(a, b); g.rotate(cellHash(x, y, 100 + k) * 3); g.fillRect(-5, -4, 10 + 4 * k % 3, 8); g.restore(); }
+        } else if (t === 2) {
+          for (let k = 0; k < 3; k++) { const [a, b] = at(110 + k, 115 + k), s = 6 + 5 * cellHash(x, y, 120 + k);
+            g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(a, b + s * 0.8, s, s * 0.35, 0, 0, 7); g.fill();
+            g.fillStyle = '#4b3524'; g.fillRect(a - 1.2, b, 2.4, s * 0.8);
+            g.fillStyle = `hsl(${120 + 20 * cellHash(x, y, 130 + k)} 40% ${20 + 8 * cellHash(x, y, 140 + k)}%)`; g.beginPath(); g.arc(a, b - s * 0.1, s * 0.75, 0, 7); g.fill(); }
+        } else if (t !== 3 && !ROAD[i]) {
+          if (r < 0.1) { const [a, b] = at(150, 151); g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(a, b + 4, 7, 3, 0, 0, 7); g.fill(); g.fillStyle = '#5b5c58'; g.beginPath(); g.ellipse(a, b, 6, 4.5, 0, 0, 7); g.fill(); g.fillStyle = '#7a7b76'; g.beginPath(); g.ellipse(a - 1.5, b - 1.5, 3, 2, 0, 0, 7); g.fill(); }
+          else if (r > 0.965) { const [a, b] = at(160, 161); g.save(); g.translate(a, b); g.rotate((cellHash(x, y, 162) - 0.5) * 1.2); g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(-9, -2, 20, 12); g.fillStyle = `hsl(${cellHash(x, y, 163) * 30} 25% 28%)`; g.fillRect(-10, -5, 20, 10); g.fillStyle = '#12161a'; g.fillRect(-5, -4, 8, 8); g.fillStyle = '#6a3a2a'; g.fillRect(-10, -5, 4, 2); g.restore(); }
+          else if (t === 1 && r < 0.3) { const [a, b] = at(170, 171); g.fillStyle = '#2f2d2a'; g.fillRect(a - 6, b - 5, 12, 10); g.fillStyle = '#44413c'; g.fillRect(a - 6, b - 5, 12, 3); }
+        }
+      }
+      return c;
+    };
+    const chunkAt = (cxk: number, cyk: number, budget: { n: number }) => {
+      const k = cyk * 100 + cxk; let c = chunks.get(k);
+      if (!c && budget.n > 0) { budget.n--; c = buildChunk(cxk, cyk); chunks.set(k, c); }
+      if (!c) need = true;
+      return c;
+    };
+
+    /* ---------- Mặt nạ sương mù 3 lớp: chưa biết / tín hiệu / đã khám phá ---------- */
+    const fogC = document.createElement('canvas'); fogC.width = WORLD.cols; fogC.height = WORLD.rows;
+    const fogX = fogC.getContext('2d')!;
+    let seenFor: readonly number[] | null = null, sigFor: readonly number[] | null = null, seen = new Set<number>(), sig = new Set<number>();
+    const buildFog = () => {
+      const im = fogX.createImageData(WORLD.cols, WORLD.rows);
+      for (let i = 0; i < CELLS; i++) { const o = i * 4; im.data[o] = 7; im.data[o + 1] = 10; im.data[o + 2] = 14; im.data[o + 3] = seen.has(i) ? 0 : sig.has(i) ? 190 : 252; }
+      fogX.putImageData(im, 0, 0);
+    };
+    // Mây/sương trôi: sprite tròn mờ vẽ sẵn
+    const cloud = document.createElement('canvas'); cloud.width = cloud.height = 128;
+    { const g = cloud.getContext('2d')!, gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(190,205,215,.5)'); gr.addColorStop(1, 'rgba(190,205,215,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }
+    const CLOUDS = Array.from({ length: 14 }, (_, i) => ({ x: cellHash(i, 1, 300) * WORLD.cols, y: cellHash(i, 2, 300) * WORLD.rows, s: 6 + cellHash(i, 3, 300) * 9, sp: 0.6 + cellHash(i, 4, 300) }));
+    const ZLABEL = ZONES.map((zn, zi) => { let y = 0; for (let yy = 0; yy < WORLD.rows; yy++) if (ZONE_MAP[idx(WORLD.cols >> 1, yy)] === zi) { y = yy; break; } return { name: zn.name, y: y + 1.5, color: zn.color }; });
+    const nests = OFFLINE_POIS.filter((p) => p.kind === 'nest');
+
+    /* ---------- Minimap ---------- */
     mc.width = MINI; mc.height = MINI;
     const off = document.createElement('canvas'); off.width = WORLD.cols; off.height = WORLD.rows;
     const octx = off.getContext('2d')!;
@@ -121,56 +215,113 @@ export function MapScreen() {
     };
     const miniGo = (e: PointerEvent) => {
       const r = mc.getBoundingClientRect();
-      v.cx = ((e.clientX - r.left) / r.width) * WORLD.cols; v.cy = ((e.clientY - r.top) / r.height) * WORLD.rows; v.vx = v.vy = 0; clamp();
+      v.cx = ((e.clientX - r.left) / r.width) * WORLD.cols; v.cy = ((e.clientY - r.top) / r.height) * WORLD.rows; v.vx = v.vy = 0; goal = null; clamp(); need = true;
     };
     const miniDown = (e: PointerEvent) => { e.stopPropagation(); mc.setPointerCapture(e.pointerId); miniGo(e); };
     const miniMove = (e: PointerEvent) => { if (mc.hasPointerCapture(e.pointerId)) miniGo(e); };
     mc.addEventListener('pointerdown', miniDown); mc.addEventListener('pointermove', miniMove);
 
-    let seenFor: readonly number[] | null = null, seen = new Set<number>(), sigFor: readonly number[] | null = null, sig = new Set<number>(), lastT = 0;
+    /* ---------- Vẽ khung hình ---------- */
+    let lastT = 0, prevSig = '';
+    const polyline = (path: readonly (readonly [number, number])[], from: number) => {
+      ctx.beginPath();
+      path.forEach(([px, py], i) => { if (i < from) return; const [sx, sy] = toScreen(px + 0.5, py + 0.5); i === from ? ctx.moveTo(sx, sy) : ctx.lineTo(sx, sy); });
+    };
+    const figure = (cx: number, cy: number, s: number, col: string) => {
+      ctx.fillStyle = col; ctx.strokeStyle = 'rgba(5,7,10,.9)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(cx, cy - s * 1.1, s * 0.6, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx, cy - s * 0.5); ctx.lineTo(cx, cy + s * 0.7); ctx.moveTo(cx - s * 0.7, cy); ctx.lineTo(cx + s * 0.7, cy);
+      ctx.moveTo(cx, cy + s * 0.7); ctx.lineTo(cx - s * 0.5, cy + s * 1.6); ctx.moveTo(cx, cy + s * 0.7); ctx.lineTo(cx + s * 0.5, cy + s * 1.6);
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
+    };
+    /** Vị trí trên lộ trình theo tiến độ thời gian f (0–1), có tính chi phí địa hình. */
+    const along = (r: NonNullable<ReturnType<typeof routeTo>>, f: number) => {
+      const target = r.cost * Math.max(0, Math.min(1, f)); let i = 1;
+      while (i < r.cum.length - 1 && r.cum[i] < target) i++;
+      const a = r.path[Math.max(0, i - 1)], b = r.path[Math.min(r.path.length - 1, i)], span = r.cum[i] - r.cum[i - 1] || 1;
+      const u = r.path.length < 2 ? 1 : Math.max(0, Math.min(1, (target - r.cum[i - 1]) / span));
+      return { x: a[0] + 0.5 + (b[0] - a[0]) * u, y: a[1] + 0.5 + (b[1] - a[1]) * u, i };
+    };
+
     const draw = (t: number) => {
-      const L = live.current, z = v.zoom;
-      // Quán tính khi thả tay kéo
-      const dt = Math.min(50, t - lastT || 16); lastT = t;
-      if (Math.abs(v.vx) + Math.abs(v.vy) > 0.0005 && ptr.size === 0) {
-        v.cx += v.vx * dt; v.cy += v.vy * dt; const f = Math.pow(0.992, dt); v.vx *= f; v.vy *= f; clamp();
-      }
+      const L = live.current, z = v.zoom, nowMs = Date.now();
+      if (seenFor !== L.world.explored || sigFor !== L.world.seen) { seen = new Set(L.world.explored); sig = new Set(L.world.seen); seenFor = L.world.explored; sigFor = L.world.seen; buildFog(); }
       ctx.fillStyle = '#05070a'; ctx.fillRect(0, 0, w, h);
-      if (seenFor !== L.world.explored) { seen = new Set(L.world.explored); seenFor = L.world.explored; }
-      if (sigFor !== L.world.seen) { sig = new Set(L.world.seen); sigFor = L.world.seen; }
       const [x0, y0] = toWorld(0, 0), [x1, y1] = toWorld(w, h);
-      for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(WORLD.rows - 1, Math.ceil(y1)); y++)
-        for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(WORLD.cols - 1, Math.ceil(x1)); x++) {
-          const [sx, sy] = toScreen(x, y);
-          if (seen.has(idx(x, y))) {
-            ctx.fillStyle = TERRAIN_COLOR[TERRAIN[idx(x, y)]];
-            ctx.fillRect(sx, sy, z + 0.5, z + 0.5);
-            ctx.globalAlpha = 0.16; ctx.fillStyle = ZONES[ZONE_MAP[idx(x, y)]].color;
-            ctx.fillRect(sx, sy, z + 0.5, z + 0.5); ctx.globalAlpha = 1;
-            if (z > 20) { ctx.strokeStyle = 'rgba(255,255,255,.04)'; ctx.strokeRect(sx, sy, z, z); }
-            const o = TERRITORY_MAP[idx(x, y)];
-            if (o >= 0) {
-              const col = TERRITORIES[o].color, same = (nx: number, ny: number) => nx >= 0 && ny >= 0 && nx < WORLD.cols && ny < WORLD.rows && TERRITORY_MAP[idx(nx, ny)] === o;
-              ctx.globalAlpha = 0.2; ctx.fillStyle = col; ctx.fillRect(sx, sy, z + 0.5, z + 0.5); ctx.globalAlpha = 0.95;
-              ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath();
-              if (!same(x - 1, y)) { ctx.moveTo(sx, sy); ctx.lineTo(sx, sy + z); }
-              if (!same(x + 1, y)) { ctx.moveTo(sx + z, sy); ctx.lineTo(sx + z, sy + z); }
-              if (!same(x, y - 1)) { ctx.moveTo(sx, sy); ctx.lineTo(sx + z, sy); }
-              if (!same(x, y + 1)) { ctx.moveTo(sx, sy + z); ctx.lineTo(sx + z, sy + z); }
-              ctx.stroke(); ctx.globalAlpha = 1;
-            }
-          } else if (sig.has(idx(x, y))) {
-            // Lớp tín hiệu: địa hình mờ, chưa rõ chi tiết.
-            ctx.fillStyle = '#0d1114'; ctx.fillRect(sx, sy, z + 0.5, z + 0.5);
-            ctx.globalAlpha = 0.22; ctx.fillStyle = TERRAIN_COLOR[TERRAIN[idx(x, y)]]; ctx.fillRect(sx, sy, z + 0.5, z + 0.5); ctx.globalAlpha = 1;
-          } else {
-            ctx.fillStyle = (x + y) % 2 ? '#0a0d10' : '#080b0e';
-            ctx.fillRect(sx, sy, z + 0.5, z + 0.5);
-          }
+      const cMin = Math.max(0, Math.floor(x0 / CH)), cMax = Math.min(Math.floor((WORLD.cols - 1) / CH), Math.floor(x1 / CH));
+      const rMin = Math.max(0, Math.floor(y0 / CH)), rMax = Math.min(Math.floor((WORLD.rows - 1) / CH), Math.floor(y1 / CH));
+      const budget = { n: 3 };
+      ctx.imageSmoothingEnabled = true;
+      for (let ry = rMin; ry <= rMax; ry++) for (let rx = cMin; rx <= cMax; rx++) {
+        const c = chunkAt(rx, ry, budget), [sx, sy] = toScreen(rx * CH, ry * CH), size = CH * z;
+        if (c) ctx.drawImage(c, 0, 0, Math.min(CH, WORLD.cols - rx * CH) * CPX, Math.min(CH, WORLD.rows - ry * CH) * CPX, sx, sy, Math.min(CH, WORLD.cols - rx * CH) * z, Math.min(CH, WORLD.rows - ry * CH) * z);
+        else { ctx.fillStyle = '#10161a'; ctx.fillRect(sx, sy, size, size); }
+      }
+      const vx0 = Math.max(0, Math.floor(x0)), vx1 = Math.min(WORLD.cols - 1, Math.ceil(x1)), vy0 = Math.max(0, Math.floor(y0)), vy1 = Math.min(WORLD.rows - 1, Math.ceil(y1));
+      // nước lấp lánh + biên lãnh thổ (chỉ ô trong tầm nhìn)
+      for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++) {
+        const i = idx(x, y);
+        if (!seen.has(i)) continue;
+        const [sx, sy] = toScreen(x, y);
+        if (TERRAIN[i] === 3 && z >= FX.shadowZoom) {
+          const k = (t * 0.0009 + cellHash(x, y, 3) * 6) % 6.283; ctx.strokeStyle = `rgba(200,230,255,${0.12 + 0.1 * Math.sin(k)})`; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.moveTo(sx + z * 0.2, sy + z * (0.4 + 0.08 * Math.sin(k))); ctx.quadraticCurveTo(sx + z * 0.5, sy + z * (0.3 + 0.1 * Math.cos(k)), sx + z * 0.8, sy + z * (0.4 + 0.08 * Math.sin(k))); ctx.stroke();
         }
+        const o = TERRITORY_MAP[i];
+        if (o >= 0) {
+          const col = TERRITORIES[o].color, same = (nx: number, ny: number) => nx >= 0 && ny >= 0 && nx < WORLD.cols && ny < WORLD.rows && TERRITORY_MAP[idx(nx, ny)] === o;
+          ctx.globalAlpha = 0.2; ctx.fillStyle = col; ctx.fillRect(sx, sy, z + 0.5, z + 0.5); ctx.globalAlpha = 0.95;
+          ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath();
+          if (!same(x - 1, y)) { ctx.moveTo(sx, sy); ctx.lineTo(sx, sy + z); }
+          if (!same(x + 1, y)) { ctx.moveTo(sx + z, sy); ctx.lineTo(sx + z, sy + z); }
+          if (!same(x, y - 1)) { ctx.moveTo(sx, sy); ctx.lineTo(sx + z, sy); }
+          if (!same(x, y + 1)) { ctx.moveTo(sx, sy + z); ctx.lineTo(sx + z, sy + z); }
+          ctx.stroke(); ctx.globalAlpha = 1;
+        }
+      }
+      // ô đang chọn + lộ trình xem trước
+      const m = L.world.march, mCell = m ? parseCell(m.poiId) : null;
+      const dest = m ? (mCell ?? L.pois.find((p) => p.id === m.poiId)) : undefined;
+      const selPt = L.cell ?? (L.selId ? L.pois.find((p) => p.id === L.selId) : undefined);
+      if (selPt && !m) {
+        const r = routeTo(selPt.x, selPt.y);
+        if (r) { ctx.setLineDash([3, 7]); ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 2.5; polyline(r.path, 0); ctx.stroke(); ctx.setLineDash([]); }
+      }
+      if (L.cell) { const [sx, sy] = toScreen(L.cell.x, L.cell.y); ctx.strokeStyle = '#ffd25a'; ctx.lineWidth = 2; ctx.strokeRect(sx + 1, sy + 1, z - 2, z - 2); }
+      // sương mù (3 lớp) – lớp dưới biểu tượng
+      const [fx, fy] = toScreen(0, 0);
+      ctx.drawImage(fogC, fx, fy, WORLD.cols * z, WORLD.rows * z);
+      // mây trôi chậm
+      ctx.globalAlpha = 0.5;
+      for (const c of CLOUDS) {
+        const cx = ((c.x + t * FX.fogSpeed * c.sp) % (WORLD.cols + 24)) - 12, cy = c.y + Math.sin(t * 0.0002 * c.sp + c.x) * 0.8, [sx, sy] = toScreen(cx, cy), s = c.s * z;
+        if (sx + s < 0 || sy + s < 0 || sx - s > w || sy - s > h) continue;
+        ctx.drawImage(cloud, sx - s, sy - s, s * 2, s * 2);
+      }
+      ctx.globalAlpha = 1;
+      // đường chấm của chuyến đang đi
+      let party: { x: number; y: number } | null = null, route = m ? routeTo(dest!.x, dest!.y) : null;
+      let f = 0;
+      if (m && dest && route) {
+        f = Math.max(0, Math.min(1, (nowMs - m.startedAt) / Math.max(1, m.endsAt - m.startedAt)));
+        const p = along(route, f); party = p;
+        ctx.setLineDash([2, 8]); ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,210,90,.95)'; ctx.lineWidth = 3;
+        ctx.beginPath(); const [px, py] = toScreen(p.x, p.y); ctx.moveTo(px, py); route.path.forEach(([qx, qy], i) => { if (i >= p.i) { const [sx, sy] = toScreen(qx + 0.5, qy + 0.5); ctx.lineTo(sx, sy); } }); ctx.stroke(); ctx.setLineDash([]);
+      }
+      // điểm
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const badge = (x: number, y: number, icon: string, color: string, sel: boolean, dim = false, lv = 0) => {
+      const shadow = (sx: number, sy: number, r: number) => {
+        if (z < FX.shadowZoom) return;
+        ctx.save(); ctx.translate(sx, sy + r * 0.95); ctx.scale(1, 0.35);
+        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.3); g.addColorStop(0, 'rgba(0,0,0,.5)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g; ctx.fillRect(-r * 1.4, -r * 1.4, r * 2.8, r * 2.8); ctx.restore();
+      };
+      const badge = (x: number, y: number, icon: string, color: string, sel: boolean, dim = false, lv = 0, live2 = false) => {
         const [sx, sy] = toScreen(x + 0.5, y + 0.5), r = Math.max(7, z * 0.38);
+        if (sx < -r * 2 || sy < -r * 2 || sx > w + r * 2 || sy > h + r * 2) return;
+        shadow(sx, sy, r);
+        ctx.globalAlpha = dim ? 0.35 : 1;
+        if (live2) { const p = 0.5 + 0.5 * Math.sin(t / 420 + x * 1.7 + y); ctx.globalAlpha = 0.18 + 0.2 * p; ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(sx, sy, r + 3 + p * 3, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
         ctx.globalAlpha = dim ? 0.35 : 1;
         ctx.beginPath(); ctx.arc(sx, sy, r, 0, 7); ctx.fillStyle = 'rgba(10,14,10,.85)'; ctx.fill();
         ctx.lineWidth = sel ? 3 : 1.5; ctx.strokeStyle = sel ? '#fff' : color; ctx.stroke();
@@ -178,42 +329,24 @@ export function MapScreen() {
         if (lv > 0 && z >= 22) { ctx.font = `bold ${Math.round(r * 0.6)}px system-ui, sans-serif`; ctx.fillStyle = '#ffd25a'; ctx.fillText(`Lv${lv}`, sx, sy + r + r * 0.45); }
         ctx.globalAlpha = 1;
       };
-      const home = WORLD.home;
-      // Đường đi tới đích
-      const m = L.world.march, dest = m && L.pois.find((p) => p.id === m.poiId);
-      if (m && dest) {
-        const [ax, ay] = toScreen(home.x + 0.5, home.y + 0.5), [bx, by] = toScreen(dest.x + 0.5, dest.y + 0.5);
-        const f = Math.max(0, Math.min(1, (Date.now() - m.startedAt) / (m.endsAt - m.startedAt)));
-        ctx.setLineDash([6, 6]); ctx.strokeStyle = 'rgba(232,201,96,.7)'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.setLineDash([]);
-        // Đoàn hành quân: solo hoặc cùng đồng đội liên minh đã rủ, nối đuôi nhau dọc đường đi.
-        const size = L.squadSize, len = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / len, uy = (by - ay) / len;
-        const gap = Math.max(12, z * 0.4), s = Math.max(5, Math.min(9, z * 0.2));
-        for (let i = size - 1; i >= 0; i--) {
-          const back = i * gap, cx = ax + (bx - ax) * f - ux * back, cy = ay + (by - ay) * f - uy * back + Math.sin(t / 110 + i * 2) * 1.2;
-          const col = i === 0 ? '#ffd25a' : ['#8fd4ff', '#9be58a', '#f2a0d8', '#ffb070'][(i - 1) % 4]!;
-          ctx.fillStyle = col; ctx.strokeStyle = 'rgba(5,7,10,.9)'; ctx.lineWidth = 1.5;
-          ctx.beginPath(); ctx.arc(cx, cy - s * 1.1, s * 0.6, 0, 7); ctx.fill(); ctx.stroke(); // đầu
-          ctx.beginPath(); ctx.moveTo(cx, cy - s * 0.5); ctx.lineTo(cx, cy + s * 0.7); ctx.moveTo(cx - s * 0.7, cy); ctx.lineTo(cx + s * 0.7, cy);
-          ctx.moveTo(cx, cy + s * 0.7); ctx.lineTo(cx - s * 0.5, cy + s * 1.6); ctx.moveTo(cx, cy + s * 0.7); ctx.lineTo(cx + s * 0.5, cy + s * 1.6);
-          ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke(); // thân + tay chân
-        }
-        const lx = ax + (bx - ax) * f, ly = ay + (by - ay) * f - s * 3.2, label = size > 1 ? `${size} người` : 'Solo';
-        ctx.font = 'bold 11px system-ui, sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,10,.9)'; ctx.fillStyle = '#ffd25a';
-        ctx.strokeText(label, lx, ly); ctx.fillText(label, lx, ly);
-      }
-      const nowMs = Date.now();
       for (const p of L.pois) {
-        if (!sig.has(idx(p.x, p.y)) && !seen.has(idx(p.x, p.y))) continue;
-        if (!seen.has(idx(p.x, p.y))) { // chỉ có tín hiệu: "?" mờ
-          badge(p.x, p.y, '?', '#8a93a0', p.id === L.selId, true);
-          continue;
-        }
+        const i = idx(p.x, p.y);
+        if (p.x < x0 - 2 || p.x > x1 + 1 || p.y < y0 - 2 || p.y > y1 + 1) continue;
+        if (!sig.has(i) && !seen.has(i)) continue;
+        if (!seen.has(i)) { badge(p.x, p.y, '?', '#8a93a0', p.id === L.selId, true); continue; }
         const def = POI_KIND[p.kind];
         const tr = p.kind === 'alliance' ? TERRITORIES.find((q) => q.flag.id === p.id) : undefined;
-        const shield = inMyTerritory(p.x, p.y, L.myAlliance);
-        badge(p.x, p.y, p.icon ?? def.icon, tr?.color ?? def.color, p.id === L.selId, def.attackable && stockOf(L.world, p, nowMs).left <= 0, def.attackable ? p.level : 0);
+        const shield = inMyTerritory(p.x, p.y, L.myAlliance), empty = def.attackable && stockOf(L.world, p, nowMs).left <= 0;
         const [bx, by] = toScreen(p.x + 0.5, p.y + 0.5);
+        if (p.kind === 'nest' && z >= 10) { // khói bốc lên từ tổ
+          for (let k = 0; k < 4; k++) {
+            const ph = (t / 2800 + k / 4 + cellHash(p.x, p.y, 7)) % 1;
+            ctx.globalAlpha = (1 - ph) * 0.4; ctx.fillStyle = '#5a4a66';
+            ctx.beginPath(); ctx.arc(bx + Math.sin(ph * 6 + k) * z * 0.1, by - z * 0.35 - ph * z * 1.0, z * (0.06 + ph * 0.16), 0, 7); ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        }
+        badge(p.x, p.y, p.icon ?? def.icon, tr?.color ?? def.color, p.id === L.selId, empty, def.attackable ? p.level : 0, def.attackable && !empty && L.day >= def.minDay);
         if (shield && z >= 14) { ctx.font = `${Math.round(Math.max(9, z * 0.3))}px system-ui, sans-serif`; ctx.fillText('🛡️', bx + z * 0.38, by - z * 0.38); }
         if (tr && z >= 12) {
           ctx.font = `bold ${Math.round(Math.max(9, Math.min(14, z * 0.32)))}px system-ui, sans-serif`;
@@ -222,39 +355,118 @@ export function MapScreen() {
           ctx.strokeText(label, bx, by - z * 0.75); ctx.fillText(label, bx, by - z * 0.75);
         }
       }
-      // Nhà: điểm sáng nhấp nháy
-      const [hx, hy] = toScreen(home.x + 0.5, home.y + 0.5), pulse = 0.5 + 0.5 * Math.sin(t / 380);
+      // đàn quái bóng đen lảng vảng quanh tổ
+      if (z >= 10) for (const p of nests) {
+        if (!seen.has(idx(p.x, p.y)) || p.x < x0 - 3 || p.x > x1 + 2 || p.y < y0 - 3 || p.y > y1 + 2) continue;
+        const [bx, by] = toScreen(p.x + 0.5, p.y + 0.5);
+        for (let k = 0; k < FX.monstersPerNest; k++) {
+          const a = t * 0.00045 * (1 + k * 0.35) * (k % 2 ? -1 : 1) + k * 2.1 + cellHash(p.x, p.y, 9) * 6, rr = z * (0.75 + 0.2 * Math.sin(t * 0.0011 + k * 1.3));
+          const mx = bx + Math.cos(a) * rr, my = by + Math.sin(a) * rr * 0.7 + Math.sin(t * 0.006 + k) * 1.2, s = Math.max(4, z * 0.13);
+          ctx.fillStyle = 'rgba(8,4,14,.82)'; ctx.beginPath(); ctx.ellipse(mx, my, s, s * 0.8, 0, Math.PI, 0); ctx.lineTo(mx + s, my + s * 0.7); ctx.lineTo(mx - s, my + s * 0.7); ctx.fill();
+          ctx.fillStyle = '#ff4b4b'; ctx.fillRect(mx - s * 0.45, my - s * 0.25, s * 0.28, s * 0.28); ctx.fillRect(mx + s * 0.17, my - s * 0.25, s * 0.28, s * 0.28);
+        }
+      }
+      // nhà
+      const home = WORLD.home, [hx, hy] = toScreen(home.x + 0.5, home.y + 0.5), pulse = 0.5 + 0.5 * Math.sin(t / 380);
       const g = ctx.createRadialGradient(hx, hy, 0, hx, hy, z * (1.1 + pulse * 0.5));
       g.addColorStop(0, 'rgba(255,225,120,.9)'); g.addColorStop(1, 'rgba(255,225,120,0)');
       ctx.fillStyle = g; ctx.fillRect(hx - z * 2, hy - z * 2, z * 4, z * 4);
       badge(home.x, home.y, '🏠', '#ffd25a', false);
+      // đội đang đi (có đồng đội nối đuôi theo lộ trình)
+      if (party && route && m) {
+        const s = Math.max(5, Math.min(9, z * 0.2)), size = L.squadSize;
+        for (let i = size - 1; i >= 0; i--) {
+          const q = i === 0 ? party : along(route, f - (i * Math.max(0.012, 0.35 / Math.max(1, route.cost)))), [qx, qy] = toScreen(q.x, q.y);
+          figure(qx, qy - s * 0.4 + Math.abs(Math.sin(t / 130 + i)) * -2, s, i === 0 ? '#ffd25a' : ['#8fd4ff', '#9be58a', '#f2a0d8', '#ffb070'][(i - 1) % 4]!);
+        }
+        const [px, py] = toScreen(party.x, party.y), left = Math.max(0, Math.ceil((m.endsAt - nowMs) / 1000)), label = `${size > 1 ? `${size} người` : 'Solo'} · ${mmss(left)}`;
+        ctx.font = 'bold 11px system-ui, sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,10,.9)'; ctx.fillStyle = '#ffd25a';
+        ctx.strokeText(label, px, py - s * 3.4); ctx.fillText(label, px, py - s * 3.4);
+      }
+      // nhãn khu khi zoom xa
+      if (z < FX.labelZoom) {
+        ctx.font = `bold ${Math.round(Math.max(11, Math.min(17, z * 0.9)))}px system-ui, sans-serif`; ctx.lineWidth = 4; ctx.globalAlpha = 0.85;
+        for (const zl of ZLABEL) {
+          const cx = WORLD.cols >> 1, i = idx(cx, Math.min(WORLD.rows - 1, Math.round(zl.y)));
+          if (!seen.has(i) && !sig.has(i)) continue;
+          const [sx, sy] = toScreen(WORLD.cols / 2, zl.y);
+          ctx.strokeStyle = 'rgba(5,7,10,.85)'; ctx.fillStyle = zl.color === '#000' ? '#fff' : '#e8efe2'; ctx.strokeText(zl.name, sx, sy); ctx.fillText(zl.name, sx, sy);
+        }
+        ctx.globalAlpha = 1;
+      }
+      // gợn sóng khi bấm
+      for (let k = ripples.length - 1; k >= 0; k--) {
+        const rp = ripples[k], a = (nowMs - rp.t0) / FX.rippleMs;
+        if (a >= 1) { ripples.splice(k, 1); continue; }
+        const [sx, sy] = toScreen(rp.x, rp.y); ctx.strokeStyle = `rgba(255,236,160,${0.8 * (1 - a)})`; ctx.lineWidth = 2.5 * (1 - a) + 0.5; ctx.beginPath(); ctx.arc(sx, sy, 6 + a * z * 0.9, 0, 7); ctx.stroke();
+      }
+      // màu theo giờ ngày-đêm
+      const light = lightAt(useGameStore.getState().game.cycle.t);
+      if (light < 0.98) { ctx.fillStyle = `rgba(8,14,44,${(1 - light) * 0.5})`; ctx.fillRect(0, 0, w, h); if (light > 0.3 && light < 0.8) { ctx.fillStyle = `rgba(255,130,50,${0.07 * (1 - Math.abs(light - 0.55) * 4)})`; ctx.fillRect(0, 0, w, h); } }
       drawMini();
     };
-    const loop = (t: number) => { draw(t); raf = requestAnimationFrame(loop); };
-    raf = requestAnimationFrame(loop);
 
-    // Chuột + cảm ứng qua Pointer Events
+    /** Vòng lặp: chỉ vẽ khi tab hiện; đang tương tác/đi bộ thì mượt, rảnh thì ~15fps cho hiệu ứng nền. */
+    const loop = (t: number) => {
+      raf = requestAnimationFrame(loop);
+      if (document.hidden) return;
+      const L = live.current, dt = Math.min(50, t - lastT || 16); lastT = t;
+      let moving = ptr.size > 0 || ripples.length > 0 || !!L.world.march;
+      if (Math.abs(v.vx) + Math.abs(v.vy) > 0.0005 && ptr.size === 0) { v.cx += v.vx * dt; v.cy += v.vy * dt; const k = Math.pow(FX.friction, dt); v.vx *= k; v.vy *= k; clamp(); moving = true; }
+      if (goal) { const k = Math.min(1, dt * 0.012); v.cx += (goal.x - v.cx) * k; v.cy += (goal.y - v.cy) * k; clamp(); moving = true; if (Math.hypot(goal.x - v.cx, goal.y - v.cy) < 0.02) goal = null; }
+      const sg = `${L.selId}|${L.cell?.x},${L.cell?.y}|${L.world.march?.endsAt}|${L.pois.length}`;
+      if (sg !== prevSig || L.world.explored !== seenFor || L.world.seen !== sigFor || L.world.poi !== lastPoi) { prevSig = sg; lastPoi = L.world.poi; need = true; }
+      if (need || moving || t - lastDraw > 66) { lastDraw = t; need = false; draw(t); }
+    };
+    let lastPoi: unknown = null;
+    raf = requestAnimationFrame(loop);
+    const vis = () => { need = true; };
+    document.addEventListener('visibilitychange', vis);
+
+    /* ---------- Chuột + cảm ứng (Pointer Events) ---------- */
     const ptr = new Map<number, { x: number; y: number }>();
-    let moved = 0, pinch = 0, lastMove = 0;
-    const zoomAt = (sx: number, sy: number, f: number) => {
+    let moved = 0, pinch = 0, lastMove = 0, lastTap = { t: 0, x: 0, y: 0 };
+    const zoomAt = (sx: number, sy: number, k: number) => {
       const [wx, wy] = toWorld(sx, sy);
-      v.zoom *= f; clamp();
-      v.cx = wx - (sx - w / 2) / v.zoom; v.cy = wy - (sy - h / 2) / v.zoom; clamp();
+      v.zoom *= k; clamp();
+      v.cx = wx - (sx - w / 2) / v.zoom; v.cy = wy - (sy - h / 2) / v.zoom; clamp(); need = true;
     };
     const pos = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
     const spread = () => { const [a, b] = [...ptr.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+    /** Thứ nằm dưới điểm (wx,wy): nhà / điểm đã thấy / ô đã khám phá đi được. */
+    const hit = (wx: number, wy: number) => {
+      const L = live.current, reach = Math.max(0.7, 22 / v.zoom);
+      if (Math.hypot(wx - WORLD.home.x - 0.5, wy - WORLD.home.y - 0.5) < reach) return { home: true as const };
+      let best: Poi | null = null, bd = reach;
+      for (const q of L.pois) { const d = Math.hypot(wx - q.x - 0.5, wy - q.y - 0.5); if (d < bd && sig.has(idx(q.x, q.y))) { best = q; bd = d; } }
+      if (best) return { poi: best };
+      const cx = Math.floor(wx), cy = Math.floor(wy);
+      if (cx >= 0 && cy >= 0 && cx < WORLD.cols && cy < WORLD.rows && seen.has(idx(cx, cy)) && routeTo(cx, cy)) return { cell: { x: cx, y: cy } };
+      return {};
+    };
+    const hover = (e: PointerEvent) => {
+      const p = pos(e), [wx, wy] = toWorld(p.x, p.y), r = hit(wx, wy);
+      canvas.style.cursor = ptr.size ? 'grabbing' : r.home || r.poi || r.cell ? 'pointer' : 'grab';
+      if (e.pointerType !== 'mouse' || ptr.size) { tip.style.display = 'none'; return; }
+      let txt = '';
+      if (r.home) txt = '🏠 Căn cứ của bạn';
+      else if (r.poi) txt = seen.has(idx(r.poi.x, r.poi.y)) ? `${r.poi.icon ?? POI_KIND[r.poi.kind].icon} ${r.poi.name}` : '❓ Tín hiệu chưa rõ';
+      else if (r.cell) txt = `${['Đất trống', 'Phế tích', 'Rừng', 'Nước'][TERRAIN[idx(r.cell.x, r.cell.y)]]}${ROAD[idx(r.cell.x, r.cell.y)] ? ' · đường nhựa' : ''} · bấm để đi`;
+      tip.style.display = txt ? 'block' : 'none'; tip.textContent = txt; tip.style.transform = `translate(${p.x + 14}px, ${p.y + 14}px)`;
+    };
     const down = (e: PointerEvent) => {
       canvas.setPointerCapture(e.pointerId); ptr.set(e.pointerId, pos(e));
-      v.vx = v.vy = 0;
-      if (ptr.size === 1) moved = 0;
+      v.vx = v.vy = 0; goal = null; tip.style.display = 'none';
+      if (ptr.size === 1) { moved = 0; canvas.style.cursor = 'grabbing'; }
       if (ptr.size === 2) { pinch = spread(); moved = 99; }
     };
     const move = (e: PointerEvent) => {
-      const prev = ptr.get(e.pointerId); if (!prev) return;
+      const prev = ptr.get(e.pointerId);
+      if (!prev) return hover(e);
       const cur = pos(e); ptr.set(e.pointerId, cur);
       if (ptr.size === 1) {
         moved += Math.abs(cur.x - prev.x) + Math.abs(cur.y - prev.y);
-        if (moved > 8) {
+        if (moved > FX.dragPx) {
           const dx = -(cur.x - prev.x) / v.zoom, dy = -(cur.y - prev.y) / v.zoom;
           v.cx += dx; v.cy += dy; clamp();
           const dt = Math.max(1, e.timeStamp - lastMove); lastMove = e.timeStamp;
@@ -268,37 +480,47 @@ export function MapScreen() {
     };
     const up = (e: PointerEvent) => {
       const was = ptr.size, p = ptr.get(e.pointerId); ptr.delete(e.pointerId);
+      if (e.pointerType === 'mouse') hover(e);
       if (was !== 1 || !p) return;
-      if (moved > 8) { if (e.timeStamp - lastMove > 80) v.vx = v.vy = 0; return; }
-      const L = live.current, [wx, wy] = toWorld(p.x, p.y), reach = Math.max(0.7, 22 / v.zoom);
-      if (Math.hypot(wx - WORLD.home.x - 0.5, wy - WORLD.home.y - 0.5) < reach) return L.onHome();
-      const seen = new Set(L.world.seen);
-      let best: Poi | null = null, bd = reach;
-      for (const q of L.pois) {
-        const d = Math.hypot(wx - q.x - 0.5, wy - q.y - 0.5);
-        if (d < bd && seen.has(idx(q.x, q.y))) { best = q; bd = d; }
-      }
-      L.onSelect(best ? best.id : null);
+      if (moved > FX.dragPx) { if (e.timeStamp - lastMove > 80) v.vx = v.vy = 0; return; }
+      const L = live.current, [wx, wy] = toWorld(p.x, p.y);
+      ripples.push({ x: wx, y: wy, t0: Date.now() }); need = true;
+      if (e.timeStamp - lastTap.t < FX.dblMs && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 24) { goal = { x: wx, y: wy }; lastTap.t = 0; return; }
+      lastTap = { t: e.timeStamp, x: p.x, y: p.y };
+      const r = hit(wx, wy);
+      if (r.home) return L.onHome();
+      if (r.poi) return L.onPick(r.poi.id, null);
+      L.onPick(null, r.cell ?? null);
     };
-    const wheel = (e: WheelEvent) => { e.preventDefault(); const r = canvas.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015)); };
+    const leave = () => { tip.style.display = 'none'; };
+    const wheel = (e: WheelEvent) => { e.preventDefault(); const r = canvas.getBoundingClientRect(); goal = null; zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015)); };
+    const cancel = (e: PointerEvent) => { ptr.delete(e.pointerId); };
     canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move);
-    canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', (e) => ptr.delete(e.pointerId));
+    canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', cancel); canvas.addEventListener('pointerleave', leave);
     canvas.addEventListener('wheel', wheel, { passive: false });
-    return () => { cancelAnimationFrame(raf); ro.disconnect(); canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('wheel', wheel); mc.removeEventListener('pointerdown', miniDown); mc.removeEventListener('pointermove', miniMove); };
+    const zoomEv = () => { need = true; };
+    box.addEventListener('wm-redraw', zoomEv);
+    return () => {
+      cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener('visibilitychange', vis); box.removeEventListener('wm-redraw', zoomEv);
+      canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up);
+      canvas.removeEventListener('pointercancel', cancel); canvas.removeEventListener('pointerleave', leave); canvas.removeEventListener('wheel', wheel);
+      mc.removeEventListener('pointerdown', miniDown); mc.removeEventListener('pointermove', miniMove); chunks.clear();
+    };
   }, []);
 
-  const zoomBy = (f: number) => { view.current.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, view.current.zoom * f)); };
+  const zoomBy = (f: number) => { view.current.zoom = Math.max(BALANCE.mapFx.zoomMin, Math.min(BALANCE.mapFx.zoomMax, view.current.zoom * f)); };
   const sel = pois.find((p) => p.id === selId);
   const report = world.report;
 
   return (
     <div className="wm" ref={wrap}>
       <canvas ref={cv} className="wm-canvas" />
+      <div className="wm-tip" ref={tipEl} />
       <div className="wm-tools">
         <button className="btn primary" onClick={() => setTab('base')}>🏠 Về nhà</button>
         <span className="grow" />
         <button className="btn" aria-label="Trinh sát" onClick={() => setScoutOpen((v) => !v)}>🔭</button>
-        <button className="btn" aria-label="Lãnh thổ liên minh" onClick={() => { setPanel((v) => !v); setSelId(null); }}>🏛️</button>
+        <button className="btn" aria-label="Lãnh thổ liên minh" onClick={() => { setPanel((v) => !v); setSelId(null); setCell(null); }}>🏛️</button>
         <button className="btn" aria-label="Phóng to" onClick={() => zoomBy(1.3)}>＋</button>
         <button className="btn" aria-label="Thu nhỏ" onClick={() => zoomBy(1 / 1.3)}>－</button>
         <button className="btn" aria-label="Về vị trí nhà" onClick={() => { view.current.cx = WORLD.home.x + 0.5; view.current.cy = WORLD.home.y + 0.5; view.current.vx = view.current.vy = 0; }}>🎯</button>
@@ -318,9 +540,10 @@ export function MapScreen() {
       )}
       <div className="wm-contrib" title="Điểm đóng góp liên minh">🚩 {world.contrib}</div>
 
-      {march && !arrived && (
+      {march && !arrived && !(walkCell && now >= march.endsAt) && (
         <div className="wm-sheet wm-march">
-          🚶 Đang đi tới <b>{target?.name ?? '...'}</b> · còn <b>{mmss(Math.max(0, Math.ceil((march.endsAt - now) / 1000)))}</b>
+          🚶 Đang đi tới <b>{walkCell ? `ô (${walkCell.x}, ${walkCell.y})` : target?.name ?? '...'}</b> · còn <b>{mmss(Math.max(0, Math.ceil((march.endsAt - now) / 1000)))}</b>
+          <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => { if (confirm('Hủy chuyến đi? Năng lượng đã tốn sẽ không được hoàn lại.')) act.endWalk(); }}>✕ Hủy</button>
         </div>
       )}
       {arrived && target && (hideArrival
@@ -338,6 +561,7 @@ export function MapScreen() {
           }}
         />
       )}
+      {cell && !sel && !report && !march && <CellSheet x={cell.x} y={cell.y} energy={energy} onGo={() => { act.walkTo(cell.x, cell.y); setCell(null); }} onClose={() => setCell(null)} />}
       {sel && !report && !march && !isExplored(world, sel.x, sel.y) && (
         <UnknownSheet poi={sel} energy={energy} boost={inMyTerritory(sel.x, sel.y, terr.allianceId)} onGo={() => setPick(sel)} onClose={() => setSelId(null)} />
       )}
@@ -367,6 +591,17 @@ export function MapScreen() {
   );
 }
 
+function CellSheet({ x, y, energy, onGo, onClose }: { x: number; y: number; energy: number; onGo: () => void; onClose: () => void }) {
+  const radio = useGame(fxRadioTrip), cost = tripEnergy({ x, y }), boost = useGame((g) => inMyTerritory(x, y, g.territory.allianceId));
+  return (
+    <div className="wm-sheet">
+      <div className="row between"><b>📍 Ô ({x}, {y}) · {zoneAt(x, y).name}</b><button className="btn" aria-label="Đóng" onClick={onClose}>✕</button></div>
+      <p>Thời gian đi: <b>{mmss(tripSec({ x, y }, boost, radio))}</b> · Tốn <b>⚡{cost}</b></p>
+      <button className="btn primary block" disabled={energy < cost} onClick={onGo}>{energy < cost ? 'Hết năng lượng' : `🚶 Đi tới đây  ⚡−${cost}`}</button>
+    </div>
+  );
+}
+
 function UnknownSheet({ poi, energy, boost, onGo, onClose }: { poi: Poi; energy: number; boost: boolean; onGo: () => void; onClose: () => void }) {
   const radio = useGame(fxRadioTrip), go = POI_KIND[poi.kind].attackable, cost = tripEnergy(poi);
   return (
@@ -374,7 +609,7 @@ function UnknownSheet({ poi, energy, boost, onGo, onClose }: { poi: Poi; energy:
       <div className="row between"><b>❓ Tín hiệu chưa rõ</b><button className="btn" aria-label="Đóng" onClick={onClose}>✕</button></div>
       <p className="muted">Cấp và phần thưởng chỉ hiện sau khi bạn đến khám phá.</p>
       <p>Khoảng cách: <b>{Math.round(distanceOf(poi))} ô</b>{go && <> · Thời gian đi: <b>{mmss(tripSec(poi, boost, radio))}</b> · Tốn <b>⚡{cost}</b></>}</p>
-      {go ? <button className="btn primary block" disabled={energy < cost} onClick={onGo}>{energy < cost ? 'Hết năng lượng' : `Chọn đoàn & xuất phát  ⚡−${cost}`}</button> : <p className="small" style={{ color: 'var(--warn)' }}>Cần đến gần để khám phá.</p>}
+      {go ? <button className="btn primary block" disabled={energy < cost} onClick={onGo}>{energy < cost ? 'Hết năng lượng' : `Đi · chọn đoàn  ⚡−${cost}`}</button> : <p className="small" style={{ color: 'var(--warn)' }}>Cần đến gần để khám phá.</p>}
     </div>
   );
 }
@@ -409,7 +644,7 @@ function PoiSheet({ poi, day, energy, world, now, boost, onGo, onPeek, onClose }
             <div className="small" style={{ color: 'var(--warn)' }}>🔒 Mở khóa ở Ngày {def.minDay}</div>
           ) : (
             <button className="btn primary block" disabled={empty || energy < cost} onClick={onGo}>
-              {empty ? 'Đã cạn' : energy < cost ? 'Hết năng lượng' : `Chọn đoàn & xuất phát  ⚡−${cost}`}
+              {empty ? 'Đã cạn' : energy < cost ? 'Hết năng lượng' : `🚶 Đi · chọn đoàn  ⚡−${cost}`}
             </button>
           )}
         </>

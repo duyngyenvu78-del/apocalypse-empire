@@ -397,3 +397,4 @@ button.plot { color: inherit; }
 .tour-ring { position: absolute; border: 2px solid #ffe27a; border-radius: 10px; box-shadow: 0 0 14px #ffe27a88; pointer-events: none; }
 .tour-tip { position: absolute; overflow-y: auto; background: var(--panel); border: 1px solid #ffe27a; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 8px 24px #000a; }
 .tour-tip p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.wm-tip { position: absolute; left: 0; top: 0; display: none; pointer-events: none; padding: 3px 8px; border-radius: 6px; background: rgba(10,14,10,.92); border: 1px solid var(--line); font-size: 12px; white-space: nowrap; z-index: 3; }

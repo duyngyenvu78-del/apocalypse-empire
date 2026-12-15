@@ -1,4 +1,4 @@
-import { MOCK, TERRITORY, ZONES, ZONE_RING, type ZoneDef } from '@/core/balance';
+import { BALANCE, MOCK, TERRITORY, ZONES, ZONE_RING, type ZoneDef } from '@/core/balance';
 import { seededRng } from '@/core/rng';
 import type { LootEntry } from '@/core/types';
 import { LOCATIONS } from './locations';
@@ -212,3 +212,86 @@ export const TERRITORY_MAP: readonly number[] = Array.from({ length: WORLD.cols 
   return best;
 });
 export const territoryAt = (x: number, y: number): Territory | null => TERRITORIES[TERRITORY_MAP[idx(x, y)]] ?? null;
+
+/* ------------------------- đường đi, đường nhựa, vật cản ------------------------- */
+const hash = (x: number, y: number, salt = 0): number => {
+  let h = (Math.imul(x + 1, 374761393) ^ Math.imul(y + 1, 668265263) ^ Math.imul(WORLD.seed + salt, 2246822519)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+export const cellHash = hash;
+const inb = (x: number, y: number) => x >= 0 && y >= 0 && x < WORLD.cols && y < WORLD.rows;
+const NB: readonly [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+
+/** Đường nhựa nối các điểm (sinh từ seed, đồng nhất mọi máy). 1 = đường. */
+export const ROAD: Uint8Array = new Uint8Array(WORLD.cols * WORLD.rows);
+/** Đổ nát chắn đường (không đi qua được). 1 = chặn. */
+export const BLOCK: Uint8Array = new Uint8Array(WORLD.cols * WORLD.rows);
+
+const MULT = BALANCE.world;
+const stepMult = (i: number): number => {
+  const t = TERRAIN[i];
+  if (t === 3 || BLOCK[i]) return Infinity;
+  if (ROAD[i]) return MULT.roadMult;
+  return t === 1 ? MULT.ruinMult : t === 2 ? MULT.forestMult : 1;
+};
+
+/** A* 8 hướng. Trả về danh sách ô [x,y] từ ô đầu tới ô cuối và tổng "chi phí ô" (đã nhân địa hình), hoặc null nếu bị chặn. */
+export function findPath(sx: number, sy: number, tx: number, ty: number): { path: [number, number][]; cost: number; cum: number[] } | null {
+  if (!inb(sx, sy) || !inb(tx, ty)) return null;
+  const N = WORLD.cols * WORLD.rows, g = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), closed = new Uint8Array(N);
+  const open: number[] = [], f = new Float32Array(N);
+  const h = (x: number, y: number) => Math.max(Math.abs(x - tx), Math.abs(y - ty)) * MULT.roadMult * 0.95 + (Math.SQRT2 - 1) * Math.min(Math.abs(x - tx), Math.abs(y - ty)) * MULT.roadMult * 0.95;
+  const s = idx(sx, sy), t = idx(tx, ty);
+  g[s] = 0; f[s] = h(sx, sy); open.push(s);
+  while (open.length) {
+    let bi = 0;
+    for (let k = 1; k < open.length; k++) if (f[open[k]] < f[open[bi]]) bi = k;
+    const c = open[bi]; open[bi] = open[open.length - 1]; open.pop();
+    if (c === t) break;
+    if (closed[c]) continue;
+    closed[c] = 1;
+    const cx = c % WORLD.cols, cy = (c - cx) / WORLD.cols;
+    for (const [dx, dy] of NB) {
+      const nx = cx + dx, ny = cy + dy;
+      if (!inb(nx, ny)) continue;
+      const n = idx(nx, ny), m = n === t || n === s ? 1 : stepMult(n);
+      if (m === Infinity || closed[n]) continue;
+      if (dx && dy && (stepMult(idx(cx + dx, cy)) === Infinity || stepMult(idx(cx, cy + dy)) === Infinity)) continue; // không cắt góc vật cản
+      const ng = g[c] + (dx && dy ? Math.SQRT2 : 1) * m;
+      if (ng < g[n]) { g[n] = ng; from[n] = c; f[n] = ng + h(nx, ny); open.push(n); }
+    }
+  }
+  if (g[t] === Infinity) return null;
+  const path: [number, number][] = [];
+  for (let c = t; c !== -1; c = from[c]) path.push([c % WORLD.cols, Math.floor(c / WORLD.cols)]);
+  path.reverse();
+  return { path, cost: g[t], cum: path.map(([x, y]) => g[idx(x, y)]) };
+}
+
+(function buildRoads() {
+  const hubs: { x: number; y: number }[] = [{ x: WORLD.home.x, y: WORLD.home.y }, ...OFFLINE_POIS.map((p) => ({ x: p.x, y: p.y }))];
+  // Nối từng điểm với điểm gần nhất đã nằm trong mạng (kiểu cây khung), bắt đầu từ nhà.
+  const inNet = [hubs[0]], rest = hubs.slice(1);
+  while (rest.length) {
+    let bi = 0, bj = 0, bd = Infinity;
+    rest.forEach((r, i) => inNet.forEach((n, j) => { const d = Math.hypot(r.x - n.x, r.y - n.y); if (d < bd) { bd = d; bi = i; bj = j; } }));
+    const a = rest.splice(bi, 1)[0], b = inNet[bj];
+    if (bd <= 22) { const r = findPath(a.x, a.y, b.x, b.y); if (r) for (const [x, y] of r.path) ROAD[idx(x, y)] = 1; }
+    inNet.push(a);
+  }
+  const keep = new Set<number>([idx(WORLD.home.x, WORLD.home.y), ...OFFLINE_POIS.map((p) => idx(p.x, p.y))]);
+  for (let y = 0; y < WORLD.rows; y++) for (let x = 0; x < WORLD.cols; x++) {
+    const i = idx(x, y);
+    if (TERRAIN[i] === 1 && !ROAD[i] && hash(x, y, 5) < MULT.rubbleChance && !keep.has(i)
+      && !OFFLINE_POIS.some((p) => Math.abs(p.x - x) <= 1 && Math.abs(p.y - y) <= 1) && Math.abs(x - WORLD.home.x) + Math.abs(y - WORLD.home.y) > 4) BLOCK[i] = 1;
+  }
+})();
+
+const routeCache = new Map<number, ReturnType<typeof findPath>>();
+/** Lộ trình từ nhà tới (x,y), có cache. */
+export function routeTo(x: number, y: number): ReturnType<typeof findPath> {
+  const k = idx(x, y);
+  if (!routeCache.has(k)) routeCache.set(k, findPath(WORLD.home.x, WORLD.home.y, x, y));
+  return routeCache.get(k) ?? null;
+}

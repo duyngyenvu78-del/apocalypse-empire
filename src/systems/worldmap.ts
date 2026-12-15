@@ -7,7 +7,7 @@ import type { GameState, WorldReport, WorldState } from '@/core/types';
 import { fxRadioTrip } from './buildings';
 import { combatOf } from './gear';
 import { ZONES } from '@/core/balance';
-import { POI_KIND, type Poi, WORLD, idx, zoneAt, zoneIndexAt } from '@/data/worldMap';
+import { POI_KIND, type Poi, WORLD, idx, routeTo, zoneAt, zoneIndexAt } from '@/data/worldMap';
 import { rollWeaponDrop } from './expedition';
 import { inMyTerritory, nestContribution } from './territory';
 
@@ -58,10 +58,13 @@ export function stockOf(w: WorldState, p: Poi, now = Date.now()): { left: number
 export const respawnSec = (p: Poi, mine = false): number => Math.round((W.respawnBase + W.respawnPerLevel * p.level) * (mine ? 1 - TERRITORY.respawnCut : 1));
 export const poiInMyTerritory = (s: GameState, p: Poi): boolean => inMyTerritory(p.x, p.y, s.territory.allianceId);
 
-export const distanceOf = (p: Poi): number => Math.hypot(p.x - WORLD.home.x, p.y - WORLD.home.y);
+type Pt = { x: number; y: number };
+export const distanceOf = (p: Pt): number => Math.hypot(p.x - WORLD.home.x, p.y - WORLD.home.y);
+/** Chi phí lộ trình A* (ô quy đổi theo địa hình); không có đường thì dùng đường chim bay ×1.5. */
+export const routeCost = (p: Pt): number => routeTo(p.x, p.y)?.cost ?? distanceOf(p) * 1.5;
 /** `mine`: điểm nằm trong lãnh thổ liên minh của bạn → đi nhanh hơn. */
-export const tripSec = (p: Poi, mine = false, radio = 0): number => Math.max(W.minSec, Math.round(distanceOf(p) * W.secPerCell * (mine ? 1 - TERRITORY.tripCut : 1) * (1 - radio)));
-export const tripEnergy = (p: Poi): number => W.energyCost + Math.floor(distanceOf(p) / W.farDistance);
+export const tripSec = (p: Pt, mine = false, radio = 0): number => Math.max(W.minSec, Math.round(routeCost(p) * W.secPerCell * (mine ? 1 - TERRITORY.tripCut : 1) * (1 - radio)));
+export const tripEnergy = (p: Pt): number => W.energyCost + Math.floor(distanceOf(p) / W.farDistance);
 export const dangerOf = (p: Poi, day: number): number => POI_KIND[p.kind].danger * zoneAt(p.x, p.y).danger * (1 + W.dangerPerDay * (day - 1));
 export const skullsOf = (danger: number): number => Math.max(1, Math.min(5, Math.round(danger * 1.3)));
 export interface Guardian { id: string; name: string; icon: string; count: number }
@@ -181,3 +184,28 @@ export function finishTrip(s: GameState, poi: Poi, now = Date.now(), rng: Rng = 
 }
 
 export const dismissReport = (s: GameState): Result => ok({ ...s, world: { ...s.world, report: null } });
+
+export const cellId = (x: number, y: number): string => `cell:${x},${y}`;
+export const parseCell = (id: string): Pt | null => { const m = /^cell:(\d+),(\d+)$/.exec(id); return m ? { x: +m[1], y: +m[2] } : null; };
+
+/** Đi tới một ô đã khám phá (không giao tranh). Đến nơi thì mở sương mù quanh đó. */
+export function startWalk(s: GameState, x: number, y: number, now = Date.now()): Result {
+  if (s.run) return fail('Bạn đang trong một chuyến đi.');
+  if (s.world.march) return fail('Bạn đang trên đường rồi.');
+  if (!isExplored(s.world, x, y)) return fail('Chỉ đi được tới ô đã khám phá.');
+  if (!routeTo(x, y)) return fail('Không có đường tới đó.');
+  const cost = tripEnergy({ x, y });
+  if (s.energy < cost) return fail(`Cần ${cost} ⚡ năng lượng.`);
+  const sec = tripSec({ x, y }, inMyTerritory(x, y, s.territory.allianceId), fxRadioTrip(s));
+  return ok({ ...s, energy: s.energy - cost, world: { ...s.world, report: null, march: { poiId: cellId(x, y), startedAt: now, endsAt: now + sec * 1000 } } });
+}
+
+/** Hủy chuyến đang đi (không hoàn năng lượng) hoặc kết thúc chuyến đi bộ tới ô khi đã tới nơi. */
+export function endWalk(s: GameState, now = Date.now()): Result {
+  const m = s.world.march;
+  if (!m) return fail('Không có chuyến đi.');
+  const c = parseCell(m.poiId);
+  if (c && now >= m.endsAt) return ok({ ...s, world: { ...s.world, march: null, ...revealAll(s.world, c.x, c.y, W.revealPath + 1 + s.world.tower) } }, '📍 Đội đã tới nơi.');
+  if (now >= m.endsAt) return fail('Đã tới nơi, hãy vào trong.');
+  return ok({ ...s, world: { ...s.world, march: null } }, 'Đã hủy chuyến đi.');
+}
