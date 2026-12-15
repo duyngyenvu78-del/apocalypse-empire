@@ -2,7 +2,7 @@ import { CHESTS, TIER_ORDER, type ChestId, type QuestReward } from '@/core/balan
 import { weightedPick, type Rng } from '@/core/rng';
 import { addResources, addWeapon } from '@/core/stateUtils';
 import type { GameState, ResourceId, WeaponTier } from '@/core/types';
-import { WEAPONS } from '@/data/weapons';
+import { GEAR_INFO, WEAPONS } from '@/data/weapons';
 
 /** Một món rơi ra từ rương / phần thưởng (để UI hiện hiệu ứng mở rương). */
 export interface Drop { kind: 'weapon' | 'res' | 'gold' | 'gems'; id: string; n: number; tier?: WeaponTier }
@@ -35,7 +35,7 @@ export function openChest(s: GameState, id: ChestId, rng: Rng = Math.random): { 
     tier = weightedPick(rng, hi, (t) => def.tiers[t] ?? 0);
     hitPity = true;
   }
-  const pool = WEAPONS.filter((w) => w.tier === tier && w.slot !== 'consumable');
+  const pool = WEAPONS.filter((w) => w.tier === tier && w.slot !== 'consumable' && (def.heavyOnly ? !!GEAR_INFO[w.tpl]?.heavy : true));
   const w = pool[Math.floor(rng() * pool.length)]!;
   const drops: Drop[] = [{ kind: 'weapon', id: w.id, n: 1, tier }];
   let next: GameState = { ...s, weapons: addWeapon(s.weapons, w.id) };

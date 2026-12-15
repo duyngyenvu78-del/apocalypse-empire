@@ -29,6 +29,10 @@ function Leaderboard() {
   const podium = [rows[1], rows[0], rows[2]]; // Bạc – Vàng – Đồng (Top 1 ở giữa)
   const place = [2, 1, 3];
   const medal = ['🥈', '🥇', '🥉'];
+  /** Người chơi thật: ảnh tài khoản + trang phục đang mặc; người khác/bot: ảnh (nếu có) hoặc chân dung nhân vật. */
+  const ava = (e: LeaderboardEntry, size: number) => e.playerId === me
+    ? <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} size={size} />
+    : <Avatar frameId={e.frameId} characterId={e.characterId} imageUrl={e.avatarUrl} size={size} />;
   const lvOf = (e: LeaderboardEntry) => e.level ?? Math.max(1, Math.round(e.bestDay * 1.1));
   return (
     <>
@@ -36,7 +40,7 @@ function Leaderboard() {
         {podium.map((e, i) => e && (
           <div key={e.playerId} className={`pod p${place[i]} ${e.playerId === me ? 'me' : ''}`}>
             <span className="pod-medal">{medal[i]}</span>
-            <Avatar frameId={e.frameId} characterId={e.characterId} size={place[i] === 1 ? 72 : 56} />
+            {ava(e, place[i] === 1 ? 72 : 56)}
             <b className="pod-name">{e.name}</b>
             <span className="muted">⭐ Cấp {lvOf(e)}</span>
             <span className="power">💪 {fmt(e.power ?? 0)}</span>
@@ -49,7 +53,7 @@ function Leaderboard() {
         {rows.slice(3).map((e, i) => (
           <div className={`item rank-row ${e.playerId === me ? 'me' : ''}`} key={e.playerId}>
             <span className="rank-no">{i + 4}</span>
-            <Avatar frameId={e.frameId} characterId={e.characterId} size={42} />
+            {ava(e, 42)}
             <div className="grow">
               <b>{e.name}</b>{e.playerId === me && <span className="muted"> · bạn</span>}
               <div className="muted">⭐ Cấp {lvOf(e)} · <span className="power">💪 {fmt(e.power ?? 0)}</span></div>
@@ -62,7 +66,7 @@ function Leaderboard() {
       {rows.length > 0 && (
         <div className="rank-pin">
           <span className="rank-no">{myIdx >= 0 ? `#${myIdx + 1}` : '50+'}</span>
-          <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} size={38} />
+          <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} size={38} />
           <div className="grow"><b>{g.profile.name}</b> <span className="muted">· Bạn</span><div className="muted">⭐ Cấp {levelOfXp(g.xp).level} · 💪 {fmt(powerOf(g))}</div></div>
           <b style={{ color: 'var(--accent)' }}>Ngày {g.bestDay}</b>
         </div>
@@ -93,7 +97,7 @@ function Alliances() {
     <>
       <div className="card">
         <div className="who">
-          <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} size={48} />
+          <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} size={48} />
           <div className="grow">
             <b>{g.profile.name}</b>
             <div className="muted">{mine ? `Liên minh: ${mine.name}` : 'Chưa có liên minh'}</div>

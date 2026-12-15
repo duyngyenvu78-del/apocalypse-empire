@@ -295,6 +295,8 @@ export interface GearTemplate {
   atk?: number; speed?: number; range?: number; dur?: number; ammo?: boolean;
   crit?: number; stun?: number; pierce?: number; fire?: number; bleed?: number;
   def?: number; dodge?: number; regen?: number; heal?: number; move?: number;
+  /** Súng hạng nặng: mở mua muộn hơn vài cấp, chỉ rơi từ Rương Vũ Khí Hạng Nặng. */
+  heavy?: boolean;
 }
 export const GEAR = {
   tierSuffix: { basic: 'Cũ', intermediate: 'Quân Dụng', advanced: 'Chiến Thuật', rare: 'Huyền Thoại', mythic: 'Thần Thoại' } as Record<WeaponTier, string>,
@@ -312,6 +314,11 @@ export const GEAR = {
     { id: 'bow', slot: 'ranged', name: 'Cung', icon: '🏹', look: 'gun', price: 250, atk: 12, speed: 1.2, range: 5, dur: 50, crit: 0.15, bleed: 0.2 },
     { id: 'crossbow', slot: 'ranged', name: 'Nỏ Liên Châu', icon: '🎯', look: 'gun', price: 270, atk: 14, speed: 1.1, range: 5, dur: 55, crit: 0.12, pierce: 0.25, stun: 0.05 },
     { id: 'flare', slot: 'ranged', name: 'Súng Hiệu Lửa', icon: '🎇', look: 'gun', price: 280, atk: 11, speed: 0.9, range: 4, dur: 55, fire: 0.3, ammo: true },
+    { id: 'ar', slot: 'ranged', name: 'Súng Trường AR', icon: '🔫', look: 'gun', price: 520, atk: 22, speed: 1.5, range: 4, dur: 70, crit: 0.1, pierce: 0.3, ammo: true, heavy: true },
+    { id: 'sniper', slot: 'ranged', name: 'Súng Bắn Tỉa', icon: '🎯', look: 'gun', price: 700, atk: 38, speed: 0.7, range: 6, dur: 55, crit: 0.35, pierce: 0.55, ammo: true, heavy: true },
+    { id: 'hmg', slot: 'ranged', name: 'Súng Máy Hạng Nặng', icon: '🔫', look: 'gun', price: 780, atk: 26, speed: 1.8, range: 4, dur: 90, crit: 0.05, pierce: 0.45, ammo: true, heavy: true },
+    { id: 'rpg', slot: 'ranged', name: 'Súng Phóng Lựu RPG', icon: '🚀', look: 'gun', price: 850, atk: 44, speed: 0.6, range: 5, dur: 50, fire: 0.35, stun: 0.2, ammo: true, heavy: true },
+    { id: 'plasma', slot: 'ranged', name: 'Súng Plasma', icon: '⚡', look: 'gun', price: 900, atk: 32, speed: 1.2, range: 5, dur: 65, crit: 0.15, pierce: 0.65, fire: 0.2, ammo: true, heavy: true },
     { id: 'helm', slot: 'helmet', name: 'Mũ Bảo Hộ', icon: '⛑️', look: 'knife', price: 90, def: 0.03, dur: 80 },
     { id: 'visor', slot: 'helmet', name: 'Mũ Trinh Sát', icon: '🧢', look: 'knife', price: 110, def: 0.01, crit: 0.03, dodge: 0.015, dur: 70 },
     { id: 'vest', slot: 'armor', name: 'Áo Giáp Nhẹ', icon: '🦺', look: 'knife', price: 130, def: 0.04, dodge: 0.01, dur: 80 },
@@ -327,6 +334,7 @@ export const GEAR = {
     { id: 'hatchet', slot: 'sidearm', name: 'Rìu Nhỏ', icon: '🪓', look: 'knife', price: 130, atk: 8, crit: 0.05, stun: 0.06, dur: 80 },
     { id: 'bandage', slot: 'consumable', name: 'Băng Gạc', icon: '🩹', look: 'knife', price: 25, heal: 0.2 },
     { id: 'molotov', slot: 'consumable', name: 'Bom Xăng', icon: '🍾', look: 'knife', price: 40, atk: 14, fire: 1 },
+    { id: 'grenade', slot: 'consumable', name: 'Lựu Đạn Nổ', icon: '💣', look: 'knife', price: 60, atk: 26, fire: 0 },
   ] as GearTemplate[],
   /** Tỉ lệ thành phần nguyên liệu chế tạo theo ô. */
   comp: {
@@ -414,7 +422,7 @@ export const FRAGMENT_DROP = {
 };
 
 /* ============================ RƯƠNG (thưởng nhiệm vụ & cửa hàng) ============================ */
-export type ChestId = 'daily' | 'epic' | 'legend';
+export type ChestId = 'daily' | 'epic' | 'legend' | 'supply' | 'heavy' | 'mythic';
 export interface ChestDef {
   id: ChestId; name: string; icon: string; color: string;
   /** Trọng số rớt bậc trang bị (chỉ bậc có mặt trong bảng mới rớt). */
@@ -423,11 +431,16 @@ export interface ChestDef {
   guarantee?: { tier: WeaponTier; every: number };
   /** Quà kèm theo mỗi lần mở. */
   bonus: { gold?: number; resources: Partial<Record<ResourceId, number>> };
+  /** Chỉ rớt súng hạng nặng (GearTemplate.heavy). */
+  heavyOnly?: boolean;
 }
 export const CHESTS: Record<ChestId, ChestDef> = {
   daily: { id: 'daily', name: 'Rương Tiếp Tế', icon: '📦', color: '#9aa39a', tiers: { basic: 50, intermediate: 35, advanced: 13, rare: 2 }, bonus: { gold: 120, resources: { ammo: 8, medicine: 1 } } },
   epic: { id: 'epic', name: 'Rương Sử Thi', icon: '🎁', color: '#b569e0', tiers: { intermediate: 30, advanced: 55, rare: 14, mythic: 1 }, guarantee: { tier: 'rare', every: 10 }, bonus: { resources: { fragEpic: 3, ammo: 12, medicine: 2 } } },
   legend: { id: 'legend', name: 'Rương Huyền Thoại', icon: '👑', color: '#e0a526', tiers: { advanced: 35, rare: 55, mythic: 10 }, guarantee: { tier: 'mythic', every: 8 }, bonus: { resources: { fragLegend: 3, fragEpic: 4, medicine: 3 } } },
+  supply: { id: 'supply', name: 'Rương Quân Nhu', icon: '🧰', color: '#4aa8ff', tiers: { basic: 25, intermediate: 45, advanced: 26, rare: 4 }, guarantee: { tier: 'advanced', every: 6 }, bonus: { gold: 200, resources: { ammo: 15, medicine: 2, scrap: 10 } } },
+  heavy: { id: 'heavy', name: 'Rương Vũ Khí Hạng Nặng', icon: '💥', color: '#ff7a3a', tiers: { intermediate: 20, advanced: 45, rare: 30, mythic: 5 }, guarantee: { tier: 'rare', every: 8 }, heavyOnly: true, bonus: { resources: { ammo: 30, scrap: 15, fragEpic: 2 } } },
+  mythic: { id: 'mythic', name: 'Rương Thần Thoại', icon: '🔱', color: '#ef4b5f', tiers: { advanced: 15, rare: 62, mythic: 23 }, guarantee: { tier: 'mythic', every: 10 }, bonus: { resources: { fragMythic: 2, fragLegend: 4, medicine: 4 } } },
 };
 
 /* ============================ NHIỆM VỤ: NGÀY / TUẦN / THÀNH TỰU ============================ */

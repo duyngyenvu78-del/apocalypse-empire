@@ -21,6 +21,8 @@ export interface LeaderboardEntry {
   frameId?: string;
   characterId?: string;
   baseId?: string;
+  /** Ảnh đại diện (chỉ URL https ngắn; ảnh data: giữ cục bộ, không đẩy lên BXH). */
+  avatarUrl?: string;
 }
 
 export interface LeaderboardService {

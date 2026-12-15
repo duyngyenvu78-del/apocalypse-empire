@@ -1,4 +1,4 @@
-import { BALANCE, CHESTS, WEAR_SLOTS, maxHpOf } from '@/core/balance';
+import { BALANCE, CHESTS, ENERGY_SHOP, WEAR_SLOTS, fenceSideMaxOf, maxHpOf } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { addResources, addWeapon } from '@/core/stateUtils';
 import type { GameState, ResourceId, WearSlot } from '@/core/types';
@@ -28,12 +28,24 @@ export function buyOffer(s: GameState, offer: ShopOffer, rng: () => number = Mat
   if (offer.reward.kind === 'fullHeal') return buyGemRestore(s, 'heal');
   if (offer.gear && playerLevel(s) < offer.gear.minLevel) return fail(`🔒 Mở mua ở Cấp ${offer.gear.minLevel}.`);
   if (limitLeft(s, offer, now) <= 0) return fail(offer.limit?.per === 'once' ? 'Chỉ mua được một lần.' : 'Hết lượt mua hôm nay. Quay lại vào ngày mai!');
-  const balance = offer.currency === 'gold' ? s.gold : s.gems;
-  if (balance < offer.price) return fail(offer.currency === 'gold' ? 'Không đủ Vàng.' : 'Không đủ Kim cương.');
+  const r0 = offer.reward;
+  if (r0.kind === 'bundle') {
+    // Kiểm tra điều kiện TRƯỚC khi trừ tiền để không mất tiền oan.
+    if (r0.buildCutMin && !r0.gold && !r0.items && !s.buildings.queue) return fail('Không có công trình nào đang xây.');
+    if (r0.renameReset && s.profile.renameCount < 1) return fail('Bạn vẫn còn lượt đổi tên miễn phí.');
+    if (r0.fence && !s.fenceSides.some((h) => fenceSideMaxOf(s.day, s.fenceLv) - h >= 1)) return fail('Tường rào còn nguyên vẹn.');
+  }
+  if (offer.keyCost) {
+    if (s.shop.keys < offer.keyCost) return fail('Không đủ Chìa khóa 🗝️.');
+  } else {
+    const balance = offer.currency === 'gold' ? s.gold : s.gems;
+    if (balance < offer.price) return fail(offer.currency === 'gold' ? 'Không đủ Vàng.' : 'Không đủ Kim cương.');
+  }
   let next: GameState = {
     ...s,
-    gold: offer.currency === 'gold' ? s.gold - offer.price : s.gold,
-    gems: offer.currency === 'gems' ? s.gems - offer.price : s.gems,
+    gold: !offer.keyCost && offer.currency === 'gold' ? s.gold - offer.price : s.gold,
+    gems: !offer.keyCost && offer.currency === 'gems' ? s.gems - offer.price : s.gems,
+    shop: offer.keyCost ? { ...s.shop, keys: s.shop.keys - offer.keyCost } : s.shop,
   };
   if (offer.limit) {
     const date = dayKeyOf(now), bought = s.shop.date === date ? s.shop.bought : {};
@@ -45,7 +57,7 @@ export function buyOffer(s: GameState, offer: ShopOffer, rng: () => number = Mat
       next = { ...next, resources: addResources(next.resources, r.items) };
       break;
     case 'weapon':
-      next = { ...next, weapons: addWeapon(next.weapons, r.weaponId) };
+      for (let i = 0; i < (r.count ?? 1); i++) next = { ...next, weapons: addWeapon(next.weapons, r.weaponId) };
       break;
     case 'gold':
       next = { ...next, gold: next.gold + r.amount };
@@ -62,7 +74,11 @@ export function buyOffer(s: GameState, offer: ShopOffer, rng: () => number = Mat
         gold: next.gold + (b.gold ?? 0),
         resources: b.items ? addResources(next.resources, b.items) : next.resources,
         hp: b.heal ? maxHpOf(next.day) : next.hp,
-        shop: { ...next.shop, sweep: next.shop.sweep + (b.sweep ?? 0), idleBoostUntil: b.boostH ? Math.max(now, next.shop.idleBoostUntil) + b.boostH * 3600_000 : next.shop.idleBoostUntil },
+        energy: b.energy ? Math.min(Math.max(next.energy, ENERGY_SHOP.cap), next.energy + b.energy) : next.energy,
+        fenceSides: b.fence ? next.fenceSides.map((h) => Math.min(fenceSideMaxOf(next.day, next.fenceLv), h + fenceSideMaxOf(next.day, next.fenceLv) * b.fence!)) : next.fenceSides,
+        buildings: b.buildCutMin && next.buildings.queue ? { ...next.buildings, queue: { ...next.buildings.queue, endsAt: Math.max(now, next.buildings.queue.endsAt - b.buildCutMin * 60_000) } } : next.buildings,
+        profile: b.renameReset ? { ...next.profile, renameCount: 0 } : next.profile,
+        shop: { ...next.shop, keys: next.shop.keys + (b.keys ?? 0), sweep: next.shop.sweep + (b.sweep ?? 0), idleBoostUntil: b.boostH ? Math.max(now, next.shop.idleBoostUntil) + b.boostH * 3600_000 : next.shop.idleBoostUntil },
       };
       break;
     }

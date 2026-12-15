@@ -7,9 +7,11 @@ import { useUiStore } from '@/store/uiStore';
 import { playSfx } from '@/audio/audio';
 import type { Drop } from '@/systems/chests';
 import { fmt } from '../format';
+import { ChestArt, GearIcon } from './Icon';
+import type { ReactNode } from 'react';
 
-function label(d: Drop): { icon: string; name: string; color?: string } {
-  if (d.kind === 'weapon') { const w = getWeapon(d.id); return { icon: w.icon, name: w.name, color: d.tier ? TIERS[d.tier].color : undefined }; }
+function label(d: Drop): { icon: ReactNode; name: string; color?: string } {
+  if (d.kind === 'weapon') { const w = getWeapon(d.id); return { icon: <GearIcon tpl={w.tpl} slot={w.slot} tier={w.tier} size={40} />, name: w.name, color: d.tier ? TIERS[d.tier].color : undefined }; }
   if (d.kind === 'gold') return { icon: '🪙', name: 'Vàng' };
   if (d.kind === 'gems') return { icon: '💎', name: 'Kim cương' };
   const r = RESOURCES[d.id as keyof typeof RESOURCES];
@@ -37,7 +39,7 @@ export function ChestReveal() {
   return (
     <div className="reveal-bg" onClick={() => (opened ? show(null) : setStep(reveal.drops.length))}>
       <div className="reveal-box" onClick={(e) => e.stopPropagation()}>
-        <div className={`reveal-chest ${opened ? 'open' : 'shake'}`} style={{ filter: `drop-shadow(0 0 22px ${def?.color ?? '#e0b23c'})` }}>{def?.icon ?? '🎁'}</div>
+        <div className={`reveal-chest ${opened ? 'open' : 'shake'}`}><ChestArt color={def?.color ?? (reveal.chest === null ? '#7bd36b' : '#e0b23c')} size={110} open={opened} /></div>
         {opened && <div className="reveal-rays" style={{ background: `radial-gradient(circle, ${def?.color ?? '#e0b23c'}66, transparent 65%)` }} />}
         <h3>{reveal.title}</h3>
         <div className="reveal-grid">

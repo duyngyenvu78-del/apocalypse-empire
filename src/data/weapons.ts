@@ -28,7 +28,7 @@ function build(t: GearTemplate, tier: WeaponTier, i: number): WeaponDef {
     id: `${t.id}_${tier}`,
     shopGold,
     shopGems: gemPriceOf(Math.ceil(shopGold / BALANCE.goldPerGem)),
-    minLevel: GEAR.shopMinLevel[tier],
+    minLevel: GEAR.shopMinLevel[tier] + (t.heavy ? 3 : 0),
     tpl: t.id,
     slot: t.slot,
     type: t.look,
@@ -125,4 +125,9 @@ export function gearStatParts(w: WeaponDef): string[] {
   if (w.set) p.push(`Bộ ${GEAR.sets[w.set].name}`);
   return p;
 }
+/** Dòng súng hạng nặng (AR, Sniper, HMG, RPG, Plasma). */
+export const isHeavy = (w: WeaponDef): boolean => !!GEAR_INFO[w.tpl]?.heavy;
+export const HEAVY_WEAPONS: WeaponDef[] = WEAPONS.filter(isHeavy);
+/** Nhãn đặc trưng của súng hạng nặng (xuyên giáp / diện rộng / tầm xa / chí mạng). */
+export const HEAVY_TRAIT: Record<string, string> = { ar: 'Tốc bắn cao', sniper: 'Tầm xa · Chí mạng', hmg: 'Xuyên giáp · Bắn liên thanh', rpg: 'Nổ diện rộng · Choáng', plasma: 'Xuyên giáp · Cháy' };
 export const gearBrief = (w: WeaponDef): string => `${TIER_INFO[w.tier].label} · ${gearStatParts(w).slice(0, 4).join(' · ')}`;

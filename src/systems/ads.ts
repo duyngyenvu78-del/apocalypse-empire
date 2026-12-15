@@ -4,7 +4,7 @@ import { weightedPick, type Rng } from '@/core/rng';
 import { addResources, addWeapon } from '@/core/stateUtils';
 import type { AdPlacement, GameState } from '@/core/types';
 import { maxHpOf } from '@/core/balance';
-import { AD_DEFS, CHEST_TIER_WEIGHTS, CRITICAL_HP_PCT, FREE_CHEST } from '@/data/shop';
+import { AD_DEFS, CHEST_TIER_WEIGHTS, CRITICAL_HP_PCT, FREE_CHEST, FREE_CHEST_KEYS } from '@/data/shop';
 import { DEFAULT_FREE_CHEST } from '@/core/stateUtils';
 import { WEAPONS } from '@/data/weapons';
 
@@ -67,8 +67,8 @@ export function applyAdReward(s: GameState, placement: Exclude<AdPlacement, 'dou
       const date = todayKey(now);
       const freeChest = { date, count: (prev.date === date ? prev.count : 0) + 1, readyAt: now + FREE_CHEST.cooldownMs };
       return ok(
-        { ...base, freeChest, weapons: addWeapon(base.weapons, w.id), resources: addResources(base.resources, { ammo: 5, medicine: 1, [FRAGMENTS.advanced!.resource]: FRAGMENT_DROP.chestEpic }) },
-        `🎁 ${w.name} (${TIERS[tier].label}) + 5 đạn + 1 thuốc + 🟣${FRAGMENT_DROP.chestEpic}`,
+        { ...base, freeChest, shop: { ...base.shop, keys: base.shop.keys + FREE_CHEST_KEYS }, weapons: addWeapon(base.weapons, w.id), resources: addResources(base.resources, { ammo: 5, medicine: 1, [FRAGMENTS.advanced!.resource]: FRAGMENT_DROP.chestEpic }) },
+        `🎁 ${w.name} (${TIERS[tier].label}) + 5 đạn + 1 thuốc + 🟣${FRAGMENT_DROP.chestEpic} + 🗝️${FREE_CHEST_KEYS}`,
       );
     }
   }

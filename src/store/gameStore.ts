@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { persist, type PersistStorage } from 'zustand/middleware';
 import type { Result } from '@/core/result';
-import { BALANCE, IDLE, maxHpOf, type ChestId } from '@/core/balance';
+import { BALANCE, FRAGMENT_DROP, IDLE, maxHpOf, type ChestId } from '@/core/balance';
+import { getWeapon } from '@/data/weapons';
 import { addResources, createInitialState, migrateGame } from '@/core/stateUtils';
 import type { AdPlacement, BuildingId, CropId, GameState, LocationId, MachineKind, ResourceId, Settings, WearSlot } from '@/core/types';
 import type { ShopOffer } from '@/data/shop';
@@ -351,7 +352,19 @@ export const useGameStore = create<GameStore>()(
           // Kiểm tra điều kiện TRƯỚC khi chiếu quảng cáo, tránh bắt người chơi xem rồi không nhận được gì.
           if (applyAdReward(g, placement).ok === false) return void apply((s) => applyAdReward(s, placement));
           if (!(await showRewardedAd(placement))) return ui.toast('Bạn cần xem đủ quảng cáo để nhận thưởng.', 'error');
-          if (apply((s) => applyAdReward(s, placement)) && placement === 'chest') playSfx('chest');
+          const before = get().game;
+          if (apply((s) => applyAdReward(s, placement)) && placement === 'chest') {
+            playSfx('chest');
+            // Hiệu ứng mở rương cho Rương Sinh Tồn: lấy món trang bị mới nhận + quà kèm.
+            const after = get().game;
+            const wid = Object.keys(after.weapons).find((id) => (after.weapons[id] ?? 0) > (before.weapons[id] ?? 0));
+            if (wid) {
+              const w = getWeapon(wid);
+              ui.showReveal({ chest: null, title: 'Rương Sinh Tồn', drops: [
+                { kind: 'weapon', id: wid, n: 1, tier: w.tier }, { kind: 'res', id: 'ammo', n: 5 }, { kind: 'res', id: 'medicine', n: 1 }, { kind: 'res', id: 'fragEpic', n: FRAGMENT_DROP.chestEpic },
+              ] });
+            }
+          }
         },
 
         doubleRest: async (restHeal) => {

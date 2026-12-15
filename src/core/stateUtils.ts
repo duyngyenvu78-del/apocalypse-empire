@@ -84,7 +84,7 @@ export function createInitialState(): GameState {
     quests: { date: '', progress: {}, claimed: [] },
     questsWeek: { week: '', progress: {}, claimed: [] },
     achv: [],
-    shop: { date: '', bought: {}, once: [], pity: {}, idleBoostUntil: 0, sweep: 0 },
+    shop: { date: '', bought: {}, once: [], pity: {}, idleBoostUntil: 0, sweep: 0, keys: 0 },
     machines: { slots: FREE_SLOTS.length, open: [...FREE_SLOTS], list: [], stock: [] },
     onboarding: { claimed: 0, dismissed: false },
     seenPrologue: false,
@@ -140,7 +140,7 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     iap: { ...d.iap, ...old.iap },
     questsWeek: { ...d.questsWeek, ...old.questsWeek },
     achv: Array.isArray(old.achv) ? old.achv.filter((x) => typeof x === 'string') : [],
-    shop: { ...d.shop, ...old.shop, bought: { ...old.shop?.bought }, pity: { ...old.shop?.pity }, once: [...(old.shop?.once ?? [])] },
+    shop: { ...d.shop, ...old.shop, keys: Number.isFinite(old.shop?.keys) ? Math.max(0, old.shop!.keys) : 0, bought: { ...old.shop?.bought }, pity: { ...old.shop?.pity }, once: [...(old.shop?.once ?? [])] },
     resources: { ...d.resources, ...old.resources }, // tài nguyên mới (mảnh ghép) = 0
     // Save cũ chưa có bộ đếm: suy ra từ dữ liệu sẵn có để người chơi cũ không bị bắt làm lại từ đầu.
     stats: {
@@ -255,6 +255,7 @@ export const toLeaderboardEntry = (g: GameState, now = Date.now()): LeaderboardE
   characterId: g.equippedCharacter,
   baseId: g.cosmetics.equipped.base,
   level: levelOfXp(g.xp).level,
+  ...(/^https:\/\/\S{1,300}$/.test(g.profile.avatarUrl) ? { avatarUrl: g.profile.avatarUrl } : {}),
 });
 
 /** Cộng/trừ tài nguyên (sign = -1 để trừ). Không bao giờ âm. */

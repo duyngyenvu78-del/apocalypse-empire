@@ -1,4 +1,4 @@
-import { CHESTS, type ChestId, AD_GEM_REWARD, AD_LIMITS, QUESTS, COSMETIC_PRICE, BALANCE, FRAGMENTS, TIER_ORDER, TIERS, GEAR, gemPriceOf, ENERGY_SHOP, IDLE } from '@/core/balance';
+import { CHESTS, RENAME_GEM_COST, type ChestId, AD_GEM_REWARD, AD_LIMITS, QUESTS, COSMETIC_PRICE, BALANCE, FRAGMENTS, TIER_ORDER, TIERS, GEAR, gemPriceOf, ENERGY_SHOP, IDLE } from '@/core/balance';
 import type { AdPlacement, GearSlot, Resources, WeaponTier } from '@/core/types';
 import { RESOURCES } from './resources';
 import { WEAPONS, freeSourcesOf, gearBrief } from './weapons';
@@ -7,14 +7,26 @@ import { OUTFITS, outfitCost } from './characters';
 
 export type ShopReward =
   | { kind: 'resources'; items: Partial<Resources> }
-  | { kind: 'weapon'; weaponId: string }
+  | { kind: 'weapon'; weaponId: string; count?: number }
   | { kind: 'gold'; amount: number }
   | { kind: 'energy'; amount: number }
   | { kind: 'fullHeal' }
   /** Mở rương ngay khi mua (có bảo hiểm). */
   | { kind: 'chest'; chest: ChestId; count?: number }
   /** Gói tổng hợp: vàng, vật phẩm, vé càn quét, giờ thẻ tăng tốc Treo, hồi đầy máu. */
-  | { kind: 'bundle'; gold?: number; items?: Partial<Resources>; sweep?: number; boostH?: number; heal?: boolean };
+  | {
+      kind: 'bundle'; gold?: number; items?: Partial<Resources>; sweep?: number; boostH?: number; heal?: boolean;
+      /** Sửa tường rào: tỉ lệ máu tối đa hồi lại cho mọi cạnh (0..1). */
+      fence?: number;
+      /** Rút ngắn công trình đang xây (phút). */
+      buildCutMin?: number;
+      /** Cộng năng lượng (tới trần ENERGY_SHOP.cap). */
+      energy?: number;
+      /** Chìa khóa mở Rương Quân Nhu. */
+      keys?: number;
+      /** Thẻ đổi tên: lần đổi tên kế tiếp miễn phí. */
+      renameReset?: boolean;
+    };
 
 /** Nhãn nổi bật trên thẻ hàng. */
 export interface ShopTag { text: string; tone: 'hot' | 'save' | 'limit' | 'new' }
@@ -32,10 +44,13 @@ export interface ShopOffer {
   tag?: ShopTag;
   /** Giá gốc (gạch ngang) để hiện mức tiết kiệm. */
   was?: number;
+  /** Trả bằng Chìa khóa thay vì tiền (price bỏ qua). */
+  keyCost?: number;
   /** Giới hạn mua: mỗi ngày n lượt, hoặc một lần duy nhất. */
   limit?: { per: 'day' | 'once'; n: number };
 }
 
+const worth = (items: Partial<Resources>): number => Object.entries(items).reduce((a, [id, n]) => a + RESOURCES[id as keyof Resources].value * (n ?? 0), 0);
 const bundle = (id: keyof Resources, amount: number): ShopOffer => ({
   id: `buy_${id}_${amount}`,
   name: `${RESOURCES[id].name} ×${amount}`,
@@ -46,14 +61,39 @@ const bundle = (id: keyof Resources, amount: number): ShopOffer => ({
   reward: { kind: 'resources', items: { [id]: amount } },
 });
 
-/** Hàng bán bằng Vàng: nhu yếu phẩm (trang bị: xem GEAR_OFFERS). */
+const pack = (id: string, name: string, icon: string, desc: string, items: Partial<Resources>, off = 1): ShopOffer => ({
+  id, name, icon, desc, currency: 'gold', price: Math.round((worth(items) * BALANCE.buyMult * off) / 5) * 5, reward: { kind: 'resources', items },
+});
+const gearItem = (id: string, name: string, icon: string, desc: string, weaponId: string, count: number, price: number): ShopOffer => ({
+  id, name, icon, desc, currency: 'gold', price, reward: { kind: 'weapon', weaponId, count },
+});
+
+/** Hàng bán bằng Vàng: nhu yếu phẩm, vật liệu xây dựng, đạn, sửa rào, vật tiêu hao (trang bị: xem GEAR_OFFERS). */
 export const GOLD_OFFERS: ShopOffer[] = [
   bundle('food', 5),
   bundle('medicine', 2),
   bundle('ammo', 10),
   bundle('scrap', 10),
+  pack('gold_wood', 'Gỗ Xây Dựng ×30', '🪵', 'Ván gỗ thông dùng cho nâng cấp & chế tạo', { wood: 30 }),
+  pack('gold_stone', 'Đá & Bê Tông ×25', '🧱', 'Vật liệu gia cố công trình (+25 Phế liệu)', { scrap: 25 }, 0.95),
+  pack('gold_steel', 'Sắt Thép ×50', '⚙️', 'Thép cuộn cho chế tạo & nâng cấp vũ khí (+50 Phế liệu)', { scrap: 50 }, 0.9),
+  pack('gold_cloth', 'Vải Kỹ Thuật ×20', '🧵', 'Cuộn vải may giáp, băng gạc', { cloth: 20 }),
+  pack('gold_elec', 'Linh Kiện Điện Tử ×10', '🔌', 'Mạch & pin cho máy móc (+10 Hóa chất)', { chemical: 10 }, 0.95),
+  pack('gold_ammo_big', 'Hộp Đạn Cỡ Lớn ×60', '📦', 'Thùng đạn tiết kiệm 15% so với mua lẻ', { ammo: 60 }, 0.85),
+  {
+    id: 'gold_fence', name: 'Bộ Sửa Tường Rào', icon: '🔨', desc: 'Hàn vá hồi 50% máu tối đa cho mọi cạnh rào',
+    currency: 'gold', price: 400, reward: { kind: 'bundle', fence: 0.5 },
+  },
+  gearItem('gold_bandage', 'Băng Gạc Chiến Thuật ×3', '🩹', 'Dùng khi đi: hồi máu ngay giữa trận', 'bandage_basic', 3, 120),
+  gearItem('gold_grenade', 'Lựu Đạn Nổ ×3', '💣', 'Ném gây 26 sát thương lên một mục tiêu', 'grenade_basic', 3, 240),
+  pack('gold_seed', 'Hạt Giống Cao Cấp ×1 túi', '🌱', 'Gieo là có lương thực & thảo dược (+20 Thực phẩm, +3 Thuốc)', { food: 20, medicine: 3 }, 0.9),
 ];
 
+const chestOffer = (id: ChestId, count: number, base: number, tag: ShopTag, extra: Partial<ShopOffer> = {}): ShopOffer => ({
+  id: `chest_${id}_${count}`, name: count > 1 ? `${CHESTS[id].name} ×${count}` : CHESTS[id].name, icon: CHESTS[id].icon,
+  desc: count > 1 ? `Mở ${count} rương liền · tính cả bảo hiểm` : 'Có bảo hiểm: chắc chắn ra đồ hiếm sau số lần mở nhất định',
+  currency: 'gems', price: gemPriceOf(base), reward: { kind: 'chest', chest: id, count }, tag, ...extra,
+});
 /** Hàng bán bằng Kim cương: tiện ích + mảnh ghép (trang bị: xem GEAR_OFFERS). */
 export const GEM_OFFERS: ShopOffer[] = [
   // Hai món dưới đi chung đường mua với systems/energy.ts (giới hạn lượt/ngày + giá tăng dần); `price` chỉ là giá lượt đầu.
@@ -64,6 +104,14 @@ export const GEM_OFFERS: ShopOffer[] = [
     id: 'gem_crate', name: 'Thùng tiếp tế', icon: '📦', desc: '10 thực phẩm, 3 thuốc, 20 đạn',
     currency: 'gems', price: gemPriceOf(8), reward: { kind: 'resources', items: { food: 10, medicine: 3, ammo: 20 } },
   },
+  { id: 'gem_build_30', name: 'Thẻ Tăng Tốc Xây Dựng 30 phút', icon: '⏩', desc: 'Rút ngắn 30 phút công trình đang xây', currency: 'gems', price: gemPriceOf(8), reward: { kind: 'bundle', buildCutMin: 30 } },
+  { id: 'gem_build_180', name: 'Thẻ Tăng Tốc Xây Dựng 3 giờ', icon: '⏭️', desc: 'Rút ngắn 3 giờ công trình đang xây', currency: 'gems', price: gemPriceOf(20), was: gemPriceOf(48), reward: { kind: 'bundle', buildCutMin: 180 }, tag: { text: 'Tiết kiệm 58%', tone: 'save' } },
+  { id: 'gem_mats_rare', name: 'Hộp Nguyên Liệu Hiếm', icon: '🎲', desc: '🧪 Hóa chất ×25 · ⛽ Nhiên liệu ×25 · 🧵 Vải ×30', currency: 'gems', price: gemPriceOf(14), reward: { kind: 'resources', items: { chemical: 25, fuel: 25, cloth: 30 } } },
+  { id: 'gem_rename', name: 'Thẻ Đổi Tên', icon: '🪪', desc: 'Lần đổi tên kế tiếp miễn phí (rẻ hơn phí đổi tên thường)', currency: 'gems', price: gemPriceOf(Math.round(RENAME_GEM_COST * 0.7)), reward: { kind: 'bundle', renameReset: true } },
+  { id: 'gem_keys_5', name: 'Chìa Khóa Quân Nhu ×5', icon: '🗝️', desc: 'Mở Rương Quân Nhu (mỗi rương 1 chìa)', currency: 'gems', price: gemPriceOf(10), reward: { kind: 'bundle', keys: 5 } },
+  chestOffer('heavy', 1, 150, { text: '💥 Hạng nặng', tone: 'hot' }),
+  { id: 'gem_base_pack', name: 'Gói Nâng Cấp Căn Cứ Nhanh', icon: '🏗️', desc: '2.000 Vàng · 🪵40 🔩40 🧵20 · rút ngắn 60 phút xây dựng', currency: 'gems', price: gemPriceOf(30), was: gemPriceOf(45), reward: { kind: 'bundle', gold: 2000, items: { wood: 40, scrap: 40, cloth: 20 }, buildCutMin: 60 }, tag: { text: 'Tiết kiệm 33%', tone: 'save' } },
+  { id: 'gem_energy_pack', name: 'Gói Năng Lượng Siêu Cấp', icon: '🔋', desc: '+40 ⚡ Năng lượng · 💊 Thuốc ×5 · Hồi đầy máu', currency: 'gems', price: gemPriceOf(18), reward: { kind: 'bundle', energy: 40, heal: true, items: { medicine: 5 } }, limit: { per: 'day', n: 2 }, tag: { text: 'Giới hạn ngày', tone: 'limit' } },
   // Đường tắt cho người ngại cày: mảnh ghép (cũng nhận miễn phí từ bản đồ/nhiệm vụ/rương).
   ...(Object.values(FRAGMENTS) as NonNullable<(typeof FRAGMENTS)[WeaponTier]>[]).map<ShopOffer>((f) => ({
     id: `gem_${f.resource}`, name: `${RESOURCES[f.resource].name} ×${f.gemBundle}`, icon: RESOURCES[f.resource].icon,
@@ -85,12 +133,6 @@ export const GEAR_OFFERS: ShopOffer[] = WEAPONS.map<ShopOffer>((w) => {
   };
 });
 
-const worth = (items: Partial<Resources>): number => Object.entries(items).reduce((a, [id, n]) => a + RESOURCES[id as keyof Resources].value * (n ?? 0), 0);
-const chestOffer = (id: ChestId, count: number, base: number, tag: ShopTag, extra: Partial<ShopOffer> = {}): ShopOffer => ({
-  id: `chest_${id}_${count}`, name: count > 1 ? `${CHESTS[id].name} ×${count}` : CHESTS[id].name, icon: CHESTS[id].icon,
-  desc: count > 1 ? `Mở ${count} rương liền · tính cả bảo hiểm` : 'Có bảo hiểm: chắc chắn ra đồ hiếm sau số lần mở nhất định',
-  currency: 'gems', price: gemPriceOf(base), reward: { kind: 'chest', chest: id, count }, tag, ...extra,
-});
 const DAY_PACK_ITEMS: Partial<Resources> = { food: 12, medicine: 3, ammo: 25, scrap: 15, wood: 15 };
 const NEWBIE_ITEMS: Partial<Resources> = { food: 20, medicine: 5, ammo: 40, fragEpic: 6 };
 
@@ -142,6 +184,16 @@ export const FEATURED_OFFERS: ShopOffer[] = [
   },
 ];
 
+/** Tab Rương: Rương Quân Nhu (Vàng hoặc Chìa khóa), Hạng Nặng & Thần Thoại (Kim cương, có bảo hiểm). Rương Sinh Tồn mở bằng quảng cáo (AD_DEFS.chest). */
+export const CHEST_SHOP = {
+  supplyGold: chestOffer('supply', 1, 0, { text: 'Vàng', tone: 'limit' }, { id: 'chest_supply_gold', currency: 'gold', price: 900, desc: 'Mở bằng Vàng · bảo hiểm Sử thi sau 6 lần' }),
+  supplyKey: chestOffer('supply', 1, 0, { text: 'Chìa khóa', tone: 'new' }, { id: 'chest_supply_key', currency: 'gold', price: 0, keyCost: 1, desc: 'Mở bằng 1 Chìa khóa 🗝️' }),
+  heavy: chestOffer('heavy', 1, 150, { text: '💥 Hạng nặng', tone: 'hot' }, { id: 'chest_heavy_1', desc: 'Chắc chắn là súng hạng nặng (AR · Sniper · HMG · RPG · Plasma)' }),
+  heavy5: chestOffer('heavy', 5, 675, { text: 'Tiết kiệm 10%', tone: 'save' }, { id: 'chest_heavy_5', was: gemPriceOf(750) }),
+  mythic: chestOffer('mythic', 1, 420, { text: '🔱 Thần thoại', tone: 'hot' }, { id: 'chest_mythic_1', desc: 'Huyền thoại trở lên · bảo hiểm Thần thoại sau 10 lần' }),
+  mythic5: chestOffer('mythic', 5, 1890, { text: 'Tiết kiệm 10%', tone: 'save' }, { id: 'chest_mythic_5', was: gemPriceOf(2100) }),
+} as const;
+
 /** Quảng cáo xem để nhận thưởng (mô phỏng). */
 export interface AdDef {
   id: AdPlacement;
@@ -166,6 +218,8 @@ export const AD_DEFS: Record<AdPlacement, AdDef> = {
 
 /** Rương sinh tồn miễn phí: thời gian hồi + giới hạn lượt/ngày (theo ngày thực). */
 export const FREE_CHEST = { cooldownMs: 3 * 60 * 1000, dailyLimit: AD_LIMITS.chest } as const;
+/** Mỗi lượt mở Rương Sinh Tồn (quảng cáo) tặng thêm chìa khóa. */
+export const FREE_CHEST_KEYS = 1;
 /** Máu dưới ngưỡng này (tỉ lệ) là nguy kịch, được xem quảng cáo hồi máu. */
 export const CRITICAL_HP_PCT = 0.3;
 

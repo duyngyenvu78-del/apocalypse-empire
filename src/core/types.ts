@@ -353,7 +353,7 @@ export interface GameState {
   /** Thành tựu vĩnh viễn đã nhận thưởng. */
   achv: string[];
   /** Cửa hàng: giới hạn mua theo ngày/một lần, bộ đếm bảo hiểm rương, thẻ tăng tốc Treo (mốc ms), vé càn quét. */
-  shop: { date: string; bought: Record<string, number>; once: string[]; pity: Record<string, number>; idleBoostUntil: number; sweep: number };
+  shop: { date: string; bought: Record<string, number>; once: string[]; pity: Record<string, number>; idleBoostUntil: number; sweep: number; /** Chìa khóa mở Rương Quân Nhu. */ keys: number };
   /** `open`: các ô đã mở (id 0-11, mỗi cạnh 3 ô: trên, phải, dưới, trái); `slots` = số ô đã mở. */
   machines: { slots: number; open: number[]; list: Machine[]; /** Máy đã tháo, chờ gắn lại (giữ nguyên cấp & nhiên liệu). */ stock: Machine[] };
   /** Dân sống sót: `workers` trồng trọt/nhặt đồ, `guards` canh Tháp súng, phần còn lại rảnh. */
