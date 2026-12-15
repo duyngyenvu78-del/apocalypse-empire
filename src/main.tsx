@@ -5,6 +5,7 @@ import { initAudioOnFirstGesture } from './audio/audio';
 import { validateFreeAccess } from './data/weapons';
 import { auditGemShop } from './data/shop';
 import { AppShell } from './ui/layout/AppShell';
+import { ErrorBoundary } from './ui/components/ErrorBoundary';
 import { EntryGate } from './ui/screens/EntryGate';
 
 initAudioOnFirstGesture();
@@ -20,8 +21,10 @@ if (import.meta.env.DEV) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <EntryGate>
-      <AppShell />
-    </EntryGate>
+    <ErrorBoundary>
+      <EntryGate>
+        <AppShell />
+      </EntryGate>
+    </ErrorBoundary>
   </StrictMode>,
 );

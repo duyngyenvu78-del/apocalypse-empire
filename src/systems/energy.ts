@@ -32,7 +32,7 @@ export function secToNextEnergy(s: GameState, now = Date.now()): number | null {
 }
 
 const todayShop = (s: GameState, now: number): GameState['energyShop'] =>
-  s.energyShop.date === dayKeyOf(now) ? s.energyShop : { ...s.energyShop, date: dayKeyOf(now), gold: 0, gems: 0 };
+  s.energyShop?.date === dayKeyOf(now) ? s.energyShop : { ...s.energyShop, adReadyAt: s.energyShop?.adReadyAt ?? 0, date: dayKeyOf(now), gold: 0, gems: 0, heal: 0 };
 
 export interface EnergyShopInfo {
   atCap: boolean;

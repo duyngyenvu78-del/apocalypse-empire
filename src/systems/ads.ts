@@ -10,7 +10,7 @@ import { WEAPONS } from '@/data/weapons';
 
 import { adsUsedToday, dayKeyOf } from './clock';
 
-const todayKey = dayKeyOf;
+const todayKey = (now?: number): string => dayKeyOf(now); // lazy: tránh TDZ do import vòng clock ↔ ads
 
 /** Trạng thái Rương sinh tồn: lượt còn lại hôm nay và thời gian chờ (ms). */
 export function chestStatus(s: GameState, now = Date.now()): { left: number; waitMs: number } {
