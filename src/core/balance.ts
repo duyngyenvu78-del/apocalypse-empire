@@ -272,13 +272,13 @@ export interface GearTemplate {
   price: number; // giá vàng bậc Thường (các bậc sau nhân atkMult × pricePremium)
   atk?: number; speed?: number; range?: number; dur?: number; ammo?: boolean;
   crit?: number; stun?: number; pierce?: number; fire?: number; bleed?: number;
-  def?: number; dodge?: number; regen?: number; heal?: number;
+  def?: number; dodge?: number; regen?: number; heal?: number; move?: number;
 }
 export const GEAR = {
   tierSuffix: { basic: 'Cũ', intermediate: 'Quân Dụng', advanced: 'Chiến Thuật', rare: 'Huyền Thoại', mythic: 'Thần Thoại' } as Record<WeaponTier, string>,
   slots: {
     melee: { label: 'Cận chiến', icon: '⚔️' }, ranged: { label: 'Tầm xa', icon: '🏹' }, helmet: { label: 'Mũ', icon: '⛑️' },
-    armor: { label: 'Áo', icon: '🦺' }, boots: { label: 'Giày', icon: '🥾' }, accessory: { label: 'Phụ kiện', icon: '💍' }, consumable: { label: 'Tiêu hao', icon: '🧪' },
+    armor: { label: 'Áo', icon: '🦺' }, boots: { label: 'Giày', icon: '🥾' }, accessory: { label: 'Phụ kiện', icon: '💍' }, sidearm: { label: 'Vũ khí phụ', icon: '🔪' }, consumable: { label: 'Tiêu hao', icon: '🧪' },
   } as Record<GearSlot, { label: string; icon: string }>,
   templates: [
     { id: 'knife', slot: 'melee', name: 'Dao', icon: '🔪', look: 'knife', price: 120, atk: 8, speed: 1.3, range: 1, dur: 70, crit: 0.25 },
@@ -289,24 +289,30 @@ export const GEAR = {
     { id: 'bow', slot: 'ranged', name: 'Cung', icon: '🏹', look: 'gun', price: 250, atk: 12, speed: 1.2, range: 5, dur: 50, crit: 0.15, bleed: 0.2 },
     { id: 'flare', slot: 'ranged', name: 'Súng Hiệu Lửa', icon: '🎇', look: 'gun', price: 280, atk: 11, speed: 0.9, range: 4, dur: 55, fire: 0.3, ammo: true },
     { id: 'helm', slot: 'helmet', name: 'Mũ Bảo Hộ', icon: '⛑️', look: 'knife', price: 90, def: 0.03, dur: 80 },
+    { id: 'visor', slot: 'helmet', name: 'Mũ Trinh Sát', icon: '🧢', look: 'knife', price: 110, def: 0.01, crit: 0.03, dodge: 0.015, dur: 70 },
     { id: 'vest', slot: 'armor', name: 'Áo Giáp Nhẹ', icon: '🦺', look: 'knife', price: 130, def: 0.04, dodge: 0.01, dur: 80 },
     { id: 'plate', slot: 'armor', name: 'Giáp Tấm', icon: '🛡️', look: 'knife', price: 200, def: 0.07, dur: 110 },
-    { id: 'boots', slot: 'boots', name: 'Giày Chiến', icon: '🥾', look: 'knife', price: 100, def: 0.01, dodge: 0.03, dur: 90 },
+    { id: 'boots', slot: 'boots', name: 'Giày Chiến', icon: '🥾', look: 'knife', price: 100, def: 0.01, dodge: 0.03, move: 0.03, dur: 90 },
+    { id: 'runner', slot: 'boots', name: 'Giày Chạy Nhanh', icon: '👟', look: 'knife', price: 120, dodge: 0.015, move: 0.08, dur: 70 },
     { id: 'ring', slot: 'accessory', name: 'Nhẫn Sát Thủ', icon: '💍', look: 'knife', price: 160, crit: 0.04, dur: 120 },
     { id: 'amulet', slot: 'accessory', name: 'Bùa Sinh Tồn', icon: '📿', look: 'knife', price: 160, regen: 0.02, dur: 120 },
+    { id: 'machete', slot: 'sidearm', name: 'Dao Rựa', icon: '🔪', look: 'knife', price: 110, atk: 7, crit: 0.08, bleed: 0.1, dur: 70 },
+    { id: 'pistol', slot: 'sidearm', name: 'Súng Lục', icon: '🔫', look: 'gun', price: 150, atk: 9, crit: 0.06, dur: 60 },
+    { id: 'hatchet', slot: 'sidearm', name: 'Rìu Nhỏ', icon: '🪓', look: 'knife', price: 130, atk: 8, crit: 0.05, stun: 0.06, dur: 80 },
     { id: 'bandage', slot: 'consumable', name: 'Băng Gạc', icon: '🩹', look: 'knife', price: 25, heal: 0.2 },
     { id: 'molotov', slot: 'consumable', name: 'Bom Xăng', icon: '🍾', look: 'knife', price: 40, atk: 14, fire: 1 },
   ] as GearTemplate[],
   /** Tỉ lệ thành phần nguyên liệu chế tạo theo ô. */
   comp: {
-    melee: { scrap: 0.6, wood: 0.15, cloth: 0.25 }, ranged: { scrap: 0.7, wood: 0.15, cloth: 0.15 }, helmet: { scrap: 0.6, cloth: 0.4 },
+    melee: { scrap: 0.6, wood: 0.15, cloth: 0.25 }, ranged: { scrap: 0.7, wood: 0.15, cloth: 0.15 }, helmet: { scrap: 0.6, cloth: 0.4 }, sidearm: { scrap: 0.7, wood: 0.1, cloth: 0.2 },
     armor: { cloth: 0.5, scrap: 0.5 }, boots: { cloth: 0.6, scrap: 0.4 }, accessory: { scrap: 0.6, cloth: 0.4 }, consumable: { cloth: 0.6, chemical: 0.4 },
   } as Record<GearSlot, Partial<Record<ResourceId, number>>>,
   craftRatio: 0.6, // tổng giá nguyên liệu ≈ 60% giá vàng
   chemicalShare: [0, 0.15, 0.3], // tỉ lệ hóa chất theo bậc (bậc cao hơn: chỉ ghép mảnh)
   effectPerTier: 0.04, // chỉ số hiệu ứng (choáng/cháy/chảy máu/xuyên giáp) tăng mỗi bậc
   /** Đồ phòng thủ: tổng giảm sát thương tối đa; né tối đa. */
-  defCap: 0.6, dodgeCap: 0.5, critCap: 0.8,
+  defCap: 0.6, dodgeCap: 0.5, critCap: 0.8, moveCap: 0.4,
+  sidearmAtk: 0.4, // vũ khí phụ cộng thêm % ATK của chính nó vào đòn đánh
   brokenMult: 0.3, // vũ khí hỏng (độ bền 0) chỉ còn % sát thương, mất hiệu ứng; đồ mặc hỏng mất tác dụng
   /** Nâng cấp: +perLevel% chỉ số mạnh (atk/giáp/hồi) mỗi cấp. Chi phí bước L→L+1 (L từ 0): scrap = scrap×(bậc+1)×(L+1); hóa chất từ cấp chemFrom; mảnh bậc Sử thi trở lên. */
   upgrade: { max: 5, perLevel: 0.12, scrap: 6, chemical: 2, chemFrom: 2, fragPerLevel: { basic: 0, intermediate: 0, advanced: 1, rare: 1, mythic: 1 } as Record<WeaponTier, number>, baseCap: 2 },
@@ -326,7 +332,7 @@ export const GEAR = {
   } as Record<string, { name: string; pieces: string[]; two: SetBonus; three: SetBonus }>,
 } as const;
 export interface SetBonus { atkPct?: number; crit?: number; dodge?: number; def?: number; regen?: number; fire?: number; bleed?: number; stun?: number }
-export const WEAR_SLOTS: WearSlot[] = ['helmet', 'armor', 'boots', 'accessory'];
+export const WEAR_SLOTS: WearSlot[] = ['helmet', 'armor', 'boots', 'accessory', 'sidearm'];
 
 /* ============================ CÔNG TRÌNH CĂN CỨ ============================
  * 10 công trình, mỗi loại một ô cố định trên căn cứ (spot 0-4 cột trái, 5-9 cột phải), mở dần theo ngày sinh tồn.

@@ -6,8 +6,8 @@ export type Resources = Record<ResourceId, number>;
 export type WeaponType = 'knife' | 'club' | 'sword' | 'gun';
 export type WeaponTier = 'basic' | 'intermediate' | 'advanced' | 'rare' | 'mythic';
 /** Ô trang bị: cận chiến/tầm xa dùng chung ô vũ khí; vật tiêu hao không mặc được. */
-export type GearSlot = 'melee' | 'ranged' | 'helmet' | 'armor' | 'boots' | 'accessory' | 'consumable';
-export type WearSlot = 'helmet' | 'armor' | 'boots' | 'accessory';
+export type GearSlot = 'melee' | 'ranged' | 'helmet' | 'armor' | 'boots' | 'accessory' | 'sidearm' | 'consumable';
+export type WearSlot = 'helmet' | 'armor' | 'boots' | 'accessory' | 'sidearm';
 export type BuildingId = 'storage' | 'housing' | 'armory' | 'kitchen' | 'clinic' | 'watchtower' | 'generator' | 'purifier' | 'greenhouse' | 'radio';
 
 export type LocationId = 'supermarket' | 'store' | 'hospital';
@@ -52,6 +52,8 @@ export interface WeaponDef {
   def: number;
   dodge: number;
   regen: number;
+  /** Tốc độ di chuyển cộng thêm (0..1, chủ yếu giày). */
+  move: number;
   /** Tỉ lệ gây cháy / chảy máu (choáng dùng stunRate). */
   fire: number;
   bleed: number;

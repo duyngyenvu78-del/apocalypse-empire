@@ -5,6 +5,7 @@ import { characterOf } from '@/data/cosmetics';
 import { RESOURCES } from '@/data/resources';
 import { type Prop, SCENE_COLS as C, SCENE_LAYOUTS, SCENE_ROWS as R } from '@/data/poiLayouts';
 import { getWeapon } from '@/data/weapons';
+import { combatOf, outfitOf } from '@/systems/gear';
 import { POI_KIND, type Poi } from '@/data/worldMap';
 import type { Friend } from '@/services/remote/types';
 import { showRewardedAd } from '@/services';
@@ -34,6 +35,7 @@ const MON_BASE: Record<MonKind, { hits: number; spd: number; dmg: number; size: 
   boss: { hits: 28, spd: 1.55, dmg: 28, size: 1.9 },
 };
 const MAX_HP = 100;
+const POWER_REF_ATK = 10; // ATK tham chiếu: đúng bằng thì sát thương trong cảnh = 1 đòn gốc
 const PACKS = ['#5a6b3a', '#7a4a2a', '#3a5a7a', '#6a3a5a'];
 
 /** Cảnh "Bên trong địa điểm": tự điều khiển nhân vật (WASD / chuột / cảm ứng), chiến đấu bằng tay, rồi lục đồ ở kệ/tủ. */
@@ -41,7 +43,9 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
   const day = useGame((g) => g.day);
   const profile = useGame((g) => g.profile);
   const cos = useGame((g) => g.cosmetics.equipped);
-  const weapon = useGame((g) => getWeapon(g.equipped));
+  const full = useGame((g) => g);
+  const cb = combatOf(full), weapon = cb.weapon;
+  const outfit = outfitOf(full);
   const toast = useUiStore((s) => s.toast);
   const { forfeitLoot } = useActions();
   const layout = SCENE_LAYOUTS[poi.kind];
@@ -64,6 +68,8 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
   const coarse = useMemo(() => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches, []);
   const wRef = useRef(weapon);
   wRef.current = weapon;
+  const cbRef = useRef(cb), outRef = useRef(outfit);
+  cbRef.current = cb; outRef.current = outfit;
 
   const spots = useMemo<Spot[]>(() => {
     const items: Item[] = Object.entries(report.loot).map(([id, n]) => ({ icon: RESOURCES[id as keyof typeof RESOURCES].icon, text: `+${n} ${RESOURCES[id as keyof typeof RESOURCES].name}`, res: id, n: n as number }));
@@ -243,6 +249,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
     const hurt = (f: Fighter, m: Mon, power: number, dx: number, dy: number, kb: number) => {
       const wp = wRef.current;
       const crit = f.me ? rng() < Math.max(0.08, wp.critRate) : rng() < 0.06;
+      if (f.me) power *= Math.max(0.6, Math.min(3, wp.atk / POWER_REF_ATK));
       const num = Math.max(1, Math.round((f.me ? wp.atk : wp.atk * 0.55) * (0.85 + rng() * 0.3) * (crit ? 2 : 1)));
       m.hp -= power * (crit ? 1.7 : 1);
       const boss = m.kind === 'boss', heavy = m.kind === 'tank';
@@ -315,7 +322,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       if (joy.active) { ix += joy.vx; iy += joy.vy; }
       const il = Math.hypot(ix, iy);
       if (il > 1) { ix /= il; iy /= il; }
-      const SP = 3.7;
+      const SP = 3.7 * (1 + cbRef.current.move);
       me.vx += (ix * SP - me.vx) * Math.min(1, dt * 14); me.vy += (iy * SP - me.vy) * Math.min(1, dt * 14);
       me.kx *= Math.exp(-dt * 8); me.ky *= Math.exp(-dt * 8);
       slide(me, (me.vx + me.kx) * dt, (me.vy + me.ky) * dt, 0.27);
@@ -374,7 +381,8 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
           if (tgt.me && time < invul) continue;
           tgt.kx = dx * (m.kind === 'boss' ? 8 : 4.5); tgt.ky = dy * (m.kind === 'boss' ? 8 : 4.5); beep('sawtooth', 150, 60, 0.12, tgt.me ? 0.08 : 0.025);
           if (tgt.me) {
-            const dmg = Math.max(1, Math.round(m.dmg * squadMul));
+            const dmg = Math.max(1, Math.round(m.dmg * squadMul * (1 - cbRef.current.def)));
+            if (rng() < cbRef.current.dodge) { invul = time + 0.4; pops.push({ x: tgt.x, y: tgt.y - 0.9, text: '💨 Né!', color: '#9fd8ff', t: 0 }); continue; }
             hpNow = Math.max(0, hpNow - dmg); invul = time + 0.4; setHp(Math.round(hpNow));
             shake = Math.max(shake, m.kind === 'boss' ? 0.3 : 0.12);
             pops.push({ x: tgt.x, y: tgt.y - 0.9, text: `❤️ -${dmg}`, color: '#ff6a5a', t: 0, big: dmg >= 18 });
@@ -658,13 +666,14 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       ctx.strokeStyle = f.pal.legs; ctx.lineWidth = u * 0.3; ctx.lineCap = 'round';
       const sw = f.moving ? Math.sin(time * 12 + f.idx) * u * 0.32 : 0;
       ctx.beginPath(); ctx.moveTo(px - u * 0.18, py + u * 0.2 - bob); ctx.lineTo(px - u * 0.18 + sw, py + u * 0.88); ctx.moveTo(px + u * 0.18, py + u * 0.2 - bob); ctx.lineTo(px + u * 0.18 - sw, py + u * 0.88); ctx.stroke();
-      ctx.strokeStyle = '#1c1c20'; ctx.lineWidth = u * 0.3; ctx.beginPath(); ctx.moveTo(px - u * 0.18 + sw, py + u * 0.84); ctx.lineTo(px - u * 0.18 + sw + sgn * u * 0.08, py + u * 0.9); ctx.moveTo(px + u * 0.18 - sw, py + u * 0.84); ctx.lineTo(px + u * 0.18 - sw + sgn * u * 0.08, py + u * 0.9); ctx.stroke();
+      ctx.strokeStyle = (f.me && outRef.current.boots) || '#1c1c20'; ctx.lineWidth = u * 0.3; ctx.beginPath(); ctx.moveTo(px - u * 0.18 + sw, py + u * 0.84); ctx.lineTo(px - u * 0.18 + sw + sgn * u * 0.08, py + u * 0.9); ctx.moveTo(px + u * 0.18 - sw, py + u * 0.84); ctx.lineTo(px + u * 0.18 - sw + sgn * u * 0.08, py + u * 0.9); ctx.stroke();
       // balo (sau lưng, ngược hướng ngắm)
-      const pack = f.me ? f.pal.accent : PACKS[f.idx % PACKS.length]!;
+      const O = f.me ? outRef.current : null;
+      const pack = f.me ? (O?.accessory ?? f.pal.accent) : PACKS[f.idx % PACKS.length]!;
       rr(px - sgn * u * 0.62 - u * 0.2, py - u * 0.5 - bob, u * 0.42, u * 0.72, 4, pack); rect(px - sgn * u * 0.62 - u * 0.2, py - u * 0.2 - bob, u * 0.42, 2, 'rgba(0,0,0,.35)');
       if (!f.me) rr(px - sgn * u * 0.74, py - u * 0.15 - bob, u * 0.14, u * 0.3, 2, 'rgba(255,255,255,.2)');
       // thân
-      rr(px - u * 0.4, py - u * 0.55 - bob, u * 0.8, u * 0.85, u * 0.18, f.pal.body); rect(px - u * 0.4, py + u * 0.18 - bob, u * 0.8, u * 0.1, 'rgba(0,0,0,.28)'); rect(px - u * 0.4, py - u * 0.55 - bob, u * 0.8, u * 0.1, 'rgba(255,255,255,.18)');
+      rr(px - u * 0.4, py - u * 0.55 - bob, u * 0.8, u * 0.85, u * 0.18, (f.me && outRef.current.armor) || f.pal.body); rect(px - u * 0.4, py + u * 0.18 - bob, u * 0.8, u * 0.1, 'rgba(0,0,0,.28)'); rect(px - u * 0.4, py - u * 0.55 - bob, u * 0.8, u * 0.1, 'rgba(255,255,255,.18)');
       // đầu + tóc / nón
       const hx = px, hy = py - u * 0.88 - bob;
       ctx.fillStyle = f.pal.skin; ctx.beginPath(); ctx.arc(hx, hy, u * 0.4, 0, 7); ctx.fill();
@@ -677,6 +686,8 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       } else {
         ctx.fillStyle = f.pal.hair; ctx.beginPath(); ctx.arc(hx, hy - u * 0.06, u * 0.44, Math.PI * 0.95, Math.PI * 2.05); ctx.fill(); if (!front) ctx.fillRect(hx - u * 0.42, hy - u * 0.1, u * 0.84, u * 0.4);
       }
+      if (f.me && outRef.current.helmet) { ctx.fillStyle = outRef.current.helmet; ctx.beginPath(); ctx.arc(hx, hy - u * 0.05, u * 0.46, Math.PI, 0); ctx.fill(); rect(hx - u * 0.46, hy - u * 0.08, u * 0.92, u * 0.1, 'rgba(0,0,0,.3)'); }
+      if (f.me && outRef.current.side) { ctx.save(); ctx.translate(px - sgn * u * 0.3, py + u * 0.2 - bob); drawWeapon(outRef.current.side.type as WType, u * 0.5); ctx.restore(); }
       // tay + vũ khí xoay theo hướng ngắm
       const shx = px + sgn * u * 0.1, shy = py - u * 0.3 - bob, el = Math.min(1, (time - f.atk) / 0.2);
       let swing = 0, kick = 0;

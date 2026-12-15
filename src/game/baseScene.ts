@@ -1,4 +1,5 @@
 import { BALANCE, BUILDINGS, DEFAULT_SKIN, STRUCT_SKIN, hpScale, rewardScale } from '@/core/balance';
+import type { Outfit } from '@/systems/gear';
 import type { BuildingId, Enemy, GameState, WeaponDef } from '@/core/types';
 import { MACHINES, machineDamage, machineRange } from '@/data/machines';
 import type { MachineView } from '@/systems/machines';
@@ -53,6 +54,9 @@ export class BaseScene {
   W = MIN_W; H = MIN_H; scale = 1; dpr = 1;
   plots: PlotStatus[] = [];
   weapon!: WeaponDef;
+  /** Đồ đang mặc (màu/phụ kiện trên nhân vật) và tốc độ chạy cộng thêm từ giày. */
+  outfit: Outfit | null = null;
+  moveBonus = 0;
   /** Máy móc + ngày được React đẩy vào mỗi lần render. */
   machines: MachineView[] = [];
   /** Các ô đã mở. */
@@ -590,7 +594,7 @@ export class BaseScene {
     }
     this.moving = false;
     if ((vx || vy) && !this.work) {
-      const step = P.speed * dt, nx = this.px + vx * step;
+      const step = P.speed * (1 + this.moveBonus) * dt, nx = this.px + vx * step;
       let mx = this.px, my = this.py;
       if (!this.blocked(nx, this.py)) mx = nx;
       if (!this.blocked(mx, this.py + vy * step)) my = this.py + vy * step;
@@ -1307,13 +1311,18 @@ export class BaseScene {
     ctx.save(); ctx.translate(x, y); ctx.scale(this.faceX, 1);
     ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0, 1, 9, 3, 0, 0, 6.3); ctx.fill();
     ctx.translate(0, bob);
+    const O = this.outfit;
     ctx.fillStyle = C.legs; ctx.fillRect(-4 + wk * 2.5, -lh, 3.5, lh); ctx.fillRect(0.5 - wk * 2.5, -lh, 3.5, lh);
+    if (O?.boots) { ctx.fillStyle = O.boots; ctx.fillRect(-4.5 + wk * 2.5, -3.5, 4.5, 3.5); ctx.fillRect(0 - wk * 2.5, -3.5, 4.5, 3.5); }
     const bh = 13 * (1 + br * 0.03) * (1 - 0.18 * workP);
     ctx.save(); ctx.translate(workP * 2, 0); // cúi người về phía trước
     ctx.fillStyle = C.body; ctx.fillRect(-5.5, -lh - bh, 11, bh);
+    if (O?.armor) { ctx.fillStyle = O.armor; ctx.fillRect(-6, -lh - bh, 12, bh * 0.85); ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fillRect(-0.5, -lh - bh, 1, bh * 0.85); ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(-6, -lh - bh, 12, 2); }
+    if (O?.accessory) { ctx.fillStyle = O.accessory; ctx.fillRect(-5.5, -lh - bh - 1, 11, 2.2); ctx.beginPath(); ctx.arc(0, -lh - bh + 3, 1.8, 0, 6.3); ctx.fill(); }
     ctx.fillStyle = C.accent; ctx.fillRect(-5.5, -lh - bh * 0.55, 11, 2);
     ctx.fillStyle = C.skin; ctx.beginPath(); ctx.arc(0, -lh - bh - 5 + br * 0.5 + workP * 1.5, 5.2, 0, 6.3); ctx.fill();
     ctx.fillStyle = C.hair; ctx.fillRect(-5.5, -lh - bh - 10.5 + br * 0.5 + workP * 1.5, 11, 3.5);
+    if (O?.helmet) { const hy = -lh - bh - 5 + br * 0.5 + workP * 1.5; ctx.fillStyle = O.helmet; ctx.beginPath(); ctx.arc(0, hy - 0.5, 5.9, Math.PI, 0); ctx.fill(); ctx.fillRect(-6, hy - 1, 12, 1.8); ctx.fillStyle = 'rgba(255,255,255,.3)'; ctx.fillRect(-3, hy - 5, 3, 1.2); }
     // tay + vũ khí: vung khi đánh, gõ xuống khi sửa/thu hoạch, đung đưa khi đi
     const a = this.swing > 0 ? -1.4 + (1 - this.swing) * 2.4 : workP > 0 ? 1.1 + Math.sin(this.t * 24) * 0.35 : -0.3 + br * 0.04 + wk * 0.35;
     ctx.save(); ctx.translate(4, -lh - bh + 3); ctx.rotate(a);
@@ -1321,7 +1330,12 @@ export class BaseScene {
     const gun = this.weapon?.type === 'gun';
     ctx.fillStyle = gun ? '#333' : '#c9ced6';
     ctx.fillRect(8, gun ? -2 : -1, gun ? 11 : 13, gun ? 3.5 : 2);
-    ctx.restore(); ctx.restore(); ctx.restore();
+    if (O?.main) { ctx.fillStyle = O.main.color; ctx.fillRect(gun ? 8 : 9, gun ? -0.5 : -1, gun ? 6 : 8, 1.2); ctx.fillRect(6.5, -2, 1.5, 4); }
+    ctx.restore(); ctx.restore();
+    if (O?.side) { // vũ khí phụ đeo bên hông
+      ctx.fillStyle = '#2a2d33'; ctx.fillRect(-7, -lh - 3, 4, 3.5); ctx.fillStyle = O.side.color; ctx.fillRect(-9, -lh - 3.5, O.side.type === 'gun' ? 3 : 2, O.side.type === 'gun' ? 2 : 6);
+    }
+    ctx.restore();
   }
 
   private drawZombie(ctx: CanvasRenderingContext2D, z: Zombie) {

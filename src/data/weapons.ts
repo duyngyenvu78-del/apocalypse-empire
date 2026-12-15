@@ -10,7 +10,7 @@ export const TIER_INFO: Record<WeaponTier, { label: string; color: string }> = T
 
 /** Thông tin hiển thị theo mẫu (tên, icon, ô). */
 export const GEAR_INFO: Record<string, GearTemplate> = Object.fromEntries(GEAR.templates.map((t) => [t.id, t]));
-export const SLOT_ORDER: GearSlot[] = ['melee', 'ranged', 'helmet', 'armor', 'boots', 'accessory', 'consumable'];
+export const SLOT_ORDER: GearSlot[] = ['melee', 'ranged', 'sidearm', 'helmet', 'armor', 'boots', 'accessory', 'consumable'];
 
 /** Bộ trang bị của một mẫu (nếu có). */
 export const setOf = (tpl: string): string | undefined => Object.entries(GEAR.sets).find(([, s]) => (s.pieces as readonly string[]).includes(tpl))?.[0];
@@ -42,6 +42,7 @@ function build(t: GearTemplate, tier: WeaponTier, i: number): WeaponDef {
     def: r2((t.def ?? 0) * T.gearMult),
     dodge: r2((t.dodge ?? 0) * T.gearMult),
     regen: r2((t.regen ?? 0) * T.gearMult),
+    move: r2((t.move ?? 0) * T.gearMult),
     fire: t.slot === 'consumable' ? (t.fire ?? 0) : eff(t.fire),
     bleed: eff(t.bleed),
     heal: r2(Math.min(0.95, (t.heal ?? 0) * T.gearMult)),
@@ -108,6 +109,7 @@ export function gearStatParts(w: WeaponDef): string[] {
   if (w.def) p.push(`Giáp ${pc(w.def)}`);
   if (w.dodge) p.push(`Né ${pc(w.dodge)}`);
   if (w.regen) p.push(`Hồi ${pc(w.regen)}/kill`);
+  if (w.move) p.push(`Chạy +${pc(w.move)}`);
   if (w.critRate) p.push(`Chí mạng ${pc(w.critRate)}`);
   if (w.slot === 'melee' || w.slot === 'ranged') p.push(`Tốc ${w.speed}`, `Tầm ${w.range}`);
   if (w.stunRate) p.push(`Choáng ${pc(w.stunRate)}`);

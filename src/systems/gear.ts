@@ -1,4 +1,4 @@
-import { FRAGMENTS, GEAR, TIER_ORDER, WEAR_SLOTS, bLv, type SetBonus } from '@/core/balance';
+import { FRAGMENTS, GEAR, TIERS, TIER_ORDER, WEAR_SLOTS, bLv, type SetBonus } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { addResources, hasResources } from '@/core/stateUtils';
 import type { GameState, Resources, WeaponDef } from '@/core/types';
@@ -29,29 +29,30 @@ export function activeSets(g: GameState): ActiveSet[] {
   return out;
 }
 
-export interface Combat { weapon: WeaponDef; def: number; dodge: number; regen: number; rangeSkip: number }
+export interface Combat { weapon: WeaponDef; def: number; dodge: number; regen: number; rangeSkip: number; move: number }
 /** Chỉ số chiến đấu thực của người chơi: vũ khí (cấp nâng, độ bền, bộ) + đồ mặc. */
 export function combatOf(g: GameState): Combat {
   const w0 = getWeapon(g.equipped), broken = isBroken(g, w0.id);
   const sets = activeSets(g), sum = (k: keyof SetBonus) => sets.reduce((a, s) => a + (s.bonus[k] ?? 0), 0);
-  let def = sum('def'), dodge = sum('dodge'), regen = sum('regen'), crit = w0.critRate + sum('crit');
+  let def = sum('def'), dodge = sum('dodge'), regen = sum('regen'), crit = w0.critRate + sum('crit'), move = 0, sideAtk = 0;
   for (const slot of WEAR_SLOTS) {
     const id = g.gear.slots[slot];
     if (!id || !g.weapons[id] || isBroken(g, id)) continue;
     const w = getWeapon(id), m = lvMult(g, id);
-    def += w.def * m; dodge += w.dodge * m; regen += w.regen * m; crit += w.critRate;
+    def += w.def * m; dodge += w.dodge * m; regen += w.regen * m; crit += w.critRate; move += w.move * m;
+    if (slot === 'sidearm') sideAtk += w.atk * m * GEAR.sidearmAtk;
   }
   const on = !broken;
   const weapon: WeaponDef = {
     ...w0,
-    atk: Math.max(1, Math.round(w0.atk * lvMult(g, w0.id) * (1 + sum('atkPct')) * (broken ? GEAR.brokenMult : 1))),
+    atk: Math.max(1, Math.round((w0.atk * lvMult(g, w0.id) * (broken ? GEAR.brokenMult : 1) + sideAtk) * (1 + sum('atkPct')))),
     critRate: Math.min(GEAR.critCap, crit),
     stunRate: on ? Math.min(0.9, w0.stunRate + sum('stun')) : 0,
     fire: on ? Math.min(0.9, w0.fire + sum('fire')) : 0,
     bleed: on ? Math.min(0.9, w0.bleed + sum('bleed')) : 0,
   };
   return {
-    weapon, def: Math.min(GEAR.defCap, def), dodge: Math.min(GEAR.dodgeCap, dodge), regen,
+    weapon, def: Math.min(GEAR.defCap, def), dodge: Math.min(GEAR.dodgeCap, dodge), regen, move: Math.min(GEAR.moveCap, move),
     rangeSkip: on && w0.slot === 'ranged' ? Math.min(GEAR.rangeSkipCap, Math.max(0, w0.range - 1) * GEAR.rangeSkip) : 0,
   };
 }
@@ -61,7 +62,8 @@ export function wearGear(g: GameState, weaponUsed: boolean, gotHit: boolean): Ga
   const dur = { ...g.gear.dur };
   const dec = (id: string, n: number) => { if (id && g.weapons[id] > 0 && getWeapon(id).durability > 0) dur[id] = Math.max(0, gearDur(g, id) - n); };
   if (weaponUsed) dec(g.equipped, GEAR.wear.weapon);
-  if (gotHit) for (const s of WEAR_SLOTS) dec(g.gear.slots[s], GEAR.wear.armorPerHit);
+  if (weaponUsed) dec(g.gear.slots.sidearm, GEAR.wear.weapon);
+  if (gotHit) for (const s of WEAR_SLOTS) if (s !== 'sidearm') dec(g.gear.slots[s], GEAR.wear.armorPerHit);
   return { ...g, gear: { ...g.gear, dur } };
 }
 
@@ -102,3 +104,16 @@ export function repairGear(g: GameState, id: string): Result {
 }
 
 export const isWearable = (w: WeaponDef): boolean => w.slot !== 'consumable' && !isWeaponSlot(w.slot);
+
+/** Ngoại hình theo đồ đang mặc: màu bậc + dạng món (dùng cho Canvas Căn cứ và cảnh chiến đấu). */
+export interface Outfit {
+  helmet: string | null; armor: string | null; boots: string | null; accessory: string | null;
+  main: { type: WeaponDef['type']; color: string } | null;
+  side: { type: WeaponDef['type']; color: string } | null;
+}
+export function outfitOf(g: GameState): Outfit {
+  const col = (id: string) => (id && g.weapons[id] > 0 ? TIERS[getWeapon(id).tier].color : null);
+  const mk = (id: string) => (id && g.weapons[id] > 0 ? { type: getWeapon(id).type, color: TIERS[getWeapon(id).tier].color } : null);
+  const s = g.gear.slots;
+  return { helmet: col(s.helmet), armor: col(s.armor), boots: col(s.boots), accessory: col(s.accessory), main: mk(g.equipped), side: mk(s.sidearm) };
+}

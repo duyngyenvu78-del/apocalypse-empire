@@ -1,7 +1,7 @@
 import type { GameState } from "@/core/types";
 import { useEffect, useRef, useState } from 'react';
 import { MACHINES, machineDamage, machineRange, machineUpgradeCost, machineUpgradeGold } from '@/data/machines';
-import { combatOf } from '@/systems/gear';
+import { combatOf, outfitOf } from '@/systems/gear';
 import { useUiStore } from '@/store/uiStore';
 import { BaseScene } from '@/game/baseScene';
 import { useActions, useGame } from '@/store/gameStore';
@@ -41,7 +41,10 @@ export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: numb
   if (!scene.current) scene.current = new BaseScene();
   // Dữ liệu game đưa vào cảnh mỗi lần render; không cần khởi động lại vòng lặp.
   scene.current.plots = plots.map((p) => plotStatus(p).status);
-  scene.current.weapon = combatOf(full).weapon;
+  const cbt = combatOf(full);
+  scene.current.weapon = cbt.weapon;
+  scene.current.moveBonus = cbt.move;
+  scene.current.outfit = outfitOf(full);
   scene.current.buildings = buildings;
   scene.current.onBuilding = () => useUiStore.getState().setBaseSub('bld');
   scene.current.day = day;

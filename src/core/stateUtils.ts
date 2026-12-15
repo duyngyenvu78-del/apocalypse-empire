@@ -33,7 +33,7 @@ export const SAVE_VERSION = 15;
 /** 3 ô máy miễn phí mở sẵn: giữa cạnh trên, phải, dưới (mỗi cạnh một ô để có phòng thủ nhiều hướng). */
 export const FREE_SLOTS = [1, 4, 7];
 
-export const emptyGear = (): GameState['gear'] => ({ slots: { helmet: '', armor: '', boots: '', accessory: '' }, lv: {}, dur: {} });
+export const emptyGear = (): GameState['gear'] => ({ slots: { helmet: '', armor: '', boots: '', accessory: '', sidearm: '' }, lv: {}, dur: {} });
 export const emptyBuildings = (): GameState['buildings'] => ({ levels: {}, queue: null });
 
 export const DEFAULT_FREE_CHEST = { date: '', count: 0, readyAt: 0 };
