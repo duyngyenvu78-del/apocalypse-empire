@@ -93,6 +93,8 @@ interface GameActions {
   finishTutorial: (completed: boolean) => void;
   buildMachine: (kind: MachineKind, slot: number) => void;
   openSlot: (slot: number) => void;
+  dismantleMachine: (id: string) => void;
+  placeStock: (id: string, slot: number) => void;
   upgradeMachine: (id: string) => void;
   refillMachine: (id: string) => void;
   speedUpMachine: (id: string) => Promise<void>;
@@ -325,6 +327,8 @@ export const useGameStore = create<GameStore>()(
         },
         dismissOnboarding: () => set({ game: { ...get().game, onboarding: { ...get().game.onboarding, dismissed: true } } }),
         buildMachine: (k, slot) => void apply((g) => mach.buildMachine(g, k, slot)),
+        dismantleMachine: (id) => void apply((g) => mach.dismantleMachine(g, id)),
+        placeStock: (id, slot) => void apply((g) => mach.placeStock(g, id, slot)),
         openSlot: (slot) => void apply((g) => mach.openSlot(g, slot)),
         upgradeMachine: (id) => void apply((g) => mach.startUpgrade(g, id)),
         refillMachine: (id) => void apply((g) => mach.refill(g, id)),

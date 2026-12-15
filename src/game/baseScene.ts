@@ -827,6 +827,7 @@ export class BaseScene {
     ctx.fillStyle = 'rgba(255,230,120,.08)'; ctx.strokeStyle = 'rgba(255,230,120,.8)'; ctx.lineWidth = 1.5;
     if (!v) ctx.setLineDash([5, 4]);
     ctx.beginPath(); ctx.arc(x, y - 8, r, 0, 6.3); ctx.fill(); ctx.stroke();
+    if (v) { ctx.setLineDash([]); ctx.font = '700 10px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#000b'; ctx.fillRect(x - 11, y - 32, 22, 12); ctx.fillStyle = '#ffe678'; ctx.fillText(`L${v.m.level}`, x, y - 22); }
     ctx.restore();
   }
 
@@ -1137,52 +1138,114 @@ export class BaseScene {
     return [fx0 + w / 2 - w * 0.2, fy0 + h * 0.3];
   }
 
-  /** Nhà ở vẽ theo cấp + skin: tường, mái tôn / pin mặt trời, cửa thép, cửa sổ sáng đèn ban đêm. */
+  /** Nhà ở vẽ theo cấp (1-10) + skin: 1-2 tầng, hiên/ban công + lan can, bậc thềm, bồn nước, pin mặt trời, đèn tường sáng ban đêm. */
   private drawHouse(ctx: CanvasRenderingContext2D) {
-    const B = this.look.base, [tx, ty] = this.housePos(), tier = Math.max(1, Math.min(10, this.houseLv | 0 || 1)), id = this.houseSkin;
-    const solar = id === 'house_villa' || tier >= 8, n = this.nightAmt;
-    const wall = id === 'house_tent' ? mixHex(B.tent, '#7a7f76', 0.45) : B.tent;
-    const wallD = mixHex(wall, '#000000', 0.3), roof = solar ? '#1d242c' : mixHex(wall, id === 'house_container' ? '#000000' : '#aeb6ba', id === 'house_container' ? 0.12 : 0.4);
-    // tường trước
-    ctx.fillStyle = wall; ctx.fillRect(tx - 23, ty - 12, 46, 12);
-    ctx.fillStyle = wallD; ctx.fillRect(tx - 23, ty - 1.5, 46, 1.5);
-    if (tier >= 4) { ctx.fillStyle = wallD; ctx.fillRect(tx - 23, ty - 12, 2.5, 12); ctx.fillRect(tx + 20.5, ty - 12, 2.5, 12); } // trụ góc gia cố
-    if (tier >= 7) { ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(tx - 23, ty - 6, 46, 1); }
-    // mái (hình thang nhìn từ trên xuống) + bóng mái đổ lên tường
-    ctx.fillStyle = roof; ctx.beginPath(); ctx.moveTo(tx - 25, ty - 12); ctx.lineTo(tx - 19, ty - 28); ctx.lineTo(tx + 19, ty - 28); ctx.lineTo(tx + 25, ty - 12); ctx.closePath(); ctx.fill();
-    if (solar) {
-      const cols = tier >= 6 ? 4 : 3, pw = 34 / cols;
-      for (let r = 0; r < 2; r++) for (let c = 0; c < cols; c++) {
-        const x = tx - 17 + c * pw + 0.7, y = ty - 26.5 + r * 7, ww = pw - 1.4;
-        ctx.fillStyle = id === 'house_villa' ? B.tentDoor : '#2a4a7a'; ctx.fillRect(x, y, ww, 6);
-        ctx.fillStyle = 'rgba(120,170,255,.35)'; ctx.fillRect(x, y, ww, 2);
-        ctx.strokeStyle = 'rgba(190,215,255,.4)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(x + ww / 2, y); ctx.lineTo(x + ww / 2, y + 6); ctx.moveTo(x, y + 3); ctx.lineTo(x + ww, y + 3); ctx.stroke();
+    const B = this.look.base, [tx, ty] = this.housePos(), tier = Math.max(1, Math.min(10, this.houseLv | 0 || 1)), id = this.houseSkin, n = this.nightAmt;
+    const R = (x: number, y: number, w: number, h: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+    const glass = (x: number, y: number, w: number, h: number) => {
+      R(x - 1, y - 1, w + 2, h + 2, '#1a1f26'); R(x, y, w, h, mixHex('#46667c', '#ffd98a', n));
+      R(x, y, w, 1.2, 'rgba(255,255,255,.28)'); R(x + w / 2 - 0.4, y, 0.8, h, 'rgba(0,0,0,.4)');
+    };
+    const rail = (x0: number, x1: number, y: number, c: string) => { // lan can nhỏ
+      R(x0, y - 4, x1 - x0, 0.9, c);
+      for (let x = x0; x <= x1; x += 3.2) R(x, y - 4, 0.8, 4, c);
+    };
+    const steps = (x: number, w: number, cnt: number, c: string) => { // bậc thềm
+      for (let i = 0; i < cnt; i++) { R(x - i * 1.5, ty + i * 1.8, w + i * 3, 1.8, mixHex(c, '#000000', i * 0.1)); R(x - i * 1.5, ty + i * 1.8, w + i * 3, 0.6, 'rgba(255,255,255,.18)'); }
+    };
+    const lamp = (x: number, y: number) => { // đèn tường
+      R(x - 1, y, 2, 3, '#2d3338'); R(x - 1.5, y + 3, 3, 2, mixHex('#8a8f94', '#fff0b0', n));
+    };
+    const tank = (x: number, y: number) => { // bồn nước trên nóc
+      R(x - 1, y + 5, 1, 4, '#3a3f44'); R(x + 5, y + 5, 1, 4, '#3a3f44');
+      R(x - 3, y, 12, 6, '#5d8fb0'); R(x - 3, y, 12, 1.6, 'rgba(255,255,255,.35)'); R(x - 3, y + 4.4, 12, 1.6, 'rgba(0,0,0,.25)');
+      R(x, y - 1.5, 6, 1.5, '#3a3f44');
+    };
+    const panels = (x: number, y: number, cols: number, rows: number, c: string) => { // pin mặt trời
+      const pw = 7;
+      for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
+        const px = x + k * (pw + 1), py = y + r * 5;
+        R(px, py, pw, 4, c); R(px, py, pw, 1.2, 'rgba(140,185,255,.4)');
+        ctx.strokeStyle = 'rgba(200,225,255,.45)'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(px + pw / 2, py); ctx.lineTo(px + pw / 2, py + 4); ctx.stroke();
       }
+    };
+    const door = (x: number, h: number) => {
+      R(x - 5, ty - h - 0.5, 10, h + 0.5, '#20262c'); R(x - 4, ty - h + 0.5, 8, h - 0.5, mixHex('#6b747d', '#aeb6bd', tier / 20));
+      R(x - 4, ty - h * 0.6, 8, 0.8, 'rgba(0,0,0,.3)'); R(x + 2, ty - h * 0.5, 1.2, 1.2, '#d9dde1');
+    };
+    ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(tx, ty + 1.5, 30 + tier * 0.5, 4, 0, 0, 6.3); ctx.fill();
+
+    if (id === 'house_tent') {
+      // Lều Dã Chiến: vải bạt dốc, cửa lều, dây chằng, cọc; cấp cao thêm lều phụ, hiên gỗ, đài canh.
+      const cv = mixHex(B.tent, '#7a7f76', 0.45), cvD = mixHex(cv, '#000000', 0.3), cvL = mixHex(cv, '#ffffff', 0.18);
+      if (tier >= 4) { // lều phụ bên phải
+        ctx.fillStyle = cvD; ctx.beginPath(); ctx.moveTo(tx + 14, ty); ctx.lineTo(tx + 25, ty - 14); ctx.lineTo(tx + 36, ty); ctx.closePath(); ctx.fill();
+        R(tx + 22, ty - 7, 6, 7, '#1a1f26');
+      }
+      ctx.fillStyle = cv; ctx.beginPath(); ctx.moveTo(tx - 26, ty); ctx.lineTo(tx, ty - 26 - Math.min(6, tier * 0.6)); ctx.lineTo(tx + 26, ty); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = cvL; ctx.beginPath(); ctx.moveTo(tx - 26, ty); ctx.lineTo(tx, ty - 26 - Math.min(6, tier * 0.6)); ctx.lineTo(tx - 2, ty); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = cvD; ctx.fillRect(tx - 26, ty - 1.5, 52, 1.5);
+      if (tier >= 2) { ctx.fillStyle = mixHex(cv, '#caa35a', 0.5); ctx.fillRect(tx - 14, ty - 11, 5, 5); ctx.fillRect(tx + 9, ty - 15, 6, 4); } // miếng vá
+      ctx.fillStyle = '#16191d'; ctx.beginPath(); ctx.moveTo(tx - 7, ty); ctx.lineTo(tx, ty - 15); ctx.lineTo(tx + 7, ty); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = mixHex(cv, '#000000', 0.15); ctx.beginPath(); ctx.moveTo(tx - 7, ty); ctx.lineTo(tx, ty - 15); ctx.lineTo(tx - 1.5, ty); ctx.closePath(); ctx.fill(); // cánh cửa hé
+      ctx.strokeStyle = '#d8d2b4'; ctx.lineWidth = 0.6; ctx.beginPath();
+      ctx.moveTo(tx - 20, ty - 7); ctx.lineTo(tx - 30, ty + 2); ctx.moveTo(tx + 20, ty - 7); ctx.lineTo(tx + 30, ty + 2); ctx.stroke();
+      R(tx - 31, ty + 1, 2, 2, '#5a4630'); R(tx + 29, ty + 1, 2, 2, '#5a4630');
+      if (tier >= 3) { R(tx - 36, ty - 7, 7, 8, '#6a4a2e'); R(tx - 36, ty - 7, 7, 1.5, '#8a6a42'); R(tx - 36, ty - 3, 7, 0.8, '#3a2a1c'); } // thùng nước
+      if (tier >= 6) { // hiên gỗ nhỏ + bậc
+        R(tx - 14, ty + 0.5, 28, 2.5, '#7a5a38'); R(tx - 14, ty + 0.5, 28, 0.8, '#a07a4c'); steps(tx - 5, 10, 2, '#7a5a38');
+        rail(tx - 14, tx - 8, ty + 0.5, '#5a4128'); rail(tx + 8, tx + 14, ty + 0.5, '#5a4128');
+      }
+      if (tier >= 8) panels(tx - 8, ty - 30, 2, 1, '#2a4a7a'); // pin năng lượng nhỏ trên đỉnh
+      if (tier >= 10) { R(tx + 32, ty - 22, 1.5, 22, '#4a3a28'); R(tx + 28, ty - 26, 9, 4, '#6a5a44'); } // đài canh
+      lamp(tx - 22, ty - 12); if (tier >= 5) lamp(tx + 21, ty - 12);
+      return;
+    }
+
+    const villa = id === 'house_villa', box = id === 'house_container', bunk = id === 'house_bunker';
+    const floors = box ? (tier >= 4 ? 2 : 1) : bunk ? (tier >= 5 ? 2 : 1) : (tier >= 3 ? 2 : 1);
+    const hw = 23 + (tier >= 7 ? 3 : 0), H1 = 12, H2 = 11;
+    const wall = B.tent, wallD = mixHex(wall, '#000000', 0.3), wallL = mixHex(wall, '#ffffff', 0.14);
+    const roof = villa ? '#2a303a' : box ? mixHex(wall, '#000000', 0.25) : '#4c545c';
+    const top = ty - H1 - (floors === 2 ? H2 : 0);
+    steps(tx - 5, 10, tier >= 6 ? 3 : 2, bunk ? '#6a727a' : '#9a9a92');
+    // tầng 1
+    R(tx - hw, ty - H1, hw * 2, H1, wall); R(tx - hw, ty - H1, hw * 2, 1.4, wallL); R(tx - hw, ty - 1.5, hw * 2, 1.5, wallD);
+    if (box) for (let x = tx - hw + 3; x < tx + hw; x += 3.6) R(x, ty - H1 + 1, 0.8, H1 - 2, 'rgba(0,0,0,.22)'); // gân tôn container
+    if (bunk) { for (const rx of [tx - hw + 2, tx + hw - 3]) for (let y = ty - H1 + 2; y < ty - 2; y += 4) R(rx, y, 1, 1, '#aab2ba'); R(tx - hw, ty - H1 / 2, hw * 2, 0.8, 'rgba(0,0,0,.28)'); }
+    if (villa) { R(tx - hw, ty - 3, hw * 2, 3, mixHex(wall, '#8a8a7a', 0.5)); } // chân tường đá
+    if (tier >= 4) { R(tx - hw, ty - H1, 2.5, H1, wallD); R(tx + hw - 2.5, ty - H1, 2.5, H1, wallD); }
+    // cửa sổ tầng 1 + cửa chính
+    glass(tx - 16, ty - 10, 8, 5); glass(tx + 9, ty - 10, 8, 5);
+    if (tier >= 5 && !villa) { for (const wx of [tx - 16, tx + 9]) for (let k = 0; k < 3; k++) R(wx, ty - 9 + k * 1.6, 8, 0.6, '#2d3338'); } // song sắt
+    door(tx, H1 - 0.5);
+    // tầng 2: lùi vào, có ban công + lan can
+    if (floors === 2) {
+      const y2 = ty - H1, w2 = hw - 2;
+      R(tx - hw - 2, y2 - 1.5, hw * 2 + 4, 2.2, mixHex(wall, '#000000', 0.45)); // sàn nhô / mái hiên tầng 1
+      R(tx - w2, y2 - H2, w2 * 2, H2 - 1.5, box ? mixHex(wall, '#ffffff', 0.06) : mixHex(wall, '#ffffff', 0.04));
+      if (box) for (let x = tx - w2 + 3; x < tx + w2; x += 3.6) R(x, y2 - H2 + 1, 0.8, H2 - 4, 'rgba(0,0,0,.22)');
+      R(tx - w2, y2 - H2, w2 * 2, 1.2, wallL);
+      glass(tx - 12, y2 - 9, 9, 5); glass(tx + 3, y2 - 9, 9, 5);
+      if (villa) R(tx - w2, y2 - H2 + 1, w2 * 2, 2, 'rgba(130,180,255,.25)'); // kính mặt dựng
+      rail(tx - w2 - 2, tx + w2 + 2, y2 - 1.2, villa ? '#d8dde0' : '#2d3338'); // lan can ban công
+      if (tier >= 6) { R(tx + w2 - 1, y2 - 1.5, 1.5, H1 - 2, wallD); } // cầu thang ngoài (xà)
     } else {
-      ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 0.7; ctx.beginPath();
-      for (let i = -5; i <= 5; i++) { ctx.moveTo(tx + i * 3.4 - i * 0.3, ty - 27); ctx.lineTo(tx + i * 4.2, ty - 12.5); }
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(0,0,0,.16)'; ctx.fillRect(tx - 20, ty - 20, 40, 1.2); // gờ nóc
+      R(tx - hw - 2, ty - H1 - 2, hw * 2 + 4, 2.6, mixHex(wall, '#000000', 0.45)); // mái hiên
     }
-    ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(tx - 25, ty - 12); ctx.lineTo(tx + 25, ty - 12); ctx.stroke();
-    ctx.fillStyle = 'rgba(0,0,0,.32)'; ctx.fillRect(tx - 23, ty - 12, 46, 2.5);
-    if (tier >= 3) { ctx.fillStyle = '#4c545c'; ctx.fillRect(tx + 12, ty - 33, 4, 7); ctx.fillStyle = '#2d3338'; ctx.fillRect(tx + 11, ty - 34, 6, 2); } // ống thông gió
-    if (tier >= 6) { // ăng-ten + đèn đỏ nhấp nháy
-      ctx.strokeStyle = '#8a929a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(tx - 14, ty - 26); ctx.lineTo(tx - 14, ty - 38); ctx.stroke();
-      ctx.fillStyle = Math.sin(this.t * 4) > 0 ? '#ff5a4a' : '#6a2a26'; ctx.fillRect(tx - 15, ty - 39, 2, 2);
-    }
-    // cửa sổ: tối ban ngày, sáng đèn ban đêm
-    for (const wx of [tx - 15, tx + 9]) {
-      ctx.fillStyle = '#1a1f26'; ctx.fillRect(wx - 1, ty - 10, 8, 6);
-      ctx.fillStyle = mixHex('#46667c', '#ffd98a', n); ctx.fillRect(wx, ty - 9, 6, 4);
-      ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(wx + 2.6, ty - 9, 0.8, 4);
-      if (tier >= 5) { ctx.fillStyle = '#2d3338'; for (let k = 0; k < 3; k++) ctx.fillRect(wx, ty - 8.6 + k * 1.5, 6, 0.6); } // song sắt
-    }
-    // cửa thép
-    ctx.fillStyle = '#20262c'; ctx.fillRect(tx - 5, ty - 11.5, 10, 11.5);
-    ctx.fillStyle = mixHex('#6b747d', '#aeb6bd', tier / 20); ctx.fillRect(tx - 4, ty - 10.5, 8, 10.5);
-    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(tx - 4, ty - 7, 8, 0.8); ctx.fillRect(tx - 4, ty - 3.5, 8, 0.8);
-    ctx.fillStyle = '#d9dde1'; ctx.fillRect(tx + 2, ty - 6, 1.2, 1.2); ctx.fillRect(tx - 3.4, ty - 9.8, 0.9, 0.9); ctx.fillRect(tx + 2.6, ty - 9.8, 0.9, 0.9);
+    // mái
+    const ry = top - (floors === 2 ? 2 : 3);
+    ctx.fillStyle = roof; ctx.beginPath(); ctx.moveTo(tx - hw - 3, top); ctx.lineTo(tx - hw + 3, ry - 8); ctx.lineTo(tx + hw - 3, ry - 8); ctx.lineTo(tx + hw + 3, top); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(tx - hw - 3, top - 1.5, hw * 2 + 6, 1.5);
+    const solar = villa || tier >= 8 || (!box && tier >= 7);
+    if (solar) panels(tx - 22, ry - 7, tier >= 6 ? 4 : 3, 1, villa ? '#3c6fd0' : '#2a4a7a'); else { ctx.strokeStyle = 'rgba(255,255,255,.14)'; ctx.lineWidth = 0.6; ctx.beginPath(); for (let i = -5; i <= 5; i++) { ctx.moveTo(tx + i * 3.4, ry - 7); ctx.lineTo(tx + i * 4.2, top - 1); } ctx.stroke(); }
+    if (tier >= 3) tank(tx + (solar ? 15 : 8), ry - 15);
+    if (tier >= 2 && !solar) panels(tx - 20, ry - 7, 1 + (tier >= 5 ? 1 : 0), 1, '#2a4a7a'); // pin nhỏ cấp thấp
+    if (tier >= 6) { ctx.strokeStyle = '#8a929a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(tx - 20, ry - 8); ctx.lineTo(tx - 20, ry - 20); ctx.stroke(); R(tx - 21, ry - 21, 2, 2, Math.sin(this.t * 4) > 0 ? '#ff5a4a' : '#6a2a26'); }
+    if (bunk && tier >= 9) { R(tx + 18, ry - 12, 8, 4, '#3a424a'); R(tx + 22, ry - 14, 5, 1.5, '#20262c'); R(tx + 25, ry - 14, 6, 1, '#20262c'); } // ụ súng
+    // đèn tường (sáng ban đêm)
+    lamp(tx - hw - 1, ty - H1 + 2); lamp(tx + hw, ty - H1 + 2);
+    if (floors === 2 && tier >= 6) { lamp(tx - hw + 1, ty - H1 - 9); lamp(tx + hw - 2, ty - H1 - 9); }
   }
 
   /** Vầng sáng ấm ban đêm vẽ bằng sprite gradient dựng sẵn: lửa trại, cửa sổ nhà, đèn pha ở bốn góc rào. */
@@ -1195,6 +1258,7 @@ export class BaseScene {
     const L = (x: number, y: number, r: number, a: number) => { ctx.globalAlpha = Math.min(1, a * n); ctx.drawImage(sp, x - r, y - r, r * 2, r * 2); };
     L(cx, cy - 5, 78 + Math.sin(t * 9) * 4, 0.5);
     L(tx - 12, ty - 6, 20, 0.5); L(tx + 12, ty - 6, 20, 0.5); L(tx, ty + 4, 26, 0.3);
+    if (this.houseSkin !== 'house_tent') { L(tx - 24, ty - 8, 16, 0.4); L(tx + 24, ty - 8, 16, 0.4); if (this.houseLv >= 4) { L(tx - 14, ty - 19, 14, 0.35); L(tx + 14, ty - 19, 14, 0.35); } } else L(tx, ty - 8, 22, 0.4);
     for (const [x, y] of [[fx0 + 2, fy0 - 6], [fx1 - 2, fy0 - 6], [fx0 + 2, fy1 - 4], [fx1 - 2, fy1 - 4]]) { L(x, y + 6, 46, 0.32); ctx.globalAlpha = n; ctx.fillStyle = '#fff3c4'; ctx.fillRect(x - 1.5, y - 17, 3, 2); }
     ctx.restore();
   }

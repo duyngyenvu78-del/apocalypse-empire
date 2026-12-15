@@ -125,6 +125,13 @@ function BuildModal({ slot, onClose }: { slot: number; onClose: () => void }) {
   }
   return (
     <Modal title={`Đặt máy · cạnh ${side.name} ${side.icon} · ô ${slot + 1}`} onClose={onClose}>
+      {state.machines.stock.map((m) => (
+        <div className="item" key={m.id}>
+          <div className="icon-lg">{MACHINES[m.kind].icon}</div>
+          <div className="grow"><b>{MACHINES[m.kind].name}</b> <span className="badge" style={{ color: 'var(--gold)' }}>Cấp {m.level}</span><div className="muted">Máy trong kho · gắn miễn phí</div></div>
+          <button className="btn primary sm" onClick={() => { act.placeStock(m.id, slot); onClose(); }}>Gắn</button>
+        </div>
+      ))}
       {MACHINE_LIST.map((d) => (
         <div className="item" key={d.id}>
           <div className="icon-lg">{d.icon}</div>

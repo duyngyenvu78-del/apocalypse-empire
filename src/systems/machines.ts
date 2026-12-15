@@ -62,6 +62,24 @@ export function buildMachine(s: GameState, kind: MachineKind, slot: number): Res
   return ok({ ...setList(s, [...s.machines.list, m]), gold: s.gold - d.buildGold, resources: addResources(s.resources, d.buildCost, -1) }, `${d.icon} Đã đặt ${d.name}.`);
 }
 
+/** Tháo máy khỏi ô, thu hồi 100% về kho (giữ cấp & nhiên liệu). Máy đang nâng cấp thì không tháo được. */
+export function dismantleMachine(s: GameState, id: string): Result {
+  const m = s.machines.list.find((x) => x.id === id);
+  if (!m) return fail('Không tìm thấy máy.');
+  if (m.upgrade) return fail('Máy đang nâng cấp, chưa tháo được.');
+  const list = s.machines.list.filter((x) => x.id !== id);
+  return ok({ ...s, machines: { ...s.machines, list, stock: [...s.machines.stock, m] } }, `🧰 Đã tháo ${MACHINES[m.kind].name} về kho.`);
+}
+
+/** Gắn một máy trong kho vào ô trống (miễn phí). */
+export function placeStock(s: GameState, id: string, slot: number): Result {
+  const m = s.machines.stock.find((x) => x.id === id);
+  if (!m) return fail('Máy không còn trong kho.');
+  if (!isSlotOpen(s, slot)) return fail('Ô chưa mở.');
+  if (s.machines.list.some((x) => x.slot === slot)) return fail('Ô đã có máy.');
+  return ok({ ...s, machines: { ...s.machines, list: [...s.machines.list, { ...m, slot }], stock: s.machines.stock.filter((x) => x.id !== id) } }, `${MACHINES[m.kind].icon} Đã gắn ${MACHINES[m.kind].name} (Cấp ${m.level}).`);
+}
+
 export function startUpgrade(s: GameState, id: string, now = Date.now()): Result {
   const m = s.machines.list.find((x) => x.id === id);
   if (!m) return fail('Không tìm thấy máy.');

@@ -74,7 +74,7 @@ export function createInitialState(): GameState {
       equipped: { ...DEFAULT_COSMETICS },
     },
     quests: { date: '', progress: {}, claimed: [] },
-    machines: { slots: FREE_SLOTS.length, open: [...FREE_SLOTS], list: [] },
+    machines: { slots: FREE_SLOTS.length, open: [...FREE_SLOTS], list: [], stock: [] },
     onboarding: { claimed: 0, dismissed: false },
     seenPrologue: false,
     seenTutorial: false,
@@ -230,5 +230,5 @@ function migrateMachines(m: Partial<GameState['machines']> | undefined): GameSta
   for (const i of FREE_SLOTS) if (open.size < BALANCE.machines.slotsInitial) open.add(i);
   for (let i = 0; open.size < BALANCE.machines.slotsInitial && i < BALANCE.machines.slotsMax; i++) open.add(i);
   const arr = [...open].filter((i) => i >= 0 && i < BALANCE.machines.slotsMax).sort((a, b) => a - b);
-  return { slots: arr.length, open: arr, list };
+  return { slots: arr.length, open: arr, list, stock: (m?.stock ?? []).map((x) => ({ ...x, upgrade: null })) };
 }

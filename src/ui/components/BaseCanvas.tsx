@@ -1,6 +1,6 @@
 import type { GameState } from "@/core/types";
 import { useEffect, useRef, useState } from 'react';
-import { MACHINES, machineDamage, machineRange } from '@/data/machines';
+import { MACHINES, machineDamage, machineRange, machineUpgradeCost, machineUpgradeGold } from '@/data/machines';
 import { combatOf } from '@/systems/gear';
 import { useUiStore } from '@/store/uiStore';
 import { BaseScene } from '@/game/baseScene';
@@ -9,6 +9,8 @@ import { plotStatus } from '@/systems/farming';
 import { STATUS_LABEL, machineViews } from '@/systems/machines';
 import { fenceSideMax, isNightAt, nightActive, nightActiveBy, repairCost } from '@/systems/clock';
 import { BALANCE, nightPlan } from '@/core/balance';
+import { hasResources } from '@/core/stateUtils';
+import { CostList } from './CostList';
 
 /** Bản đồ căn cứ vẽ bằng Canvas. Bấm (Pointer Events) vào quái để tấn công. */
 export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: number) => void; guideSlot?: boolean }) {
@@ -137,12 +139,21 @@ export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: numb
   const info = (() => {
     if (!view) return null;
     const { m, status } = view, d = MACHINES[m.kind];
+    const maxed = m.level >= BALANCE.machines.maxLevel, upGold = machineUpgradeGold(d, m.level), upCost = machineUpgradeCost(d, m.level);
     return (
       <div className="canvas-hint" style={{ left: 8, right: 8, bottom: 22, background: '#000c', padding: '6px 8px', borderRadius: 8, fontSize: 12, lineHeight: 1.4 }}>
         <b>{d.icon} {d.name} · Cấp {m.level}</b> — {STATUS_LABEL[status]}<br />
         {d.damage > 0 && <>Sát thương {machineDamage(d, m.level)} · Tầm {Math.round(machineRange(d, m.level))} · {d.interval}s/phát<br /></>}
         {d.supply && <>{d.supply.resource === 'ammo' ? '🟡 Đạn' : '⛽ Nhiên liệu'}: {Math.floor(m.supply)}/{d.supply.cap}</>}
-        {d.needsPower && <>Cần điện: {status === 'nopower' ? 'THIẾU ĐIỆN' : 'đủ'}</>}
+        {d.needsPower && <>Cần điện: {status === 'nopower' ? 'THIẾU ĐIỆN' : 'đủ'}<br /></>}
+        <div style={{ display: 'flex', gap: 6, marginTop: 4 }} onPointerDown={(e) => e.stopPropagation()}>
+          <button className="btn gold sm grow" disabled={!!m.upgrade || maxed || gold < upGold || !hasResources(full.resources, upCost)} onClick={() => act.upgradeMachine(m.id)}>
+            {maxed ? 'Cấp tối đa' : m.upgrade ? '⏳ Đang nâng cấp' : `⬆️ Nâng cấp L${m.level + 1} · 🪙${upGold}`}
+          </button>
+          <button className="btn sm" disabled={!!m.upgrade} onClick={() => { act.dismantleMachine(m.id); setSel(null); scene.current!.selSlot = null; }}>🧰 Tháo ra</button>
+          <button className="btn sm" onClick={() => { setSel(null); scene.current!.selSlot = null; }}>Đóng</button>
+        </div>
+        {!maxed && !m.upgrade && Object.keys(upCost).length > 0 && <CostList cost={upCost} have={full.resources} />}
       </div>
     );
   })();

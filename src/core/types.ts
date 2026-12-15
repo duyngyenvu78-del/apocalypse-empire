@@ -327,7 +327,7 @@ export interface GameState {
   /** Nhiệm vụ hằng ngày: `date` là ngày địa phương (YYYY-MM-DD), qua ngày thì làm mới. */
   quests: { date: string; progress: Record<string, number>; claimed: string[] };
   /** `open`: các ô đã mở (id 0-11, mỗi cạnh 3 ô: trên, phải, dưới, trái); `slots` = số ô đã mở. */
-  machines: { slots: number; open: number[]; list: Machine[] };
+  machines: { slots: number; open: number[]; list: Machine[]; /** Máy đã tháo, chờ gắn lại (giữ nguyên cấp & nhiên liệu). */ stock: Machine[] };
   /** Dân sống sót: `workers` trồng trọt/nhặt đồ, `guards` canh Tháp súng, phần còn lại rảnh. */
   survivors: { count: number; workers: number; guards: number };
   /** Máu từng cạnh rào [trên, phải, dưới, trái]; mỗi cạnh tối đa = fenceMaxOf(day) / 4. */
