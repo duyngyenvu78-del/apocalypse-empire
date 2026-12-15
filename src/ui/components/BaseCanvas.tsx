@@ -28,6 +28,8 @@ export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: numb
   const look = useGame((g) => g.cosmetics.equipped);
   const fenceSkin = useGame((g) => g.equippedFenceSkin);
   const houseSkin = useGame((g) => g.equippedHouseSkin);
+  const fenceLv = useGame((g) => g.fenceLv);
+  const houseLv = useGame((g) => g.houseLv);
   const machines = useGame((g) => g.machines);
   const buildings = useGame((g) => g.buildings);
   const act = useActions();
@@ -57,6 +59,8 @@ export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: numb
   scene.current.onSlot = onSlot ?? null;
   scene.current.guideSlot = guideSlot;
   scene.current.onSelect = setSel;
+  scene.current.fenceLv = fenceLv;
+  scene.current.houseLv = houseLv;
   scene.current.setLook(look.character, look.base, fenceSkin, houseSkin);
 
   useEffect(() => {
@@ -64,7 +68,7 @@ export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: numb
     const ctx = canvas.getContext('2d')!;
     const fit = () => {
       const r = box.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, BALANCE.player.dprMax);
+      const dpr = Math.min(window.devicePixelRatio || 1, BALANCE.player.dprMax, 2);
       canvas.width = Math.max(1, Math.round(r.width * dpr));
       canvas.height = Math.max(1, Math.round(r.height * dpr));
       s.resize(r.width, r.height, dpr);

@@ -31,6 +31,7 @@ interface Zombie {
 interface Slash { x: number; y: number; ang: number; ttl: number; crit: boolean }
 interface Tracer { x0: number; y0: number; x1: number; y1: number; ttl: number }
 interface Beam { kind: 'bolt' | 'flame' | 'spikes'; x0: number; y0: number; x1: number; y1: number; r: number; ttl: number; max: number }
+interface Fx { x: number; y: number; vx: number; vy: number; ttl: number; max: number; smoke: boolean; col: string }
 interface Floater { x: number; y: number; text: string; color: string; size: number; ttl: number }
 
 /** Vị trí 10 ô máy quanh rào (tỉ lệ trên cạnh rào). */
@@ -98,6 +99,10 @@ export class BaseScene {
   private shake = 0;
   private sideShake = [0, 0, 0, 0];
   private skinKey = '';
+  /** Cấp + skin Tường rào / Nhà ở (chỉ ảnh hưởng hình vẽ). */
+  fenceLv = 1; houseLv = 1; private fenceSkin: string = DEFAULT_SKIN.fence; private houseSkin: string = DEFAULT_SKIN.house;
+  private fx: Fx[] = [];
+  private sprites = new Map<string, HTMLCanvasElement>();
   private respawn = 0;
   private swing = 0;
   private cooldown = 0;
@@ -117,6 +122,7 @@ export class BaseScene {
 
   /** Áp skin nhân vật/căn cứ đang mặc; chỉ vẽ lại nền khi skin căn cứ đổi. */
   setLook(charId: string, baseId: string, fenceSkin: string = DEFAULT_SKIN.fence, houseSkin: string = DEFAULT_SKIN.house) {
+    this.fenceSkin = fenceSkin; this.houseSkin = houseSkin;
     const key = `${baseId}|${fenceSkin}|${houseSkin}`;
     if (key !== this.skinKey) {
       this.skinKey = key;
@@ -173,6 +179,20 @@ export class BaseScene {
   /** Mốc thời gian chu kỳ (giây) do store báo; giữa hai lần báo tự chạy tiếp. */
   setClock(t: number) { this.clockBase = t; this.clockAcc = 0; }
   get cycleT(): number { return Math.min(this.clockBase + this.clockAcc, CYCLE_SEC - 0.01); }
+  /** 0 ban ngày … 1 đêm sâu. */
+  get nightAmt(): number { return Math.max(0, Math.min(1, 1 - (lightAt(this.cycleT) - 0.12) / 0.88)); }
+  /** Sprite gradient tròn vẽ sẵn (64px), dùng lại cho mọi vầng sáng/lỗ sáng — không tạo gradient mỗi khung hình. */
+  private sprite(key: string, make: () => [string, number]): HTMLCanvasElement {
+    let c = this.sprites.get(key);
+    if (c) return c;
+    const [rgb, a] = make();
+    c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d')!, gr = g.createRadialGradient(32, 32, 1, 32, 32, 32);
+    gr.addColorStop(0, `rgba(${rgb},${a})`); gr.addColorStop(0.55, `rgba(${rgb},${a * 0.55})`); gr.addColorStop(1, `rgba(${rgb},0)`);
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    this.sprites.set(key, c);
+    return c;
+  }
   get isNight(): boolean { return this.cycleT >= BALANCE.cycle.daySec; }
 
   private spawn(night = false, nside = 0) {
@@ -246,7 +266,7 @@ export class BaseScene {
         z.phase += dt * z.kind.gait * 0.2;
         if (z.claw) {
           z.clawT -= dt;
-          if (z.clawT <= 0) { z.clawT = 0.7; this.sideShake[z.night ? z.side : this.sideNear(z.x, z.y)] = 2; }
+          if (z.clawT <= 0) { z.clawT = 0.7; const sd = z.night ? z.side : this.sideNear(z.x, z.y); this.sideShake[sd] = 2; this.impact(sd, z.x, z.y); }
         }
         if (z.night) { z.claw = true; z.wait = 9; continue; } // quái đêm bám rào đập liên tục
         if (z.wait <= 0) { z.claw = false; this.pickTarget(z, z.night); if (z.night) this.aimAtSide(z); }
@@ -296,6 +316,8 @@ export class BaseScene {
 
     this.updatePlayer(dt);
     for (const s of this.slashes) s.ttl -= dt;
+    for (const f of this.fx) { f.ttl -= dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += (f.smoke ? -10 : 90) * dt; }
+    this.fx = this.fx.filter((f) => f.ttl > 0);
     this.updateMachines(dt);
     for (const b of this.beams) b.ttl -= dt;
     this.beams = this.beams.filter((b) => b.ttl > 0);
@@ -304,6 +326,19 @@ export class BaseScene {
     this.slashes = this.slashes.filter((s) => s.ttl > 0);
     this.tracers = this.tracers.filter((s) => s.ttl > 0);
     this.floaters = this.floaters.filter((f) => f.ttl > 0);
+  }
+
+  /** Tia lửa (kim loại) / mảnh gỗ + khói bốc lên tại điểm quái đập vào cạnh rào. */
+  private impact(side: number, x: number, y: number) {
+    if (this.fx.length > 70) return;
+    const { fx0, fx1, fy0, fy1 } = this, cl = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+    const px = side === 1 ? fx1 : side === 3 ? fx0 : cl(x, fx0, fx1), py = side === 0 ? fy0 - 8 : side === 2 ? fy1 - 6 : cl(y, fy0, fy1) - 8;
+    const wood = this.fenceMat().kind === 'wood', cols = wood ? ['#c9a46a', '#8a6a40'] : this.fenceMat().kind === 'tech' ? ['#8ff6ff', '#ffffff'] : ['#ffe27a', '#ffb347'];
+    for (let i = 0; i < 4; i++) {
+      const a = Math.random() * 6.283, v = rnd(18, 55);
+      this.fx.push({ x: px, y: py, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 25, ttl: rnd(0.25, 0.5), max: 0.5, smoke: false, col: cols[i & 1] });
+    }
+    this.fx.push({ x: px + rnd(-3, 3), y: py, vx: rnd(-4, 4), vy: -rnd(8, 16), ttl: 0.9, max: 0.9, smoke: true, col: '#9aa0a4' });
   }
 
   private distFence(z: Zombie): number {
@@ -687,7 +722,7 @@ export class BaseScene {
     for (const z of this.zs) items.push({ y: z.y, fn: () => this.drawZombie(ctx, z) });
     items.push({ y: this.py, fn: () => this.drawPlayer(ctx, this.px, this.py) });
     const [[, tb], [, fb]] = [this.obst[0], this.obst[1]];
-    items.push({ y: tb + 7, fn: () => this.drawTent(ctx) });
+    items.push({ y: tb + 7, fn: () => this.drawHouse(ctx) });
     items.push({ y: fb + 5, fn: () => this.drawCamp(ctx) });
     items.push({ y: fy0 - 1, fn: () => this.drawSideFront(ctx, 0) });
     items.push({ y: fy1, fn: () => this.drawSideFront(ctx, 2) });
@@ -696,7 +731,9 @@ export class BaseScene {
     this.drawSlots(ctx);
     this.drawRange(ctx);
     this.drawBeams(ctx);
+    this.drawFx(ctx);
     this.drawNightShade(ctx, k);
+    this.drawLights(ctx);
     this.drawForecast(ctx);
     this.drawFenceBars(ctx);
 
@@ -821,21 +858,51 @@ export class BaseScene {
   }
 
   private drawBackground(c: CanvasRenderingContext2D) {
-    // Phần nền tĩnh (không có trời — trời vẽ mỗi khung hình ở drawSky).
-    const { W, H, hy } = this;
+    // Phần nền tĩnh (không có trời — trời vẽ mỗi khung hình ở drawSky): đất, sân lát gạch, bóng đổ mềm.
+    const { W, H, hy, fx0, fx1, fy0, fy1 } = this, B = this.look.base;
     let g: CanvasGradient;
     const r = seededRng(7);
     // đường chân trời: bóng cây/nhà đổ nát
     c.fillStyle = '#141a18';
     for (let x = 0; x < W; x += 22 + r() * 26) { const h = 8 + r() * 22; c.fillRect(x, hy - h, 10 + r() * 12, h); }
     g = c.createLinearGradient(0, hy, 0, H);
-    g.addColorStop(0, this.look.base.ground0); g.addColorStop(1, this.look.base.ground1);
+    g.addColorStop(0, B.ground0); g.addColorStop(1, B.ground1);
     c.fillStyle = g; c.fillRect(0, hy, W, H - hy);
-    for (let i = 0; i < 90; i++) {
-      const x = r() * W, y = hy + 6 + r() * (H - hy - 6);
-      c.fillStyle = r() < 0.7 ? '#2b3320' : '#4a4a3c';
-      if (r() < 0.7) c.fillRect(x, y, 1.5, 4 + r() * 3); else c.fillRect(x, y, 4 + r() * 4, 2.5);
+    for (let i = 0; i < 110; i++) { // sỏi nhỏ thay cho cỏ
+      c.fillStyle = r() < 0.6 ? 'rgba(0,0,0,.18)' : 'rgba(190,190,170,.10)';
+      c.fillRect(r() * W, hy + 6 + r() * (H - hy - 6), 1.5 + r() * 2, 1 + r());
     }
+    // sân lát gạch bê tông (xếp so le)
+    const base = mixHex(B.ground0, '#a3a6a4', 0.5), sw = 32, sh = 16;
+    c.save(); c.beginPath(); c.rect(fx0, fy0, fx1 - fx0, fy1 - fy0); c.clip();
+    for (let row = 0, y = fy0; y < fy1; y += sh, row++) {
+      for (let x = fx0 - (row % 2 ? sw / 2 : 0); x < fx1; x += sw) {
+        c.fillStyle = mixHex(base, r() < 0.5 ? '#d2d5d3' : '#6c706f', r() * 0.22); c.fillRect(x, y, sw, sh);
+        c.fillStyle = 'rgba(255,255,255,.07)'; c.fillRect(x, y, sw, 1);
+        c.fillStyle = 'rgba(0,0,0,.28)'; c.fillRect(x, y + sh - 1, sw, 1); c.fillRect(x + sw - 1, y, 1, sh);
+      }
+    }
+    c.fillStyle = B.yard; c.fillRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
+    c.strokeStyle = 'rgba(0,0,0,.22)'; c.lineWidth = 0.8; c.beginPath();
+    for (let i = 0; i < 7; i++) { let x = fx0 + r() * (fx1 - fx0), y = fy0 + r() * (fy1 - fy0); c.moveTo(x, y); for (let k = 0; k < 3; k++) { x += rnd(-6, 6); y += rnd(2, 7); c.lineTo(x, y); } }
+    c.stroke();
+    // bóng rào đổ mềm vào mép sân
+    const edge = (x0: number, y0: number, x1: number, y1: number, rx: number, ry: number, rw: number, rh: number) => {
+      const eg = c.createLinearGradient(x0, y0, x1, y1); eg.addColorStop(0, 'rgba(0,0,0,.38)'); eg.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = eg; c.fillRect(rx, ry, rw, rh);
+    };
+    edge(0, fy0, 0, fy0 + 14, fx0, fy0, fx1 - fx0, 14); edge(0, fy1, 0, fy1 - 10, fx0, fy1 - 10, fx1 - fx0, 10);
+    edge(fx0, 0, fx0 + 12, 0, fx0, fy0, 12, fy1 - fy0); edge(fx1, 0, fx1 - 12, 0, fx1 - 12, fy0, 12, fy1 - fy0);
+    c.restore();
+    c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 2; c.strokeRect(fx0 - 1, fy0 - 1, fx1 - fx0 + 2, fy1 - fy0 + 2);
+    // bóng nhà (nắng chiếu từ trái-trên) + vết cháy quanh lửa trại
+    const fw = fx1 - fx0, fh = fy1 - fy0, tx = fx0 + fw / 2 - fw * 0.2, ty = fy0 + fh * 0.3, cx = fx0 + fw / 2, cy = fy0 + fh * 0.52;
+    const blob = (x: number, y: number, rx: number, ry: number, a: number) => {
+      c.save(); c.translate(x, y); c.scale(1, ry / rx);
+      const bg = c.createRadialGradient(0, 0, 1, 0, 0, rx); bg.addColorStop(0, `rgba(0,0,0,${a})`); bg.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = bg; c.fillRect(-rx, -rx, rx * 2, rx * 2); c.restore();
+    };
+    blob(tx + 8, ty + 1, 34, 12, 0.5); blob(cx, cy + 1, 24, 10, 0.55);
   }
 
   /** Trời đổi màu theo đồng hồ: sáng → hoàng hôn → đêm sao → bình minh; mặt trời/trăng đi vòng cung. */
@@ -877,11 +944,8 @@ export class BaseScene {
     d.fillStyle = `rgba(5,9,26,${a})`; d.fillRect(0, 0, dk.width, dk.height);
     d.setTransform(k, 0, 0, k, 0, 0);
     d.globalCompositeOperation = 'destination-out';
-    const hole = (x: number, y: number, r: number, s: number) => {
-      const g = d.createRadialGradient(x, y, 2, x, y, r);
-      g.addColorStop(0, `rgba(0,0,0,${s})`); g.addColorStop(0.55, `rgba(0,0,0,${s * 0.55})`); g.addColorStop(1, 'rgba(0,0,0,0)');
-      d.fillStyle = g; d.fillRect(x - r, y - r, r * 2, r * 2);
-    };
+    const hs = this.sprite('hole', () => ['0,0,0', 1] as [string, number]);
+    const hole = (x: number, y: number, r: number, s: number) => { d.globalAlpha = s; d.drawImage(hs, x - r, y - r, r * 2, r * 2); d.globalAlpha = 1; };
     hole((fx0 + fx1) / 2, fy0 + (fy1 - fy0) * 0.52 - 6, 120 + Math.sin(this.t * 9) * 4, 0.95);
     for (const v of this.machines) if (v.status === 'ok') { const [x, y] = this.slotPos(v.m.slot); hole(x, y, 26, 0.5); }
     d.globalCompositeOperation = 'source-over';
@@ -926,29 +990,46 @@ export class BaseScene {
     ctx.restore();
   }
 
-  /** Thanh máu riêng từng cạnh rào: chỉ hiện khi cạnh hỏng hoặc đang bị tấn công. */
+  /** Thanh máu riêng từng cạnh rào (viên thuốc mảnh): chỉ hiện khi cạnh hỏng hoặc đang bị tấn công. */
   private drawFenceBars(ctx: CanvasRenderingContext2D) {
     const { fx0, fx1, fy0, fy1 } = this, w = fx1 - fx0, h = fy1 - fy0;
+    const pill = (x: number, y: number, bw: number, bh: number) => {
+      const r = Math.min(bw, bh) / 2;
+      ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + bw, y, x + bw, y + bh, r); ctx.arcTo(x + bw, y + bh, x, y + bh, r); ctx.arcTo(x, y + bh, x, y, r); ctx.arcTo(x, y, x + bw, y, r); ctx.closePath();
+    };
     ctx.save();
     ctx.textBaseline = 'alphabetic';
     for (let i = 0; i < 4; i++) {
       const hp = this.fenceSides[i] ?? this.sideMax, p = Math.max(0, Math.min(1, hp / this.sideMax));
       const hit = this.attacking && (this.nightBy[i] ?? 0) > 0;
       if (p >= 0.999 && !hit) continue;
-      const horiz = i === 0 || i === 2, L = horiz ? 52 : 40;
-      const x = i === 0 || i === 2 ? fx0 + w * 0.3 - L / 2 : i === 3 ? fx0 + 14 : fx1 - 18;
+      const horiz = i === 0 || i === 2, L = horiz ? 50 : 38, T = 4;
+      const x = horiz ? fx0 + w * 0.3 - L / 2 : i === 3 ? fx0 + 12 : fx1 - 16;
       const y = i === 0 ? fy0 - 26 : i === 2 ? fy1 + 8 : fy0 + h * 0.5 - L / 2;
-      const bw = horiz ? L : 4, bh = horiz ? 5 : L;
-      ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(x - 1, y - 1, bw + 2, bh + 2);
-      ctx.fillStyle = p < 0.25 ? '#d4483b' : p < 0.55 ? '#e0b23c' : '#7bc96f';
+      const bw = horiz ? L : T, bh = horiz ? T : L, col = p < 0.25 ? '#e0544a' : p < 0.55 ? '#e8b83c' : '#7bd06f';
+      ctx.fillStyle = 'rgba(8,10,12,.62)'; pill(x - 1, y - 1, bw + 2, bh + 2); ctx.fill();
+      ctx.save(); pill(x, y, bw, bh); ctx.clip();
+      ctx.fillStyle = col;
       if (horiz) ctx.fillRect(x, y, bw * p, bh); else ctx.fillRect(x, y + bh * (1 - p), bw, bh * p);
-      ctx.font = '800 7px system-ui'; ctx.lineWidth = 2; ctx.strokeStyle = '#000'; ctx.fillStyle = '#fff';
-      const label = `🧱${Math.round(hp)}`;
+      ctx.fillStyle = 'rgba(255,255,255,.28)'; if (horiz) ctx.fillRect(x, y, bw * p, 1); else ctx.fillRect(x, y + bh * (1 - p), 1, bh * p);
+      if (hit) { ctx.fillStyle = `rgba(255,80,60,${0.15 + 0.2 * Math.sin(this.t * 9)})`; ctx.fillRect(x, y, bw, bh); }
+      ctx.restore();
+      ctx.font = '800 7px system-ui'; ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.fillStyle = '#e8ece6';
+      const label = `${Math.round(hp)}`;
       if (horiz) { ctx.textAlign = 'center'; ctx.strokeText(label, x + bw / 2, y - 3); ctx.fillText(label, x + bw / 2, y - 3); }
       else { ctx.textAlign = i === 3 ? 'left' : 'right'; const lx = i === 3 ? x + 7 : x - 3; ctx.strokeText(label, lx, y + bh / 2 + 2); ctx.fillText(label, lx, y + bh / 2 + 2); }
-      if (hit) { ctx.fillStyle = `rgba(255,70,50,${0.5 + 0.4 * Math.sin(this.t * 9)})`; ctx.fillRect(horiz ? x : x - 2, horiz ? y - 2 : y, horiz ? bw : bw + 4, horiz ? bh + 4 : bh); }
     }
     ctx.restore();
+  }
+
+  /** Tia lửa / mảnh vụn / khói khi rào bị đánh. */
+  private drawFx(ctx: CanvasRenderingContext2D) {
+    for (const f of this.fx) {
+      const k = f.ttl / f.max;
+      if (f.smoke) { ctx.globalAlpha = 0.35 * k; ctx.fillStyle = f.col; ctx.beginPath(); ctx.arc(f.x, f.y, 2 + (1 - k) * 4, 0, 6.3); ctx.fill(); }
+      else { ctx.globalAlpha = Math.min(1, k * 1.6); ctx.fillStyle = f.col; ctx.fillRect(f.x - 0.8, f.y - 0.8, 1.8, 1.8); }
+    }
+    ctx.globalAlpha = 1;
   }
 
   /** Màu thanh rào của cạnh `i`: càng hỏng càng ngả đỏ. */
@@ -957,23 +1038,80 @@ export class BaseScene {
     return p >= 0.999 ? base : mixHex(base, '#8a2f24', (1 - p) * 0.75);
   }
 
-  /** Thanh ngang (cạnh trên/dưới) hoặc dọc (trái/phải): 2 thanh ray; cạnh trên/dưới vẽ cả cột ở drawSideFront. */
+  /** Vật liệu rào theo skin + cấp: kind (thân), post (loại trụ), wire (dây thép gai), tier 1-10. */
+  private fenceMat(): { kind: 'wood' | 'steel' | 'concrete' | 'tech'; post: 'wood' | 'steel' | 'concrete'; wire: boolean; tier: number } {
+    const tier = Math.max(1, Math.min(10, this.fenceLv | 0 || 1)), id = this.fenceSkin;
+    const kind = id === 'fence_steel' ? 'steel' : id === 'fence_concrete' ? 'concrete' : id === 'fence_tech' ? 'tech' : 'wood';
+    return { kind, post: kind === 'concrete' ? 'concrete' : kind === 'wood' ? (tier >= 6 ? 'steel' : 'wood') : 'steel', wire: tier >= 4 || (kind !== 'wood' && tier >= 2), tier };
+  }
+
+  /** Một cạnh rào: ray + thân (ván gỗ / lưới thép / tấm bê tông / lưới điện) + dây thép gai. Dày và chắc hơn theo cấp. */
   private rails(ctx: CanvasRenderingContext2D, i: number) {
-    const { fx0, fx1, fy0, fy1 } = this, B = this.look.base;
-    const seg = (a: number, b: number, c: number, d: number) => { ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.stroke(); };
+    const { fx0, fx1, fy0, fy1 } = this, B = this.look.base, m = this.fenceMat(), horiz = i === 0 || i === 2;
+    const lit = mixHex(B.fence, '#dfe3e6', m.tier * 0.015);
+    const body = this.sideColor(i, lit), top = this.sideColor(i, B.fenceTop);
+    // tọa độ dọc theo cạnh: a→b ; mép sau (cao) và mép trước (thấp)
+    const a = horiz ? fx0 : fy0 - 11, b = horiz ? fx1 : fy1 - 4;
+    const hi = i === 0 ? fy0 - 12 : i === 2 ? fy1 - 12 : i === 1 ? fx1 - 2 : fx0 - 2;
+    const lo = i === 0 ? fy0 - 3 : i === 2 ? fy1 - 3 : i === 1 ? fx1 + 2 : fx0 + 2;
+    const rect = (u: number, v: number, du: number, dv: number) => (horiz ? ctx.fillRect(u, v, du, dv) : ctx.fillRect(v, u, dv, du));
+    const line = (u0: number, v0: number, u1: number, v1: number) => { if (horiz) { ctx.moveTo(u0, v0); ctx.lineTo(u1, v1); } else { ctx.moveTo(v0, u0); ctx.lineTo(v1, u1); } };
+    const th = lo - hi;
     ctx.lineCap = 'butt';
-    ctx.strokeStyle = this.sideColor(i, B.fence); ctx.lineWidth = 3;
-    if (i === 0) seg(fx0, fy0 - 4, fx1, fy0 - 4); else if (i === 2) seg(fx0, fy1 - 4, fx1, fy1 - 4);
-    else seg(i === 1 ? fx1 : fx0, fy0 - 4, i === 1 ? fx1 : fx0, fy1 - 4);
-    ctx.strokeStyle = this.sideColor(i, B.fenceTop); ctx.lineWidth = 1.5;
-    if (i === 0) seg(fx0, fy0 - 11, fx1, fy0 - 11); else if (i === 2) seg(fx0, fy1 - 7, fx1, fy1 - 7);
-    else seg(i === 1 ? fx1 : fx0, fy0 - 11, i === 1 ? fx1 : fx0, fy1 - 7);
+    if (m.kind === 'concrete') {
+      ctx.fillStyle = body; rect(a, hi, b - a, th);
+      ctx.fillStyle = top; rect(a, hi, b - a, 2);
+      ctx.fillStyle = 'rgba(0,0,0,.28)'; rect(a, lo - 1.5, b - a, 1.5);
+      ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 0.8; ctx.beginPath();
+      for (let u = a + 20; u < b; u += 20) line(u, hi + 2, u, lo);
+      ctx.stroke();
+      if (m.tier >= 5) { ctx.fillStyle = this.sideColor(i, '#e0b23c'); rect(a, hi + 4, b - a, 1); } // vạch cảnh báo quân sự
+    } else if (m.kind === 'wood') {
+      ctx.fillStyle = this.sideColor(i, B.post); rect(a, hi + 2, b - a, th - 2); // nền tối giữa các ván
+      ctx.fillStyle = body;
+      const pw = Math.max(2.4, 4 - m.tier * 0.12);
+      for (let u = a; u < b; u += pw + 1) rect(u, hi + (((u * 7) | 0) % 3 === 0 ? 1 : 0), pw, th);
+      ctx.fillStyle = top; rect(a, hi, b - a, 1.5);
+      if (m.tier >= 3) { ctx.fillStyle = this.sideColor(i, '#5a636b'); rect(a, hi + 3, b - a, 1.2); rect(a, lo - 3, b - a, 1.2); } // đai sắt gia cố
+    } else {
+      // steel / tech: hai ray + lưới chéo
+      ctx.strokeStyle = this.sideColor(i, B.post); ctx.lineWidth = 0.8; ctx.beginPath();
+      const step = Math.max(4, 8 - m.tier * 0.35);
+      for (let u = a; u < b; u += step) { line(u, hi + 2, u + step / 2, lo - 1); line(u + step / 2, hi + 2, u, lo - 1); }
+      ctx.stroke();
+      ctx.fillStyle = body; rect(a, lo - 2.2, b - a, 2.2); rect(a, hi + 1, b - a, 1.6 + m.tier * 0.12);
+      ctx.fillStyle = top; rect(a, hi, b - a, 1);
+      if (m.kind === 'tech') { ctx.fillStyle = `rgba(120,250,255,${0.45 + 0.25 * Math.sin(this.t * 5 + i)})`; rect(a, hi + th / 2 - 0.5, b - a, 1); }
+    }
+    if (m.wire) { // dây thép gai cuộn trên đỉnh
+      const wv = hi - 2.5;
+      ctx.strokeStyle = '#aeb4ba'; ctx.lineWidth = 0.9; ctx.beginPath();
+      for (let u = a; u < b; u += 3) line(u, wv + ((u / 3) % 2 ? 1.6 : -1.6), u + 3, wv + ((u / 3) % 2 ? -1.6 : 1.6));
+      ctx.stroke();
+      ctx.strokeStyle = '#6a7078'; ctx.lineWidth = 0.7; ctx.beginPath();
+      for (let u = a + 4; u < b; u += 9) { line(u - 1.5, wv - 2.4, u + 1.5, wv + 2.4); line(u + 1.5, wv - 2.4, u - 1.5, wv + 2.4); }
+      ctx.stroke();
+    }
   }
 
   private drawPost(ctx: CanvasRenderingContext2D, side: number, x: number, y: number) {
-    const B = this.look.base, sk = this.sideShake[side] ? rnd(-this.sideShake[side], this.sideShake[side]) * 0.4 : 0;
-    ctx.fillStyle = this.sideColor(side, B.post); ctx.fillRect(x - 2 + sk, y - 16, 4, 18);
-    ctx.fillStyle = B.fenceTop; ctx.fillRect(x - 2 + sk, y - 16, 4, 2);
+    const B = this.look.base, m = this.fenceMat(), sk = this.sideShake[side] ? rnd(-this.sideShake[side], this.sideShake[side]) * 0.4 : 0;
+    const col = this.sideColor(side, B.post), px = x + sk;
+    if (m.post === 'concrete') {
+      ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fillRect(px - 2.5, y - 1, 6, 2); // bóng chân
+      ctx.fillStyle = this.sideColor(side, mixHex(B.fence, '#b9bcb4', 0.5)); ctx.fillRect(px - 2.5, y - 17, 5, 18);
+      ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(px - 2.5, y - 17, 5, 2);
+      ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(px + 1, y - 15, 1.5, 16);
+    } else if (m.post === 'steel') {
+      ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(px - 2, y - 1, 5, 2);
+      ctx.fillStyle = col; ctx.fillRect(px - 1.5, y - 17, 3, 19);
+      ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(px - 1.5, y - 17, 1, 19);
+      ctx.fillStyle = m.kind === 'tech' ? '#8ff6ff' : B.fenceTop; ctx.fillRect(px - 2, y - 18, 4, 2);
+    } else {
+      ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(px - 2, y - 1, 5, 2);
+      ctx.fillStyle = col; ctx.fillRect(px - 2 + 0, y - 16, 4, 18);
+      ctx.fillStyle = B.fenceTop; ctx.fillRect(px - 2, y - 16, 4, 2);
+    }
   }
 
   /** Cạnh trên/dưới: ray + cột, vẽ như một vật theo độ sâu. */
@@ -987,27 +1125,84 @@ export class BaseScene {
 
   /** Nền sân + ray hai cạnh trái/phải (cạnh trên/dưới & các cột vẽ theo độ sâu). */
   private drawYard(ctx: CanvasRenderingContext2D) {
-    const { fx0, fx1, fy0, fy1 } = this, B = this.look.base;
-    ctx.fillStyle = B.yard; ctx.fillRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
     for (const side of [1, 3]) {
       const sk = this.sideShake[side] ? rnd(-this.sideShake[side], this.sideShake[side]) * 0.4 : 0;
       ctx.save(); ctx.translate(sk, 0); this.rails(ctx, side); ctx.restore();
     }
   }
 
-  private drawTent(ctx: CanvasRenderingContext2D) {
-    const { fx0, fx1, fy0, fy1 } = this, w = fx1 - fx0, h = fy1 - fy0, B = this.look.base;
-    const tx = fx0 + w / 2 - w * 0.2, ty = fy0 + h * 0.3;
-    ctx.fillStyle = B.tent; ctx.beginPath(); ctx.moveTo(tx - 22, ty); ctx.lineTo(tx, ty - 28); ctx.lineTo(tx + 22, ty); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = B.tentDoor; ctx.beginPath(); ctx.moveTo(tx - 6, ty); ctx.lineTo(tx, ty - 14); ctx.lineTo(tx + 6, ty); ctx.closePath(); ctx.fill();
+  /** Vị trí nhà (chân tường trước, giữa). */
+  private housePos(): [number, number] {
+    const { fx0, fx1, fy0, fy1 } = this, w = fx1 - fx0, h = fy1 - fy0;
+    return [fx0 + w / 2 - w * 0.2, fy0 + h * 0.3];
+  }
+
+  /** Nhà ở vẽ theo cấp + skin: tường, mái tôn / pin mặt trời, cửa thép, cửa sổ sáng đèn ban đêm. */
+  private drawHouse(ctx: CanvasRenderingContext2D) {
+    const B = this.look.base, [tx, ty] = this.housePos(), tier = Math.max(1, Math.min(10, this.houseLv | 0 || 1)), id = this.houseSkin;
+    const solar = id === 'house_villa' || tier >= 8, n = this.nightAmt;
+    const wall = id === 'house_tent' ? mixHex(B.tent, '#7a7f76', 0.45) : B.tent;
+    const wallD = mixHex(wall, '#000000', 0.3), roof = solar ? '#1d242c' : mixHex(wall, id === 'house_container' ? '#000000' : '#aeb6ba', id === 'house_container' ? 0.12 : 0.4);
+    // tường trước
+    ctx.fillStyle = wall; ctx.fillRect(tx - 23, ty - 12, 46, 12);
+    ctx.fillStyle = wallD; ctx.fillRect(tx - 23, ty - 1.5, 46, 1.5);
+    if (tier >= 4) { ctx.fillStyle = wallD; ctx.fillRect(tx - 23, ty - 12, 2.5, 12); ctx.fillRect(tx + 20.5, ty - 12, 2.5, 12); } // trụ góc gia cố
+    if (tier >= 7) { ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(tx - 23, ty - 6, 46, 1); }
+    // mái (hình thang nhìn từ trên xuống) + bóng mái đổ lên tường
+    ctx.fillStyle = roof; ctx.beginPath(); ctx.moveTo(tx - 25, ty - 12); ctx.lineTo(tx - 19, ty - 28); ctx.lineTo(tx + 19, ty - 28); ctx.lineTo(tx + 25, ty - 12); ctx.closePath(); ctx.fill();
+    if (solar) {
+      const cols = tier >= 6 ? 4 : 3, pw = 34 / cols;
+      for (let r = 0; r < 2; r++) for (let c = 0; c < cols; c++) {
+        const x = tx - 17 + c * pw + 0.7, y = ty - 26.5 + r * 7, ww = pw - 1.4;
+        ctx.fillStyle = id === 'house_villa' ? B.tentDoor : '#2a4a7a'; ctx.fillRect(x, y, ww, 6);
+        ctx.fillStyle = 'rgba(120,170,255,.35)'; ctx.fillRect(x, y, ww, 2);
+        ctx.strokeStyle = 'rgba(190,215,255,.4)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(x + ww / 2, y); ctx.lineTo(x + ww / 2, y + 6); ctx.moveTo(x, y + 3); ctx.lineTo(x + ww, y + 3); ctx.stroke();
+      }
+    } else {
+      ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 0.7; ctx.beginPath();
+      for (let i = -5; i <= 5; i++) { ctx.moveTo(tx + i * 3.4 - i * 0.3, ty - 27); ctx.lineTo(tx + i * 4.2, ty - 12.5); }
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(0,0,0,.16)'; ctx.fillRect(tx - 20, ty - 20, 40, 1.2); // gờ nóc
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(tx - 25, ty - 12); ctx.lineTo(tx + 25, ty - 12); ctx.stroke();
+    ctx.fillStyle = 'rgba(0,0,0,.32)'; ctx.fillRect(tx - 23, ty - 12, 46, 2.5);
+    if (tier >= 3) { ctx.fillStyle = '#4c545c'; ctx.fillRect(tx + 12, ty - 33, 4, 7); ctx.fillStyle = '#2d3338'; ctx.fillRect(tx + 11, ty - 34, 6, 2); } // ống thông gió
+    if (tier >= 6) { // ăng-ten + đèn đỏ nhấp nháy
+      ctx.strokeStyle = '#8a929a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(tx - 14, ty - 26); ctx.lineTo(tx - 14, ty - 38); ctx.stroke();
+      ctx.fillStyle = Math.sin(this.t * 4) > 0 ? '#ff5a4a' : '#6a2a26'; ctx.fillRect(tx - 15, ty - 39, 2, 2);
+    }
+    // cửa sổ: tối ban ngày, sáng đèn ban đêm
+    for (const wx of [tx - 15, tx + 9]) {
+      ctx.fillStyle = '#1a1f26'; ctx.fillRect(wx - 1, ty - 10, 8, 6);
+      ctx.fillStyle = mixHex('#46667c', '#ffd98a', n); ctx.fillRect(wx, ty - 9, 6, 4);
+      ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(wx + 2.6, ty - 9, 0.8, 4);
+      if (tier >= 5) { ctx.fillStyle = '#2d3338'; for (let k = 0; k < 3; k++) ctx.fillRect(wx, ty - 8.6 + k * 1.5, 6, 0.6); } // song sắt
+    }
+    // cửa thép
+    ctx.fillStyle = '#20262c'; ctx.fillRect(tx - 5, ty - 11.5, 10, 11.5);
+    ctx.fillStyle = mixHex('#6b747d', '#aeb6bd', tier / 20); ctx.fillRect(tx - 4, ty - 10.5, 8, 10.5);
+    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(tx - 4, ty - 7, 8, 0.8); ctx.fillRect(tx - 4, ty - 3.5, 8, 0.8);
+    ctx.fillStyle = '#d9dde1'; ctx.fillRect(tx + 2, ty - 6, 1.2, 1.2); ctx.fillRect(tx - 3.4, ty - 9.8, 0.9, 0.9); ctx.fillRect(tx + 2.6, ty - 9.8, 0.9, 0.9);
+  }
+
+  /** Vầng sáng ấm ban đêm vẽ bằng sprite gradient dựng sẵn: lửa trại, cửa sổ nhà, đèn pha ở bốn góc rào. */
+  private drawLights(ctx: CanvasRenderingContext2D) {
+    const n = this.nightAmt;
+    if (n < 0.04) return;
+    const { fx0, fx1, fy0, fy1, t } = this, B = this.look.base, sp = this.sprite(`glow:${B.glow}`, () => [B.glow, 1]);
+    const [tx, ty] = this.housePos(), cx = (fx0 + fx1) / 2, cy = fy0 + (fy1 - fy0) * 0.52;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const L = (x: number, y: number, r: number, a: number) => { ctx.globalAlpha = Math.min(1, a * n); ctx.drawImage(sp, x - r, y - r, r * 2, r * 2); };
+    L(cx, cy - 5, 78 + Math.sin(t * 9) * 4, 0.5);
+    L(tx - 12, ty - 6, 20, 0.5); L(tx + 12, ty - 6, 20, 0.5); L(tx, ty + 4, 26, 0.3);
+    for (const [x, y] of [[fx0 + 2, fy0 - 6], [fx1 - 2, fy0 - 6], [fx0 + 2, fy1 - 4], [fx1 - 2, fy1 - 4]]) { L(x, y + 6, 46, 0.32); ctx.globalAlpha = n; ctx.fillStyle = '#fff3c4'; ctx.fillRect(x - 1.5, y - 17, 3, 2); }
+    ctx.restore();
   }
 
   private drawCamp(ctx: CanvasRenderingContext2D) {
     const { fx0, fx1, fy0, fy1, t } = this, w = fx1 - fx0, h = fy1 - fy0, B = this.look.base;
-    const fx = fx0 + w / 2, fy = fy0 + h * 0.52;
-    const g = ctx.createRadialGradient(fx, fy - 6, 2, fx, fy - 6, 46 + Math.sin(t * 9) * 3);
-    g.addColorStop(0, `rgba(${B.glow},.45)`); g.addColorStop(1, `rgba(${B.glow},0)`);
-    ctx.fillStyle = g; ctx.fillRect(fx - 50, fy - 56, 100, 100);
+    const fx = fx0 + w / 2, fy = fy0 + h * 0.52, r = 40 + Math.sin(t * 9) * 3;
+    ctx.globalAlpha = 0.5; ctx.drawImage(this.sprite(`glow:${B.glow}`, () => [B.glow, 1]), fx - r, fy - 6 - r, r * 2, r * 2); ctx.globalAlpha = 1;
     ctx.strokeStyle = '#4a3320'; ctx.lineWidth = 3; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(fx - 9, fy + 1); ctx.lineTo(fx + 9, fy - 3); ctx.moveTo(fx - 9, fy - 3); ctx.lineTo(fx + 9, fy + 1); ctx.stroke();
     const fl = (r: number, hh: number, col: string, ph: number) => {
