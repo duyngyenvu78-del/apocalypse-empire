@@ -330,8 +330,8 @@ export interface GameState {
   machines: { slots: number; open: number[]; list: Machine[] };
   /** Dân sống sót: `workers` trồng trọt/nhặt đồ, `guards` canh Tháp súng, phần còn lại rảnh. */
   survivors: { count: number; workers: number; guards: number };
-  /** Máu hàng rào căn cứ. */
-  fenceHp: number;
+  /** Máu từng cạnh rào [trên, phải, dưới, trái]; mỗi cạnh tối đa = fenceMaxOf(day) / 4. */
+  fenceSides: number[];
   cycle: CycleState;
   world: WorldState;
   territory: TerritoryState;

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BALANCE, BUILDING, BUILDINGS, GEAR, bLv, buildingCost, foodNeedOf, maxHpOf, nightPlan, sideNeed, slotSide } from '@/core/balance';
 import type { GearSlot } from '@/core/types';
-import { adsUsedToday, fenceMax, isNightAt, repairCost } from '@/systems/clock';
+import { adsUsedToday, fenceMax, fenceTotal, isNightAt, repairCost } from '@/systems/clock';
 import { MACHINES, MACHINE_LIST, machineUpgradeCost, machineUpgradeGold } from '@/data/machines';
 import { STATUS_LABEL, isSlotOpen, machineViews, nextSlotCost, sidePower } from '@/systems/machines';
 import { AD_DEFS } from '@/data/shop';
@@ -418,8 +418,8 @@ export function BaseScreen() {
             <div className="muted">
               Hết mỗi đêm cần ăn <b>{need}</b> 🥫 (có {g.resources.food}). Trang bị: {weapon.icon} {weapon.name}
             </div>
-            <div className="small" style={{ marginTop: 4, color: g.fenceHp < fenceMax(g) * 0.4 ? 'var(--warn)' : undefined }}>
-              🧱 Rào {Math.round(g.fenceHp)}/{fenceMax(g)} · {isNightAt(g.cycle.t) ? '🌙 đang đêm' : '☀️ ban ngày (rào tự sửa chậm)'}
+            <div className="small" style={{ marginTop: 4, color: fenceTotal(g) < fenceMax(g) * 0.4 ? 'var(--warn)' : undefined }}>
+              🧱 Rào {Math.round(fenceTotal(g))}/{fenceMax(g)} · {isNightAt(g.cycle.t) ? '🌙 đang đêm' : '☀️ ban ngày (rào tự sửa chậm)'}
             </div>
             {short && <div className="small" style={{ color: 'var(--warn)' }}>⚠️ Thiếu thực phẩm – bạn sẽ bị đói!</div>}
           </div>
@@ -428,7 +428,7 @@ export function BaseScreen() {
           <button className="btn grow" disabled={g.resources.medicine < 1 || g.hp >= maxHpOf(g.day)} onClick={act.healAtBase}>
             💊 Dùng thuốc ({g.resources.medicine})
           </button>
-          <button className="btn primary grow" disabled={g.fenceHp >= fenceMax(g) - 1 || g.gold < 1} onClick={act.repairFence}>
+          <button className="btn primary grow" disabled={fenceTotal(g) >= fenceMax(g) - 1 || g.gold < 1} onClick={() => act.repairFence()}>
             🧱 Sửa rào (🪙 {fmt(Math.min(repairCost(g), g.gold))})
           </button>
         </div>

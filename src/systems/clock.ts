@@ -1,4 +1,4 @@
-import { BALANCE, atkScale, fenceMaxOf, foodNeedOf, hpScale, maxHpOf, nightCount, nightPlan, rewardScale, slotSide } from '@/core/balance';
+import { BALANCE, atkScale, fenceMaxOf, fenceSideMaxOf, foodNeedOf, hpScale, maxHpOf, nightCount, nightPlan, rewardScale, slotSide } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { clampHp } from '@/core/stateUtils';
 import type { CycleState, GameState, NightState } from '@/core/types';
@@ -61,7 +61,7 @@ export function checkDailyReset(s: GameState, now = Date.now()): DailyResult {
       ...s, day, bestDay: Math.max(s.bestDay, day), dayKey: key,
       adsToday: {}, adsDate: key,
       energy: Math.max(s.energy, BALANCE.energyPerDay),
-      fenceHp: Math.min(fenceMaxOf(day), s.fenceHp),
+      fenceSides: s.fenceSides.map((h) => Math.min(fenceSideMaxOf(day), h)),
     },
   };
 }
@@ -159,23 +159,30 @@ function nightStep(g: GameState, seg: number, elapsed: number, events: ClockEven
     });
     for (let i = 0; i < 4; i++) if (dmg[i] > 0) nt = strike(nt, i, dmg[i]);
   }
-  let hp = g.fenceHp, gold = g.gold, food = g.resources.food;
-  const alive = reachedBy.reduce((a, r, i) => a + Math.max(0, Math.min(r, nt!.dirSpawned[i] - nt!.dirKilled[i])), 0);
+  const sides = [...g.fenceSides];
+  let gold = g.gold, food = g.resources.food;
+  // Quái đập đúng cạnh rào của hướng mình đến.
+  const aliveBy = reachedBy.map((r, i) => Math.max(0, Math.min(r, nt!.dirSpawned[i] - nt!.dirKilled[i])));
+  const alive = aliveBy.reduce((a, b) => a + b, 0);
   nt = { ...nt, attacking: alive > 0 };
   if (alive > 0) {
-    const loss = Math.min(hp, alive * n.monsterFenceDps * atkScale(nt.day) * seg);
-    hp -= loss;
-    nt = { ...nt, fenceLost: nt.fenceLost + loss };
-    if (hp <= 0.01 && !nt.breached) {
+    let lost = 0, broke = false;
+    for (let i = 0; i < sides.length; i++) {
+      const loss = Math.min(sides[i], aliveBy[i] * n.monsterFenceDps * atkScale(nt.day) * seg);
+      sides[i] -= loss; lost += loss;
+      if (aliveBy[i] > 0 && sides[i] <= 0.01) broke = true;
+    }
+    nt = { ...nt, fenceLost: nt.fenceLost + lost };
+    if (broke && !nt.breached) {
       const keep = 1 - fxStorage(g), goldLost = Math.round(gold * n.breachGoldPct * keep), foodLost = Math.round(food * n.breachFoodPct * keep);
       gold -= goldLost; food -= foodLost;
-      hp = Math.round(fenceMaxOf(nt.day) * BALANCE.fence.minAfterBreach);
+      for (let i = 0; i < sides.length; i++) if (sides[i] <= 0.01) sides[i] = Math.round(fenceSideMaxOf(nt.day) * BALANCE.fence.minAfterBreach);
       // Quái cướp xong bỏ đi: đêm này không bị đập thêm, game tiếp tục.
       nt = { ...nt, breached: true, goldLost, foodLost, total: nt.killed, spawned: nt.killed, dirTotal: [...nt.dirKilled], dirSpawned: [...nt.dirKilled], attacking: false };
       events.push('breach');
     }
   }
-  return { ...g, gold, fenceHp: hp, resources: { ...g.resources, food }, machines: { ...g.machines, list }, cycle: { ...g.cycle, night: nt } };
+  return { ...g, gold, fenceSides: sides, resources: { ...g.resources, food }, machines: { ...g.machines, list }, cycle: { ...g.cycle, night: nt } };
 }
 
 function startNight(g: GameState): GameState {
@@ -196,7 +203,7 @@ function endNight(g0: GameState): { state: GameState; report: NightReport } {
   let hp = g.hp, food = g.resources.food + fxKitchen(g), restHeal = 0, starved = false;
   const meds = fxClinicMeds(g);
   lines.push(nightCount(day) > 0 ? `🧟 Hạ ${kills} quái.` : '🌙 Đêm yên tĩnh, không có quái tấn công.');
-  if (nt && nt.fenceLost >= 1) lines.push(`🧱 Rào hư ${Math.round(nt.fenceLost)} máu (còn ${Math.round(g.fenceHp)}/${fenceMaxOf(g.day)}).`);
+  if (nt && nt.fenceLost >= 1) lines.push(`🧱 Rào hư ${Math.round(nt.fenceLost)} máu (còn ${Math.round(fenceTotal(g))}/${fenceMaxOf(g.day)}).`);
   if (nt?.breached) lines.push(`💥 Rào bị phá! Mất ${nt.foodLost} 🥫 và ${nt.goldLost} 🪙. Hãy sửa rào và nâng cấp máy.`);
   if (fxKitchen(g) > 0) lines.push(`🍳 Bếp nấu thêm ${fxKitchen(g)} 🥫.`);
   if (food >= need) {
@@ -234,7 +241,7 @@ function advance(g: GameState, seg: number, events: ClockEvent[]): GameState {
     out = {
       ...out,
       plots: out.plots.some((p) => p.cropId) ? out.plots.map((p) => (p.cropId ? { ...p, grown: p.grown + seg * (1 + fxGreenhouse(out)) } : p)) : out.plots,
-      fenceHp: Math.min(fenceMaxOf(out.day), out.fenceHp + BALANCE.fence.dayRegenPerSec * seg),
+      fenceSides: out.fenceSides.map((h) => Math.min(fenceSideMaxOf(out.day), h + (BALANCE.fence.dayRegenPerSec / BALANCE.fence.sides) * seg)),
     };
     if (!cyc.warned && t1 >= C.daySec - C.duskWarnSec) { out = { ...out, cycle: { ...out.cycle, warned: true } }; events.push('dusk'); }
   } else out = nightStep(out, seg, (t0 + t1) / 2 - C.daySec, events);
@@ -279,16 +286,30 @@ export function settleOpenedGame(s: GameState): ClockResult {
 }
 
 export const fenceMax = (s: GameState): number => fenceMaxOf(s.day);
-export const repairCost = (s: GameState): number => Math.ceil((fenceMax(s) - s.fenceHp) * BALANCE.fence.repairGoldPerHp);
+export const fenceSideMax = (s: GameState): number => fenceSideMaxOf(s.day);
+export const fenceTotal = (s: GameState): number => s.fenceSides.reduce((a, b) => a + b, 0);
+/** Cạnh rào đã hỏng (còn thiếu ≥ 1 máu). */
+export const sideDamaged = (s: GameState, side: number): boolean => fenceSideMax(s) - (s.fenceSides[side] ?? 0) >= 1;
+/** Xu cần để sửa đầy một cạnh (`side` bỏ trống = cả 4 cạnh). */
+export const repairCost = (s: GameState, side?: number): number => {
+  const sides = side === undefined ? s.fenceSides.map((_, i) => i) : [side];
+  return Math.ceil(sides.reduce((a, i) => a + Math.max(0, fenceSideMax(s) - (s.fenceSides[i] ?? 0)), 0) * BALANCE.fence.repairGoldPerHp);
+};
 
-/** Sửa hàng rào bằng xu (sửa tối đa trong khả năng chi trả). */
-export function repairFence(s: GameState): Result {
-  const gap = fenceMax(s) - s.fenceHp;
-  if (gap < 1) return fail('Rào còn nguyên.');
-  const per = BALANCE.fence.repairGoldPerHp;
-  const hp = Math.min(gap, Math.floor(s.gold / per));
-  if (hp < 1) return fail('Không đủ Xu để sửa rào.');
-  return ok({ ...s, gold: s.gold - Math.ceil(hp * per), fenceHp: Math.min(fenceMax(s), s.fenceHp + hp) }, `🧱 Sửa rào +${Math.round(hp)} máu.`);
+/** Sửa rào bằng xu: một cạnh (`side`) hoặc lần lượt cả 4 cạnh; sửa tối đa trong khả năng chi trả. */
+export function repairFence(s: GameState, side?: number): Result {
+  const per = BALANCE.fence.repairGoldPerHp, max = fenceSideMax(s);
+  const order = side === undefined ? s.fenceSides.map((_, i) => i) : [side];
+  if (!order.some((i) => sideDamaged(s, i))) return fail('Rào còn nguyên.');
+  let budget = Math.floor(s.gold / per), healed = 0;
+  if (budget < 1) return fail('Không đủ Xu để sửa rào.');
+  const sides = [...s.fenceSides];
+  for (const i of order) {
+    const hp = Math.min(max - sides[i], budget);
+    if (hp <= 0) continue;
+    sides[i] += hp; budget -= hp; healed += hp;
+  }
+  return ok({ ...s, gold: s.gold - Math.ceil(healed * per), fenceSides: sides }, `🧱 Sửa rào +${Math.round(healed)} máu.`);
 }
 
 /** Tiêu năng lượng khi bắt đầu đánh một con quái ban ngày. */

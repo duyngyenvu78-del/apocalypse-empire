@@ -1,4 +1,4 @@
-import { BALANCE, fenceMaxOf, maxHpOf } from './balance';
+import { BALANCE, fenceMaxOf, fenceSideMaxOf, maxHpOf } from './balance';
 import type { GameState, Resources, ResourceId } from './types';
 import { DEFAULT_COSMETICS } from '@/data/cosmetics';
 import { STARTER_WEAPON_ID } from '@/data/weapons';
@@ -24,9 +24,10 @@ import type { LeaderboardEntry } from '@/services/remote/types';
  * 11 – thêm survivors (dân sống sót); save cũ lấy mặc định.
  * 12 – trang bị theo dữ liệu (gear: ô mũ/áo/giày/phụ kiện, cấp nâng, độ bền) + công trình căn cứ (buildings); Tháp quan sát cũ → công trình cấp tương ứng.
  * 13 – thêm Treo (idle), xp, energyAt (hồi năng lượng theo đồng hồ thật), energyShop, iap; save cũ lấy mặc định.
+ * 14 – rào chia 4 cạnh (fenceSides thay fenceHp): save cũ chia đều máu hiện tại cho 4 cạnh.
  * Đổi cấu trúc save: tăng số này và bổ sung bước vào migrateGame().
  */
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 
 /** 3 ô máy miễn phí mở sẵn: giữa cạnh trên, phải, dưới (mỗi cạnh một ô để có phòng thủ nhiều hướng). */
 export const FREE_SLOTS = [1, 4, 7];
@@ -78,7 +79,7 @@ export function createInitialState(): GameState {
     seenTutorial: false,
     allianceShop: { weekKey: weekKeyOf(), spent: 0, bought: {} },
     survivors: { count: BALANCE.survivors.start, workers: 0, guards: 0 },
-    fenceHp: fenceMaxOf(1),
+    fenceSides: Array.from({ length: BALANCE.fence.sides }, () => fenceSideMaxOf(1)),
     cycle: initialCycle(),
     world: initialWorld(),
     territory: initialTerritory(),
@@ -128,7 +129,7 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     cosmetics: { owned: [...owned], equipped: { ...d.cosmetics.equipped, ...old.cosmetics?.equipped } },
     quests: legacy.quests ?? { ...d.quests, ...old.quests },
     plots: (old.plots ?? d.plots).map((p) => ({ ...p, grown: p.grown ?? (p.cropId && v < 7 ? Math.max(0, (old.day ?? 1) - (p.plantedDay ?? 0)) * BALANCE.cycle.growSecPerDay : 0) })),
-    fenceHp: Math.min(old.fenceHp ?? fenceMaxOf(old.day ?? 1), fenceMaxOf(old.day ?? 1)),
+    fenceSides: migrateFence(old),
     allianceShop: { ...d.allianceShop, ...old.allianceShop, bought: { ...old.allianceShop?.bought } },
     cycle: { ...d.cycle, ...old.cycle, night: old.cycle?.night?.dirTotal ? old.cycle.night : null }, // đêm đang dở của save cũ: bắt đầu lại theo hướng
     machines: migrateMachines(old.machines),
@@ -142,6 +143,15 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
 }
 
 /** Save cũ: Tháp quan sát (world.tower) trở thành công trình cùng cấp; hàng đợi dở dang giữ nguyên. */
+/** Save cũ có `fenceHp` (tổng): chia đều cho 4 cạnh; save mới giữ từng cạnh (kẹp theo máu tối đa). */
+function migrateFence(old: Partial<GameState> & { fenceHp?: number }): number[] {
+  const n = BALANCE.fence.sides, max = fenceSideMaxOf(old.day ?? 1);
+  const given = old.fenceSides;
+  if (Array.isArray(given) && given.length === n) return given.map((h) => Math.min(max, Number.isFinite(h) ? Math.max(0, h) : max));
+  const total = Math.min(old.fenceHp ?? fenceMaxOf(old.day ?? 1), fenceMaxOf(old.day ?? 1));
+  return Array.from({ length: n }, () => total / n);
+}
+
 function migrateBuildings(old: Partial<GameState>): GameState['buildings'] {
   const levels = { ...old.buildings?.levels };
   const tower = old.world?.tower ?? 0;

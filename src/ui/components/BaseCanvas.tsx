@@ -7,7 +7,7 @@ import { BaseScene } from '@/game/baseScene';
 import { useActions, useGame } from '@/store/gameStore';
 import { plotStatus } from '@/systems/farming';
 import { STATUS_LABEL, machineViews } from '@/systems/machines';
-import { fenceMax, isNightAt, nightActive, nightActiveBy } from '@/systems/clock';
+import { fenceSideMax, isNightAt, nightActive, nightActiveBy, repairCost } from '@/systems/clock';
 import { BALANCE, nightPlan } from '@/core/balance';
 
 /** Bản đồ căn cứ vẽ bằng Canvas. Bấm (Pointer Events) vào quái để tấn công. */
@@ -21,14 +21,16 @@ export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: numb
   const active = useGame((g) => nightActive(g.cycle.night));
   const night = useGame((g) => g.cycle.night);
   const attacking = useGame((g) => !!g.cycle.night?.attacking);
-  const fenceHp = useGame((g) => g.fenceHp);
-  const fenceCap = useGame(fenceMax);
+  const fenceSides = useGame((g) => g.fenceSides);
+  const sideCap = useGame(fenceSideMax);
+  const gold = useGame((g) => g.gold);
   const full = useGame((g) => g); // đã render lại mỗi giây theo đồng hồ; cần để tính vũ khí thực (nâng cấp, bộ)
   const look = useGame((g) => g.cosmetics.equipped);
   const machines = useGame((g) => g.machines);
   const buildings = useGame((g) => g.buildings);
   const act = useActions();
   const [sel, setSel] = useState<number | null>(null);
+  const [near, setNear] = useState<{ side: number | null; plot: number | null }>({ side: null, plot: null });
 
   if (!scene.current) scene.current = new BaseScene();
   // Dữ liệu game đưa vào cảnh mỗi lần render; không cần khởi động lại vòng lặp.
@@ -40,8 +42,9 @@ export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: numb
   scene.current.setClock(cycleT);
   scene.current.nightActive = active;
   scene.current.attacking = attacking;
-  scene.current.fenceHp = fenceHp;
-  scene.current.fenceMax = fenceCap;
+  scene.current.fenceSides = fenceSides;
+  scene.current.sideMax = sideCap;
+  scene.current.onNear = setNear;
   scene.current.onKill = act.killReward;
   scene.current.onEngage = act.engage;
   scene.current.onNightHit = act.hitNight;
@@ -59,7 +62,7 @@ export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: numb
     const ctx = canvas.getContext('2d')!;
     const fit = () => {
       const r = box.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      const dpr = Math.min(window.devicePixelRatio || 1, BALANCE.player.dprMax);
       canvas.width = Math.max(1, Math.round(r.width * dpr));
       canvas.height = Math.max(1, Math.round(r.height * dpr));
       s.resize(r.width, r.height, dpr);
@@ -78,11 +81,40 @@ export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: numb
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
+    // Ẩn tab: dừng vòng lặp (đồng hồ game vẫn chạy ở store); hiện lại: chạy tiếp, không giật dt.
+    const onVis = () => {
+      cancelAnimationFrame(raf);
+      if (document.hidden) { held.clear(); s.setMove(0, 0); return; }
+      last = performance.now();
+      raf = requestAnimationFrame(loop);
+    };
+    document.addEventListener('visibilitychange', onVis);
+
+    // Bàn phím: WASD / mũi tên. Bỏ qua khi đang gõ chữ hoặc có phím tắt hệ thống.
+    const held = new Set<string>();
+    const dirKey: Record<string, string> = { w: 'u', arrowup: 'u', s: 'd', arrowdown: 'd', a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r' };
+    const push = () => s.setMove((held.has('r') ? 1 : 0) - (held.has('l') ? 1 : 0), (held.has('d') ? 1 : 0) - (held.has('u') ? 1 : 0));
+    const onKey = (e: KeyboardEvent) => {
+      const d = dirKey[e.key.toLowerCase()];
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (!d || e.ctrlKey || e.metaKey || e.altKey || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      e.preventDefault();
+      if (e.type === 'keydown') held.add(d); else held.delete(d);
+      push();
+    };
+    const onBlur = () => { held.clear(); push(); };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKey);
+    window.addEventListener('blur', onBlur);
 
     const noGesture = (e: Event) => e.preventDefault(); // Safari iOS: chặn pinch-zoom
     document.addEventListener('gesturestart', noGesture);
     return () => {
       cancelAnimationFrame(raf);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKey);
+      window.removeEventListener('blur', onBlur);
       clearInterval(sync);
       ro.disconnect();
       document.removeEventListener('gesturestart', noGesture);
@@ -109,11 +141,31 @@ export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: numb
     );
   })();
 
+  const sideName = ['trên', 'phải', 'dưới', 'trái'];
+  const repairSide = near.side;
+  const repairNeed = repairSide === null ? 0 : repairCost(full, repairSide);
+  const harvestPlot = near.plot;
+  const quick = (repairSide !== null || harvestPlot !== null) && (
+    <div style={{ position: 'absolute', right: 8, bottom: 22, display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
+      {harvestPlot !== null && (
+        <button className="btn primary" onPointerDown={(e) => e.stopPropagation()} onClick={() => { scene.current!.startWork(); act.harvest(harvestPlot); }}>
+          🌾 Thu hoạch
+        </button>
+      )}
+      {repairSide !== null && (
+        <button className="btn primary" disabled={gold < 1} onPointerDown={(e) => e.stopPropagation()} onClick={() => { scene.current!.startWork(); act.repairFence(repairSide); }}>
+          🧱 Sửa rào {sideName[repairSide]} (🪙 {Math.min(repairNeed, gold)})
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <div className="base-canvas" ref={wrap}>
       {info}
+      {quick}
       <canvas ref={cv} onPointerDown={onPointerDown} />
-      <div className="canvas-hint">{isNightAt(cycleT) ? '🌙 Đêm: chạm quái để đánh · máy móc tự bắn' : '☀️ Chạm zombie để đánh (tốn ⚡1) · chạm ô ✅ để đặt máy'}</div>
+      <div className="canvas-hint">{isNightAt(cycleT) ? '🌙 Đêm: chạm để di chuyển · chạm quái để đánh · máy móc tự bắn' : '☀️ Chạm để di chuyển (WASD) · chạm zombie để đánh (tốn ⚡1) · chạm ô ✅ để đặt máy'}</div>
     </div>
   );
 }

@@ -45,7 +45,7 @@ interface GameActions {
   openGame: () => void;
   /** Quay lại tab: chỉ kiểm tra ngày/tuần thật (đồng hồ không chạy khi ẩn). */
   checkDays: () => void;
-  repairFence: () => void;
+  repairFence: (side?: number) => void;
   /** Cảnh canvas: trả năng lượng khi bắt đầu đánh quái ban ngày. */
   engage: () => boolean;
   killReward: (r: { kind: string; amount: number }) => void;
@@ -258,7 +258,7 @@ export const useGameStore = create<GameStore>()(
           if (w.state !== before) set({ game: trackQuests(before, w.state) });
           if (d.isNew) { playSfx('newDay'); useUiStore.getState().showDaySplash(w.state.day); }
         },
-        repairFence: () => void apply(repairFence),
+        repairFence: (side) => void apply((g) => repairFence(g, side)),
         engage: () => {
           const r = spendEnergy(get().game, BALANCE.dayMonsters.energyPerEngage);
           if (!r.ok) { useUiStore.getState().toast(r.error, 'error'); return false; }

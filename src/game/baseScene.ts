@@ -66,7 +66,11 @@ export class BaseScene {
   /** Đồng hồ ngày-đêm: mốc từ store (mỗi giây) + thời gian đã trôi kể từ đó, để trời đổi màu mượt. */
   private clockBase = 0; private clockAcc = 0;
   /** Số quái đang tấn công (mô phỏng ở store) và máu rào. */
-  nightActive = 0; attacking = false; fenceHp = 1; fenceMax = 1;
+  nightActive = 0; attacking = false;
+  /** Máu từng cạnh rào [trên, phải, dưới, trái] và máu tối đa của một cạnh. */
+  fenceSides: number[] = [1, 1, 1, 1]; sideMax = 1;
+  /** Báo React khi nhân vật tới gần cạnh rào hỏng / luống cây chín (để hiện nút nhanh). */
+  onNear: ((n: { side: number | null; plot: number | null }) => void) | null = null;
   onKill: ((r: { kind: string; amount: number }) => void) | null = null;
   onEngage: (() => boolean) | null = null;
   onNightHit: ((dmg: number, side: number) => void) | null = null;
@@ -92,11 +96,19 @@ export class BaseScene {
   private floaters: Floater[] = [];
   private t = 0;
   private shake = 0;
-  private fenceShake = 0;
+  private sideShake = [0, 0, 0, 0];
   private respawn = 0;
   private swing = 0;
   private cooldown = 0;
   private faceX: 1 | -1 = 1;
+  /** Nhân vật chính: vị trí, đích đang chạy tới, việc phải làm khi tới, hoạt ảnh. */
+  private px = 0; private py = 0; private pInit = false;
+  private path: [number, number] | null = null;
+  private chase: Zombie | null = null;
+  private walk = 0; private moving = false; private work = 0; private stuck = 0;
+  private kx = 0; private ky = 0;
+  private obst: [number, number, number, number][] = [];
+  private near: { side: number | null; plot: number | null } = { side: null, plot: null };
   private bg: HTMLCanvasElement | null = null;
   private fx0 = 0; private fx1 = 0; private fy0 = 0; private fy1 = 0; private hy = 0;
 
@@ -130,6 +142,11 @@ export class BaseScene {
     this.fx0 = this.W * 0.2; this.fx1 = this.W * 0.8;
     this.fy0 = this.H * 0.38; this.fy1 = this.H * 0.86;
     this.cssW = cssW; this.cssH = cssH;
+    const fw = this.fx1 - this.fx0, fh = this.fy1 - this.fy0, cx = this.fx0 + fw / 2, tx = cx - fw * 0.2, ty = this.fy0 + fh * 0.3, cy = this.fy0 + fh * 0.52;
+    this.obst = [[tx - 22, ty - 7, tx + 22, ty + 3], [cx - 9, cy - 5, cx + 9, cy + 4]]; // lều, lửa trại
+    if (!this.pInit) { this.pInit = true; this.px = cx + fw * 0.2; this.py = this.fy0 + fh * 0.5; }
+    [this.px, this.py] = this.clampYard(this.px, this.py);
+    this.path = null; this.chase = null;
     this.buildBackground();
     this.dark = document.createElement('canvas');
     this.dark.width = this.bg!.width; this.dark.height = this.bg!.height;
@@ -199,7 +216,7 @@ export class BaseScene {
     const dt = Math.min(dtRaw, 0.05);
     this.t += dt;
     this.shake = Math.max(0, this.shake - dt * 30);
-    this.fenceShake = Math.max(0, this.fenceShake - dt * 8);
+    for (let i = 0; i < 4; i++) this.sideShake[i] = Math.max(0, this.sideShake[i] - dt * 8);
     this.swing = Math.max(0, this.swing - dt * 5);
     this.cooldown -= dt;
     this.clockAcc += dt;
@@ -217,7 +234,7 @@ export class BaseScene {
         z.phase += dt * z.kind.gait * 0.2;
         if (z.claw) {
           z.clawT -= dt;
-          if (z.clawT <= 0) { z.clawT = 0.7; this.fenceShake = 2; }
+          if (z.clawT <= 0) { z.clawT = 0.7; this.sideShake[z.night ? z.side : this.sideNear(z.x, z.y)] = 2; }
         }
         if (z.night) { z.claw = true; z.wait = 9; continue; } // quái đêm bám rào đập liên tục
         if (z.wait <= 0) { z.claw = false; this.pickTarget(z, z.night); if (z.night) this.aimAtSide(z); }
@@ -265,6 +282,7 @@ export class BaseScene {
       }
     }
 
+    this.updatePlayer(dt);
     for (const s of this.slashes) s.ttl -= dt;
     this.updateMachines(dt);
     for (const b of this.beams) b.ttl -= dt;
@@ -450,39 +468,157 @@ export class BaseScene {
     else if (mn === t) z.y = fy0 - m; else z.y = fy1 + m;
   }
 
-  /** Bấm vào cảnh (toạ độ CSS px trong canvas). Trả về true nếu trúng quái. */
+  /* ---------------- Nhân vật chính ---------------- */
+
+  /** Hướng đi từ bàn phím (-1..1); (0,0) = thả phím. */
+  setMove(x: number, y: number) { this.kx = x; this.ky = y; }
+
+  /** Cúi làm việc (sửa rào / thu hoạch). */
+  startWork() { this.work = BALANCE.player.workSec; this.path = null; this.chase = null; this.moving = false; }
+
+  /** Điểm cạnh rào `i` (0 trên, 1 phải, 2 dưới, 3 trái) gần (x, y) nhất. */
+  private sidePoint(i: number, x: number, y: number): [number, number] {
+    const { fx0, fx1, fy0, fy1 } = this, k = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+    return i === 0 ? [k(x, fx0, fx1), fy0 - 6] : i === 2 ? [k(x, fx0, fx1), fy1 - 5] : i === 1 ? [fx1, k(y, fy0 - 6, fy1 - 5)] : [fx0, k(y, fy0 - 6, fy1 - 5)];
+  }
+  private distSide(i: number, x: number, y: number): number {
+    const [qx, qy] = this.sidePoint(i, x, y);
+    return Math.hypot(x - qx, y - qy);
+  }
+  private sideNear(x: number, y: number): number {
+    let b = 0;
+    for (let i = 1; i < 4; i++) if (this.distSide(i, x, y) < this.distSide(b, x, y)) b = i;
+    return b;
+  }
+  private sideHurt(i: number): boolean { return this.sideMax - (this.fenceSides[i] ?? this.sideMax) >= 1; }
+
+  /** Vị trí đứng được: trong sân, không đè lên lều/lửa trại. */
+  private blocked(x: number, y: number): boolean {
+    const r = BALANCE.player.radius;
+    if (x < this.fx0 + 8 || x > this.fx1 - 8 || y < this.fy0 + 6 || y > this.fy1 - 4) return true;
+    return this.obst.some(([a, b, c, d]) => x > a - r && x < c + r && y > b - r * 0.6 && y < d + r * 0.6);
+  }
+  /** Điểm đứng được gần (x, y) nhất. */
+  private clampYard(x: number, y: number): [number, number] {
+    x = Math.max(this.fx0 + 8, Math.min(this.fx1 - 8, x)); y = Math.max(this.fy0 + 6, Math.min(this.fy1 - 4, y));
+    const r = BALANCE.player.radius;
+    for (const [a, b, c, d] of this.obst) {
+      if (!(x > a - r && x < c + r && y > b - r * 0.6 && y < d + r * 0.6)) continue;
+      const dl = x - (a - r), dr = c + r - x, dt = y - (b - r * 0.6), db = d + r * 0.6 - y, m = Math.min(dl, dr, dt, db);
+      if (m === dl) x = a - r; else if (m === dr) x = c + r; else if (m === dt) y = b - r * 0.6; else y = d + r * 0.6;
+    }
+    return [x, y];
+  }
+
+  /** Ô luống cây `i` (góc trái-trên + cạnh), dùng chung cho vẽ và bấm. */
+  private plotRect(i: number): [number, number, number] {
+    const { fx0, fx1, fy0, fy1 } = this, w = fx1 - fx0, h = fy1 - fy0, cols = 3, rows = Math.ceil(this.plots.length / cols);
+    const areaTop = fy0 + h * 0.68, areaH = fy1 - 8 - areaTop;
+    const size = Math.min(26, areaH / rows - 4, w / cols - 8);
+    const gx = fx0 + w / 2 - (cols * (size + 4)) / 2;
+    return [gx + (i % cols) * (size + 4) + 2, areaTop + Math.floor(i / cols) * (size + 4), size];
+  }
+
+  private updatePlayer(dt: number) {
+    const P = BALANCE.player;
+    this.work = Math.max(0, this.work - dt);
+    let vx = 0, vy = 0;
+    if (this.kx || this.ky) {
+      this.path = null; this.chase = null;
+      const l = Math.hypot(this.kx, this.ky); vx = this.kx / l; vy = this.ky / l;
+    } else {
+      const z = this.chase;
+      if (z && (z.hp <= 0 || z.dying > 0)) this.chase = null;
+      else if (z) {
+        if (Math.hypot(z.x - this.px, z.y - this.py) <= P.meleeReach) {
+          this.path = null; this.faceX = z.x < this.px ? -1 : 1;
+          if (this.cooldown <= 0) { this.chase = null; this.attack(z); }
+        } else this.path = this.clampYard(z.x, z.y);
+      }
+      if (this.path && !this.work) {
+        const dx = this.path[0] - this.px, dy = this.path[1] - this.py, d = Math.hypot(dx, dy);
+        if (d < 2) { this.path = null; this.chase = null; } // tới đích nhưng quái vẫn ngoài tầm: bỏ
+        else { vx = dx / d; vy = dy / d; }
+      }
+    }
+    this.moving = false;
+    if ((vx || vy) && !this.work) {
+      const step = P.speed * dt, nx = this.px + vx * step;
+      let mx = this.px, my = this.py;
+      if (!this.blocked(nx, this.py)) mx = nx;
+      if (!this.blocked(mx, this.py + vy * step)) my = this.py + vy * step;
+      const moved = Math.hypot(mx - this.px, my - this.py);
+      this.px = mx; this.py = my;
+      if (moved > step * 0.15) { this.moving = true; this.stuck = 0; }
+      else if (this.path && (this.stuck += dt) > 0.35) { this.path = null; this.chase = null; this.stuck = 0; } // kẹt vật cản
+      if (Math.abs(vx) > 0.15) this.faceX = vx > 0 ? 1 : -1;
+      this.walk += dt * 11;
+    }
+    // Gần cạnh rào hỏng / luống cây chín → hiện nút nhanh.
+    let side: number | null = null, plot: number | null = null, bs: number = P.interactRange, bp: number = P.interactRange;
+    for (let i = 0; i < 4; i++) { const d = this.distSide(i, this.px, this.py); if (this.sideHurt(i) && d <= bs) { bs = d; side = i; } }
+    this.plots.forEach((st, i) => {
+      if (st !== 'ready') return;
+      const [x, y, sz] = this.plotRect(i), d = Math.hypot(x + sz / 2 - this.px, y + sz / 2 - this.py);
+      if (d <= bp) { bp = d; plot = i; }
+    });
+    if (side !== this.near.side || plot !== this.near.plot) { this.near = { side, plot }; this.onNear?.(this.near); }
+  }
+
+  /** Bấm vào cảnh (toạ độ CSS px trong canvas). Ưu tiên: ô máy/công trình > luống chín > quái > cạnh rào hỏng > mặt đất. */
   pointerDown(cssX: number, cssY: number): boolean {
     const x = cssX / this.scale, y = cssY / this.scale;
+    for (const v of this.machines) {
+      const [sx, sy] = this.slotPos(v.m.slot);
+      if (Math.hypot(x - sx, y - sy) <= 16) { this.select(v.m.slot); return true; }
+    }
+    for (let i = 0; i < BALANCE.machines.slotsMax; i++) {
+      const [sx, sy] = this.slotPos(i);
+      if (Math.hypot(x - sx, y - sy) <= 16 && !this.machines.some((v) => v.m.slot === i)) { this.select(i); this.onSlot?.(i); return true; }
+    }
+    for (const b of BUILDINGS) {
+      const [bx, by] = this.buildingPos(b.spot);
+      if (Math.hypot(x - bx, y - by) <= 18) { this.onBuilding?.(b.id); return true; }
+    }
+    this.select(null);
+    for (let i = 0; i < this.plots.length; i++) {
+      const [px, py, sz] = this.plotRect(i);
+      if (this.plots[i] === 'ready' && x >= px - 4 && x <= px + sz + 4 && y >= py - 4 && y <= py + sz + 4) { this.goTo(px + sz / 2, py + sz / 2); return true; }
+    }
     let best: Zombie | null = null;
     for (const z of this.zs) {
-      if (z.hp <= 0) continue;
+      if (z.hp <= 0 || z.dying > 0) continue;
       const s = z.kind.size, pad = 8;
       if (Math.abs(x - z.x) <= 12 * s + pad && y >= z.y - 34 * s - pad && y <= z.y + 4 + pad && (!best || z.y > best.y)) best = z;
     }
-    if (!best) {
-      for (const v of this.machines) {
-        const [sx, sy] = this.slotPos(v.m.slot);
-        if (Math.hypot(x - sx, y - sy) <= 16) { this.select(v.m.slot); return true; }
-      }
-      for (let i = 0; i < BALANCE.machines.slotsMax; i++) {
-        const [sx, sy] = this.slotPos(i);
-        if (Math.hypot(x - sx, y - sy) <= 16 && !this.machines.some((v) => v.m.slot === i)) { this.select(i); this.onSlot?.(i); return true; }
-      }
-      for (const b of BUILDINGS) {
-        const [bx, by] = this.buildingPos(b.spot);
-        if (Math.hypot(x - bx, y - by) <= 18) { this.onBuilding?.(b.id); return true; }
-      }
-      this.select(null);
-      return false;
+    if (best) {
+      this.work = 0;
+      if (this.weapon.type === 'gun') { this.faceX = best.x < this.px ? -1 : 1; if (this.cooldown <= 0) this.attack(best); }
+      else { this.chase = best; this.path = this.clampYard(best.x, best.y); }
+      return true;
     }
-    if (this.cooldown > 0) return true;
-    if (!best.night && !best.paid) {
-      if (!(this.onEngage?.() ?? true)) return true; // hết năng lượng
-      best.paid = true;
+    let bi = -1, bd = 14;
+    for (let i = 0; i < 4; i++) { const d = this.distSide(i, x, y); if (this.sideHurt(i) && d <= bd) { bd = d; bi = i; } }
+    if (bi >= 0) { const [qx, qy] = this.sidePoint(bi, x, y); this.goTo(qx, qy); return true; }
+    this.goTo(x, y);
+    return false;
+  }
+
+  private goTo(x: number, y: number) {
+    if (this.work > 0) return;
+    this.chase = null;
+    this.path = this.clampYard(x, y);
+    this.stuck = 0;
+  }
+
+  /** Đánh một con quái (tốn năng lượng với quái ban ngày lần đầu). */
+  private attack(z: Zombie) {
+    if (!z.night && !z.paid) {
+      if (!(this.onEngage?.() ?? true)) return; // hết năng lượng
+      z.paid = true;
     }
     this.cooldown = 0.15;
-    this.hit(best);
-    return true;
+    this.hit(z);
   }
 
   private select(slot: number | null) {
@@ -515,10 +651,7 @@ export class BaseScene {
     if (z.hp <= 0) this.slain(z, cy + 2);
   }
 
-  private playerPos(): [number, number] {
-    const cx = (this.fx0 + this.fx1) / 2;
-    return [cx + (this.fx1 - this.fx0) * 0.2, this.fy0 + (this.fy1 - this.fy0) * 0.5];
-  }
+  private playerPos(): [number, number] { return [this.px, this.py]; }
 
   /* ---------------- Vẽ ---------------- */
 
@@ -533,20 +666,27 @@ export class BaseScene {
     const sh = this.shake;
     ctx.setTransform(k, 0, 0, k, sh ? rnd(-sh, sh) * k : 0, sh ? rnd(-sh, sh) * k : 0);
 
-    this.drawFence(ctx);
-    this.drawInterior(ctx);
+    this.drawYard(ctx);
+    this.drawFarm(ctx);
     this.drawBuildings(ctx);
 
-    const items: { y: number; fn: () => void }[] = [];
+    // Vẽ theo độ sâu: mọi vật đứng trên mặt đất sắp theo y (chân vật).
+    const { fx0, fx1, fy0, fy1 } = this, items: { y: number; fn: () => void }[] = [];
     for (const z of this.zs) items.push({ y: z.y, fn: () => this.drawZombie(ctx, z) });
-    const [px, py] = this.playerPos();
-    items.push({ y: py, fn: () => this.drawPlayer(ctx, px, py) });
+    items.push({ y: this.py, fn: () => this.drawPlayer(ctx, this.px, this.py) });
+    const [[, tb], [, fb]] = [this.obst[0], this.obst[1]];
+    items.push({ y: tb + 7, fn: () => this.drawTent(ctx) });
+    items.push({ y: fb + 5, fn: () => this.drawCamp(ctx) });
+    items.push({ y: fy0 - 1, fn: () => this.drawSideFront(ctx, 0) });
+    items.push({ y: fy1, fn: () => this.drawSideFront(ctx, 2) });
+    for (let y = fy0 + 16; y < fy1; y += 16) { items.push({ y, fn: () => this.drawPost(ctx, 3, fx0, y) }); items.push({ y, fn: () => this.drawPost(ctx, 1, fx1, y) }); }
     items.sort((a, b) => a.y - b.y).forEach((i) => i.fn());
     this.drawSlots(ctx);
     this.drawRange(ctx);
     this.drawBeams(ctx);
     this.drawNightShade(ctx, k);
     this.drawForecast(ctx);
+    this.drawFenceBars(ctx);
 
     for (const s of this.slashes) {
       const p = s.ttl / 0.18;
@@ -774,45 +914,85 @@ export class BaseScene {
     ctx.restore();
   }
 
-  private drawFenceHp(ctx: CanvasRenderingContext2D) {
-    const p = Math.max(0, Math.min(1, this.fenceHp / this.fenceMax));
-    if (p >= 0.999 && !this.attacking) return;
-    const w = 90, x = (this.fx0 + this.fx1) / 2 - w / 2, y = this.fy0 - 26;
-    ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(x - 1, y - 1, w + 2, 8);
-    ctx.fillStyle = p < 0.25 ? '#d4483b' : p < 0.55 ? '#e0b23c' : '#7bc96f'; ctx.fillRect(x, y, w * p, 6);
-    ctx.fillStyle = '#fff'; ctx.font = '800 8px system-ui'; ctx.textAlign = 'center';
-    ctx.fillText(`🧱 ${Math.round(this.fenceHp)}/${this.fenceMax}`, x + w / 2, y - 2);
-    if (this.attacking) { ctx.fillStyle = `rgba(255,70,50,${0.55 + 0.4 * Math.sin(this.t * 9)})`; ctx.fillText('Rào đang bị tấn công!', x + w / 2, y - 12); }
-  }
-
-  private drawFence(ctx: CanvasRenderingContext2D) {
-    const { fx0, fx1, fy0, fy1 } = this;
-    const sk = this.fenceShake ? rnd(-this.fenceShake, this.fenceShake) * 0.4 : 0;
-    ctx.save(); ctx.translate(sk, 0);
-    const B = this.look.base;
-    ctx.fillStyle = B.yard; ctx.fillRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
-    ctx.strokeStyle = B.fence; ctx.lineWidth = 3;
-    ctx.strokeRect(fx0, fy0 - 4, fx1 - fx0, fy1 - fy0);
-    ctx.strokeStyle = B.fenceTop; ctx.lineWidth = 1.5;
-    ctx.strokeRect(fx0, fy0 - 11, fx1 - fx0, fy1 - fy0 + 4);
-    ctx.fillStyle = B.post;
-    const post = (x: number, y: number) => { ctx.fillRect(x - 2, y - 16, 4, 18); ctx.fillStyle = B.fenceTop; ctx.fillRect(x - 2, y - 16, 4, 2); ctx.fillStyle = B.post; };
-    for (let x = fx0; x <= fx1 + 1; x += 16) { post(x, fy0); post(x, fy1); }
-    for (let y = fy0 + 16; y < fy1; y += 16) { post(fx0, y); post(fx1, y); }
+  /** Thanh máu riêng từng cạnh rào: chỉ hiện khi cạnh hỏng hoặc đang bị tấn công. */
+  private drawFenceBars(ctx: CanvasRenderingContext2D) {
+    const { fx0, fx1, fy0, fy1 } = this, w = fx1 - fx0, h = fy1 - fy0;
+    ctx.save();
+    ctx.textBaseline = 'alphabetic';
+    for (let i = 0; i < 4; i++) {
+      const hp = this.fenceSides[i] ?? this.sideMax, p = Math.max(0, Math.min(1, hp / this.sideMax));
+      const hit = this.attacking && (this.nightBy[i] ?? 0) > 0;
+      if (p >= 0.999 && !hit) continue;
+      const horiz = i === 0 || i === 2, L = horiz ? 52 : 40;
+      const x = i === 0 || i === 2 ? fx0 + w * 0.3 - L / 2 : i === 3 ? fx0 + 14 : fx1 - 18;
+      const y = i === 0 ? fy0 - 26 : i === 2 ? fy1 + 8 : fy0 + h * 0.5 - L / 2;
+      const bw = horiz ? L : 4, bh = horiz ? 5 : L;
+      ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(x - 1, y - 1, bw + 2, bh + 2);
+      ctx.fillStyle = p < 0.25 ? '#d4483b' : p < 0.55 ? '#e0b23c' : '#7bc96f';
+      if (horiz) ctx.fillRect(x, y, bw * p, bh); else ctx.fillRect(x, y + bh * (1 - p), bw, bh * p);
+      ctx.font = '800 7px system-ui'; ctx.lineWidth = 2; ctx.strokeStyle = '#000'; ctx.fillStyle = '#fff';
+      const label = `🧱${Math.round(hp)}`;
+      if (horiz) { ctx.textAlign = 'center'; ctx.strokeText(label, x + bw / 2, y - 3); ctx.fillText(label, x + bw / 2, y - 3); }
+      else { ctx.textAlign = i === 3 ? 'left' : 'right'; const lx = i === 3 ? x + 7 : x - 3; ctx.strokeText(label, lx, y + bh / 2 + 2); ctx.fillText(label, lx, y + bh / 2 + 2); }
+      if (hit) { ctx.fillStyle = `rgba(255,70,50,${0.5 + 0.4 * Math.sin(this.t * 9)})`; ctx.fillRect(horiz ? x : x - 2, horiz ? y - 2 : y, horiz ? bw : bw + 4, horiz ? bh + 4 : bh); }
+    }
     ctx.restore();
-    this.drawFenceHp(ctx);
   }
 
-  private drawInterior(ctx: CanvasRenderingContext2D) {
-    const { fx0, fx1, fy0, fy1, t } = this;
-    const w = fx1 - fx0, h = fy1 - fy0, cx = fx0 + w / 2;
-    // lều
-    const tx = cx - w * 0.2, ty = fy0 + h * 0.3;
-    const B = this.look.base;
+  /** Màu thanh rào của cạnh `i`: càng hỏng càng ngả đỏ. */
+  private sideColor(i: number, base: string): string {
+    const p = Math.max(0, Math.min(1, (this.fenceSides[i] ?? this.sideMax) / this.sideMax));
+    return p >= 0.999 ? base : mixHex(base, '#8a2f24', (1 - p) * 0.75);
+  }
+
+  /** Thanh ngang (cạnh trên/dưới) hoặc dọc (trái/phải): 2 thanh ray; cạnh trên/dưới vẽ cả cột ở drawSideFront. */
+  private rails(ctx: CanvasRenderingContext2D, i: number) {
+    const { fx0, fx1, fy0, fy1 } = this, B = this.look.base;
+    const seg = (a: number, b: number, c: number, d: number) => { ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.stroke(); };
+    ctx.lineCap = 'butt';
+    ctx.strokeStyle = this.sideColor(i, B.fence); ctx.lineWidth = 3;
+    if (i === 0) seg(fx0, fy0 - 4, fx1, fy0 - 4); else if (i === 2) seg(fx0, fy1 - 4, fx1, fy1 - 4);
+    else seg(i === 1 ? fx1 : fx0, fy0 - 4, i === 1 ? fx1 : fx0, fy1 - 4);
+    ctx.strokeStyle = this.sideColor(i, B.fenceTop); ctx.lineWidth = 1.5;
+    if (i === 0) seg(fx0, fy0 - 11, fx1, fy0 - 11); else if (i === 2) seg(fx0, fy1 - 7, fx1, fy1 - 7);
+    else seg(i === 1 ? fx1 : fx0, fy0 - 11, i === 1 ? fx1 : fx0, fy1 - 7);
+  }
+
+  private drawPost(ctx: CanvasRenderingContext2D, side: number, x: number, y: number) {
+    const B = this.look.base, sk = this.sideShake[side] ? rnd(-this.sideShake[side], this.sideShake[side]) * 0.4 : 0;
+    ctx.fillStyle = this.sideColor(side, B.post); ctx.fillRect(x - 2 + sk, y - 16, 4, 18);
+    ctx.fillStyle = B.fenceTop; ctx.fillRect(x - 2 + sk, y - 16, 4, 2);
+  }
+
+  /** Cạnh trên/dưới: ray + cột, vẽ như một vật theo độ sâu. */
+  private drawSideFront(ctx: CanvasRenderingContext2D, side: 0 | 2) {
+    const { fx0, fx1, fy0, fy1 } = this, sk = this.sideShake[side] ? rnd(-this.sideShake[side], this.sideShake[side]) * 0.4 : 0;
+    ctx.save(); ctx.translate(sk, 0);
+    this.rails(ctx, side);
+    ctx.restore();
+    for (let x = fx0; x <= fx1 + 1; x += 16) this.drawPost(ctx, side, x, side === 0 ? fy0 : fy1);
+  }
+
+  /** Nền sân + ray hai cạnh trái/phải (cạnh trên/dưới & các cột vẽ theo độ sâu). */
+  private drawYard(ctx: CanvasRenderingContext2D) {
+    const { fx0, fx1, fy0, fy1 } = this, B = this.look.base;
+    ctx.fillStyle = B.yard; ctx.fillRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
+    for (const side of [1, 3]) {
+      const sk = this.sideShake[side] ? rnd(-this.sideShake[side], this.sideShake[side]) * 0.4 : 0;
+      ctx.save(); ctx.translate(sk, 0); this.rails(ctx, side); ctx.restore();
+    }
+  }
+
+  private drawTent(ctx: CanvasRenderingContext2D) {
+    const { fx0, fx1, fy0, fy1 } = this, w = fx1 - fx0, h = fy1 - fy0, B = this.look.base;
+    const tx = fx0 + w / 2 - w * 0.2, ty = fy0 + h * 0.3;
     ctx.fillStyle = B.tent; ctx.beginPath(); ctx.moveTo(tx - 22, ty); ctx.lineTo(tx, ty - 28); ctx.lineTo(tx + 22, ty); ctx.closePath(); ctx.fill();
     ctx.fillStyle = B.tentDoor; ctx.beginPath(); ctx.moveTo(tx - 6, ty); ctx.lineTo(tx, ty - 14); ctx.lineTo(tx + 6, ty); ctx.closePath(); ctx.fill();
-    // lửa trại
-    const fx = cx, fy = fy0 + h * 0.52;
+  }
+
+  private drawCamp(ctx: CanvasRenderingContext2D) {
+    const { fx0, fx1, fy0, fy1, t } = this, w = fx1 - fx0, h = fy1 - fy0, B = this.look.base;
+    const fx = fx0 + w / 2, fy = fy0 + h * 0.52;
     const g = ctx.createRadialGradient(fx, fy - 6, 2, fx, fy - 6, 46 + Math.sin(t * 9) * 3);
     g.addColorStop(0, `rgba(${B.glow},.45)`); g.addColorStop(1, `rgba(${B.glow},0)`);
     ctx.fillStyle = g; ctx.fillRect(fx - 50, fy - 56, 100, 100);
@@ -825,52 +1005,52 @@ export class BaseScene {
       ctx.quadraticCurveTo(fx + r + j, fy - hj * 0.6, fx + r, fy - 1); ctx.closePath(); ctx.fill();
     };
     fl(8, 20, B.fire[0], 0); fl(5.5, 15, B.fire[1], 1.7); fl(3, 9, B.fire[2], 3.1);
-    // nông trại
-    const n = this.plots.length;
-    if (n > 0) {
-      const cols = 3, rows = Math.ceil(n / cols);
-      const areaTop = fy0 + h * 0.68, areaH = fy1 - 8 - areaTop;
-      const size = Math.min(26, areaH / rows - 4, w / cols - 8);
-      const gx = cx - (cols * (size + 4)) / 2;
-      this.plots.forEach((st, i) => {
-        const x = gx + (i % cols) * (size + 4) + 2, y = areaTop + Math.floor(i / cols) * (size + 4);
-        ctx.fillStyle = '#3a2a18'; ctx.fillRect(x, y, size, size);
-        ctx.strokeStyle = '#5b4a2c'; ctx.lineWidth = 1; ctx.strokeRect(x, y, size, size);
-        ctx.strokeStyle = '#2a1e10'; ctx.beginPath();
-        for (let r = 1; r < 3; r++) { ctx.moveTo(x + 2, y + (size * r) / 3); ctx.lineTo(x + size - 2, y + (size * r) / 3); }
-        ctx.stroke();
-        const mx = x + size / 2, my = y + size / 2;
-        if (st === 'growing') {
-          ctx.strokeStyle = '#5fa55a'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.moveTo(mx, my + 5); ctx.lineTo(mx, my - 3); ctx.moveTo(mx, my); ctx.lineTo(mx - 4, my - 4); ctx.moveTo(mx, my - 1); ctx.lineTo(mx + 4, my - 5); ctx.stroke();
-        } else if (st === 'ready') {
-          ctx.fillStyle = `rgba(224,178,60,${0.25 + 0.2 * Math.sin(t * 4 + i)})`; ctx.fillRect(x, y, size, size);
-          ctx.fillStyle = '#e0b23c'; ctx.beginPath(); ctx.arc(mx, my, size * 0.22, 0, 6.3); ctx.fill();
-          ctx.fillStyle = '#5fa55a'; ctx.fillRect(mx - 1, my - size * 0.38, 2, size * 0.18);
-        }
-      });
-    }
+  }
+
+  /** Luống cây (nằm trên mặt đất, vẽ trước mọi vật thể). */
+  private drawFarm(ctx: CanvasRenderingContext2D) {
+    const t = this.t;
+    this.plots.forEach((st, i) => {
+      const [x, y, size] = this.plotRect(i);
+      ctx.fillStyle = '#3a2a18'; ctx.fillRect(x, y, size, size);
+      ctx.strokeStyle = '#5b4a2c'; ctx.lineWidth = 1; ctx.strokeRect(x, y, size, size);
+      ctx.strokeStyle = '#2a1e10'; ctx.beginPath();
+      for (let r = 1; r < 3; r++) { ctx.moveTo(x + 2, y + (size * r) / 3); ctx.lineTo(x + size - 2, y + (size * r) / 3); }
+      ctx.stroke();
+      const mx = x + size / 2, my = y + size / 2;
+      if (st === 'growing') {
+        ctx.strokeStyle = '#5fa55a'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(mx, my + 5); ctx.lineTo(mx, my - 3); ctx.moveTo(mx, my); ctx.lineTo(mx - 4, my - 4); ctx.moveTo(mx, my - 1); ctx.lineTo(mx + 4, my - 5); ctx.stroke();
+      } else if (st === 'ready') {
+        ctx.fillStyle = `rgba(224,178,60,${0.25 + 0.2 * Math.sin(t * 4 + i)})`; ctx.fillRect(x, y, size, size);
+        ctx.fillStyle = '#e0b23c'; ctx.beginPath(); ctx.arc(mx, my, size * 0.22, 0, 6.3); ctx.fill();
+        ctx.fillStyle = '#5fa55a'; ctx.fillRect(mx - 1, my - size * 0.38, 2, size * 0.18);
+      }
+    });
   }
 
   private drawPlayer(ctx: CanvasRenderingContext2D, x: number, y: number) {
-    const br = Math.sin(this.t * 2.2);
-    const C = this.look.char;
+    const br = Math.sin(this.t * 2.2), wk = this.moving ? Math.sin(this.walk) : 0;
+    const C = this.look.char, workP = this.work > 0 ? Math.sin(Math.PI * (1 - this.work / BALANCE.player.workSec)) : 0; // 0→1→0 khi cúi
+    const lh = 9 * (1 - 0.4 * workP), bob = this.moving ? -Math.abs(wk) * 1.4 : 0;
     ctx.save(); ctx.translate(x, y); ctx.scale(this.faceX, 1);
     ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0, 1, 9, 3, 0, 0, 6.3); ctx.fill();
-    ctx.fillStyle = C.legs; ctx.fillRect(-4, -9, 3.5, 9); ctx.fillRect(0.5, -9, 3.5, 9);
-    const bh = 13 * (1 + br * 0.03);
-    ctx.fillStyle = C.body; ctx.fillRect(-5.5, -9 - bh, 11, bh);
-    ctx.fillStyle = C.accent; ctx.fillRect(-5.5, -9 - bh * 0.55, 11, 2);
-    ctx.fillStyle = C.skin; ctx.beginPath(); ctx.arc(0, -9 - bh - 5 + br * 0.5, 5.2, 0, 6.3); ctx.fill();
-    ctx.fillStyle = C.hair; ctx.fillRect(-5.5, -9 - bh - 10.5 + br * 0.5, 11, 3.5);
-    // tay + vũ khí
-    const a = this.swing > 0 ? -1.4 + (1 - this.swing) * 2.4 : -0.3 + br * 0.04;
-    ctx.save(); ctx.translate(4, -9 - bh + 3); ctx.rotate(a);
+    ctx.translate(0, bob);
+    ctx.fillStyle = C.legs; ctx.fillRect(-4 + wk * 2.5, -lh, 3.5, lh); ctx.fillRect(0.5 - wk * 2.5, -lh, 3.5, lh);
+    const bh = 13 * (1 + br * 0.03) * (1 - 0.18 * workP);
+    ctx.save(); ctx.translate(workP * 2, 0); // cúi người về phía trước
+    ctx.fillStyle = C.body; ctx.fillRect(-5.5, -lh - bh, 11, bh);
+    ctx.fillStyle = C.accent; ctx.fillRect(-5.5, -lh - bh * 0.55, 11, 2);
+    ctx.fillStyle = C.skin; ctx.beginPath(); ctx.arc(0, -lh - bh - 5 + br * 0.5 + workP * 1.5, 5.2, 0, 6.3); ctx.fill();
+    ctx.fillStyle = C.hair; ctx.fillRect(-5.5, -lh - bh - 10.5 + br * 0.5 + workP * 1.5, 11, 3.5);
+    // tay + vũ khí: vung khi đánh, gõ xuống khi sửa/thu hoạch, đung đưa khi đi
+    const a = this.swing > 0 ? -1.4 + (1 - this.swing) * 2.4 : workP > 0 ? 1.1 + Math.sin(this.t * 24) * 0.35 : -0.3 + br * 0.04 + wk * 0.35;
+    ctx.save(); ctx.translate(4, -lh - bh + 3); ctx.rotate(a);
     ctx.fillStyle = C.skin; ctx.fillRect(0, -1.5, 8, 3);
     const gun = this.weapon?.type === 'gun';
     ctx.fillStyle = gun ? '#333' : '#c9ced6';
     ctx.fillRect(8, gun ? -2 : -1, gun ? 11 : 13, gun ? 3.5 : 2);
-    ctx.restore(); ctx.restore();
+    ctx.restore(); ctx.restore(); ctx.restore();
   }
 
   private drawZombie(ctx: CanvasRenderingContext2D, z: Zombie) {

@@ -41,6 +41,16 @@ export const BALANCE = {
     dayRegenPerSec: 0.5, // rào tự sửa chậm ban ngày
     repairGoldPerHp: 0.5, // sửa tay bằng xu
     minAfterBreach: 0.15, // rào bị phá: còn lại % máu tối đa (hỏng nặng)
+    sides: 4, // 4 cạnh [trên, phải, dưới, trái]; mỗi cạnh có thanh máu riêng = tổng / sides
+  },
+  /** Nhân vật chính điều khiển được ở sân căn cứ (đơn vị thế giới, giây). */
+  player: {
+    speed: 92, // px/giây
+    radius: 5, // bán kính va chạm
+    interactRange: 34, // tới gần cạnh rào / luống cây trong tầm này thì hiện nút nhanh
+    meleeReach: 30, // vũ khí cận chiến đánh tới quái cách tối đa (qua rào)
+    workSec: 0.5, // thời gian cúi sửa rào / thu hoạch
+    dprMax: 2, // devicePixelRatio tối đa khi vẽ
   },
   night: {
     waves: 3, // số đợt
@@ -194,6 +204,8 @@ export function nightPlan(day: number): number[] {
 /** Sức máy cần có để giữ một hướng có `count` quái. */
 export const sideNeed = (day: number, count: number): number => Math.round((count * BALANCE.night.monsterHp * hpScale(day)) / BALANCE.night.hpPerPower);
 export const fenceMaxOf = (day: number): number => BALANCE.fence.maxBase + BALANCE.fence.maxPerDay * (day - 1);
+/** Máu tối đa của MỘT cạnh rào. */
+export const fenceSideMaxOf = (day: number): number => fenceMaxOf(day) / BALANCE.fence.sides;
 export const upgradeGold = (base: number, level: number): number => Math.round(base * BALANCE.machines.upgradeGoldGrowth ** (level - 1));
 export const upgradeSec = (level: number): number => Math.round(BALANCE.machines.upgradeSecBase * BALANCE.machines.upgradeSecGrowth ** (level - 1));
 
