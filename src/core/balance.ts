@@ -518,7 +518,7 @@ export const STRUCT_SKINS: StructSkin[] = [
   { id: 'fence_steel', kind: 'fence', name: 'Rào Thép Gia Cố', icon: '⛓️', gold: 900, gems: 40, c: ['#6b7580', '#aab6c2', '#3a424a'] },
   { id: 'fence_concrete', kind: 'fence', name: 'Tường Bê Tông Quân Sự', icon: '🧱', gold: 2200, gems: 80, c: ['#7d7f78', '#b5b7ac', '#4c4d48'] },
   { id: 'fence_tech', kind: 'fence', name: 'Lưới Điện Công Nghệ Cao', icon: '⚡', gold: 5000, gems: 140, c: ['#26e6ff', '#c8fbff', '#16334a'] },
-  { id: 'house_tent', kind: 'house', name: 'Lều Dã Chiến', icon: '⛺', gold: 0, gems: 0, c: ['', '', ''] },
+  { id: 'house_tent', kind: 'house', name: 'Nhà Sinh Tồn', icon: '🏠', gold: 0, gems: 0, c: ['', '', ''] },
   { id: 'house_container', kind: 'house', name: 'Nhà Container', icon: '📦', gold: 900, gems: 40, c: ['#b5562f', '#2a1a14', '#8a3f20'] },
   { id: 'house_bunker', kind: 'house', name: 'Boong-ke Thép', icon: '🛡️', gold: 2200, gems: 80, c: ['#58626c', '#20262c', '#3a424a'] },
   { id: 'house_villa', kind: 'house', name: 'Biệt Thự Năng Lượng Mặt Trời', icon: '☀️', gold: 5000, gems: 140, c: ['#e8e2c8', '#2a4a7a', '#3c6fd0'] },

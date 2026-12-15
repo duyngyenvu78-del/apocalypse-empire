@@ -495,12 +495,19 @@ export function BaseScreen() {
       </div>
 
       <div className="seg">
-        <button className={`${sub === 'farm' ? 'on' : ''} ${guideSub === 'farm' && sub !== 'farm' ? 'guide-pulse' : ''}`} onClick={() => setSub('farm')}>🌱 Nông trại</button>
-        <button className={`${sub === 'mach' ? 'on' : ''} ${guideSub === 'mach' && sub !== 'mach' ? 'guide-pulse' : ''}`} onClick={() => setSub('mach')}>⚙️ Máy móc</button>
-        <button className={sub === 'bld' ? 'on' : ''} onClick={() => setSub('bld')}>🏗️ Công trình</button>
-        <button className={sub === 'work' ? 'on' : ''} onClick={() => setSub('work')}>🔨 Xưởng</button>
+        <button type="button" className={`${sub === 'farm' ? 'on' : ''} ${guideSub === 'farm' && sub !== 'farm' ? 'guide-pulse' : ''}`} onClick={() => setSub('farm')}>🌱 Nông trại</button>
+        <button type="button" className={`${sub === 'mach' ? 'on' : ''} ${guideSub === 'mach' && sub !== 'mach' ? 'guide-pulse' : ''}`} onClick={() => setSub('mach')}>⚙️ Máy móc</button>
+        <button type="button" className={sub === 'bld' ? 'on' : ''} onClick={() => setSub('bld')}>🏗️ Công trình</button>
+        <button type="button" className={sub === 'work' ? 'on' : ''} onClick={() => setSub('work')}>🔨 Xưởng</button>
       </div>
-      {sub === 'farm' ? <Farm /> : sub === 'mach' ? <Machines onBuild={setBuildSlot} /> : sub === 'bld' ? <Buildings /> : <Workshop />}
+      {(() => {
+        switch (sub) {
+          case 'mach': return <Machines key="mach" onBuild={setBuildSlot} />;
+          case 'bld': return <Buildings key="bld" />;
+          case 'work': return <Workshop key="work" />;
+          default: return <Farm key="farm" />;
+        }
+      })()}
       </div>
     </div>
     </>
