@@ -7,7 +7,7 @@ import type { GameState, WorldReport, WorldState } from '@/core/types';
 import { fxRadioTrip } from './buildings';
 import { combatOf } from './gear';
 import { ZONES } from '@/core/balance';
-import { POI_KIND, type Poi, WORLD, idx, routeTo, zoneAt, zoneIndexAt } from '@/data/worldMap';
+import { OFFLINE_POIS, POI_KIND, type Poi, WORLD, idx, routeFrom, routeTo, zoneAt, zoneIndexAt } from '@/data/worldMap';
 import { rollWeaponDrop } from './expedition';
 import { inMyTerritory, nestContribution } from './territory';
 
@@ -46,6 +46,7 @@ export const initialWorld = (): WorldState => ({
   poi: {},
   contrib: 0,
   zones: [0],
+  partyPos: { x: WORLD.home.x, y: WORLD.home.y },
 });
 
 /** Tồn kho hiện tại của điểm (tự hồi khi hết thời gian chờ). */
@@ -61,10 +62,12 @@ export const poiInMyTerritory = (s: GameState, p: Poi): boolean => inMyTerritory
 type Pt = { x: number; y: number };
 export const distanceOf = (p: Pt): number => Math.hypot(p.x - WORLD.home.x, p.y - WORLD.home.y);
 /** Chi phí lộ trình A* (ô quy đổi theo địa hình); không có đường thì dùng đường chim bay ×1.5. */
-export const routeCost = (p: Pt): number => routeTo(p.x, p.y)?.cost ?? distanceOf(p) * 1.5;
+export const routeCost = (p: Pt, from?: Pt): number => (from ? routeFrom(from.x, from.y, p.x, p.y) : routeTo(p.x, p.y))?.cost ?? Math.hypot(p.x - (from ?? WORLD.home).x, p.y - (from ?? WORLD.home).y) * 1.5;
+export const partyOf = (w: Pick<WorldState, 'partyPos'>): Pt => w.partyPos ?? WORLD.home;
+export const isAtHome = (w: Pick<WorldState, 'partyPos'>): boolean => partyOf(w).x === WORLD.home.x && partyOf(w).y === WORLD.home.y;
 /** `mine`: điểm nằm trong lãnh thổ liên minh của bạn → đi nhanh hơn. */
-export const tripSec = (p: Pt, mine = false, radio = 0): number => Math.max(W.minSec, Math.round(routeCost(p) * W.secPerCell * (mine ? 1 - TERRITORY.tripCut : 1) * (1 - radio)));
-export const tripEnergy = (p: Pt): number => W.energyCost + Math.floor(distanceOf(p) / W.farDistance);
+export const tripSec = (p: Pt, mine = false, radio = 0, from?: Pt): number => Math.max(W.minSec, Math.round(routeCost(p, from) * W.secPerCell * (mine ? 1 - TERRITORY.tripCut : 1) * (1 - radio)));
+export const tripEnergy = (p: Pt, from?: Pt): number => W.energyCost + Math.floor((from ? Math.hypot(p.x - from.x, p.y - from.y) : distanceOf(p)) / W.farDistance);
 export const dangerOf = (p: Poi, day: number): number => POI_KIND[p.kind].danger * zoneAt(p.x, p.y).danger * (1 + W.dangerPerDay * (day - 1));
 export const skullsOf = (danger: number): number => Math.max(1, Math.min(5, Math.round(danger * 1.3)));
 export interface Guardian { id: string; name: string; icon: string; count: number }
@@ -116,10 +119,11 @@ export function startTrip(s: GameState, poi: Poi, now = Date.now(), squad: strin
   if (s.day < kind.minDay) return fail(`${kind.label} mở khóa vào Ngày ${kind.minDay}.`);
   if (!isSeen(s.world, poi.x, poi.y)) return fail('Chưa thấy tín hiệu từ khu vực này.');
   if (stockOf(s.world, poi, now).left <= 0) return fail('Điểm này đã cạn, hãy chờ hồi.');
-  const cost = tripEnergy(poi);
+  const from = partyOf(s.world);
+  const cost = tripEnergy(poi, from);
   if (s.energy < cost) return fail(`Cần ${cost} ⚡ năng lượng.`);
-  const sec = tripSec(poi, poiInMyTerritory(s, poi), fxRadioTrip(s));
-  return ok({ ...s, energy: s.energy - cost, stats: { ...s.stats, trips: s.stats.trips + 1 }, world: { ...s.world, report: null, march: { poiId: poi.id, startedAt: now, endsAt: now + sec * 1000, ...(squad.length ? { squad: squad.slice(0, 4) } : {}) } } });
+  const sec = tripSec(poi, poiInMyTerritory(s, poi), fxRadioTrip(s), from);
+  return ok({ ...s, energy: s.energy - cost, stats: { ...s.stats, trips: s.stats.trips + 1 }, world: { ...s.world, report: null, march: { poiId: poi.id, startedAt: now, endsAt: now + sec * 1000, from, ...(squad.length ? { squad: squad.slice(0, 4) } : {}) } } });
 }
 
 /** Đến nơi: giao tranh + nhặt đồ + có thể mất máu (không bao giờ chết, còn tối thiểu 1 máu). */
@@ -162,8 +166,9 @@ export function finishTrip(s: GameState, poi: Poi, now = Date.now(), rng: Rng = 
   const poiState = { ...s.world.poi, [poi.id]: { left, readyAt: left <= 0 ? now + respawnSec(poi, poiInMyTerritory(s, poi)) * 1000 : 0 } };
   // Mở sương mù dọc đường đi + quanh điểm (đi sâu thì mở rộng hơn).
   let rv = { explored: s.world.explored, seen: s.world.seen, tower: s.world.tower };
-  const steps = Math.ceil(distanceOf(poi));
-  for (let i = 1; i < steps; i++) rv = { ...rv, ...revealAll(rv, Math.round(WORLD.home.x + ((poi.x - WORLD.home.x) * i) / steps), Math.round(WORLD.home.y + ((poi.y - WORLD.home.y) * i) / steps), W.revealPath + Math.floor(rv.tower / 2)) };
+  const org = m.from ?? WORLD.home;
+  const steps = Math.ceil(Math.hypot(poi.x - org.x, poi.y - org.y));
+  for (let i = 1; i < steps; i++) rv = { ...rv, ...revealAll(rv, Math.round(org.x + ((poi.x - org.x) * i) / steps), Math.round(org.y + ((poi.y - org.y) * i) / steps), W.revealPath + Math.floor(rv.tower / 2)) };
   // Dọn được điểm thì mở rộng quanh nó (cấp cao → bán kính lớn); thua thì chỉ lộ chính điểm đó.
   const rad = weak ? 1 : W.revealPoi + W.revealPerZone * zoneIndexAt(poi.x, poi.y) + W.revealPerLevel * (poi.level - 1) + rv.tower;
   rv = { ...rv, ...revealAll(rv, poi.x, poi.y, rad) };
@@ -179,7 +184,7 @@ export function finishTrip(s: GameState, poi: Poi, now = Date.now(), rng: Rng = 
     weapons: weaponsOwned,
     territory: nc.territory,
     stats: { ...s.stats, kills: s.stats.kills + wins, expeditions: s.stats.expeditions + 1 },
-    world: { explored: rv.explored, seen: rv.seen, tower: rv.tower, march: null, report, poi: poiState, contrib: s.world.contrib + contrib, zones },
+    world: { explored: rv.explored, seen: rv.seen, tower: rv.tower, march: null, report, poi: poiState, contrib: s.world.contrib + contrib, zones, partyPos: { x: poi.x, y: poi.y } },
   });
 }
 
@@ -188,24 +193,54 @@ export const dismissReport = (s: GameState): Result => ok({ ...s, world: { ...s.
 export const cellId = (x: number, y: number): string => `cell:${x},${y}`;
 export const parseCell = (id: string): Pt | null => { const m = /^cell:(\d+),(\d+)$/.exec(id); return m ? { x: +m[1], y: +m[2] } : null; };
 
-/** Đi tới một ô đã khám phá (không giao tranh). Đến nơi thì mở sương mù quanh đó. */
+/** Đi tới một ô đã khám phá (không giao tranh), xuất phát từ vị trí hiện tại của đội. Đến nơi thì mở sương mù quanh đó. */
 export function startWalk(s: GameState, x: number, y: number, now = Date.now()): Result {
   if (s.run) return fail('Bạn đang trong một chuyến đi.');
   if (s.world.march) return fail('Bạn đang trên đường rồi.');
   if (!isExplored(s.world, x, y)) return fail('Chỉ đi được tới ô đã khám phá.');
-  if (!routeTo(x, y)) return fail('Không có đường tới đó.');
-  const cost = tripEnergy({ x, y });
+  const from = partyOf(s.world);
+  if (from.x === x && from.y === y) return fail('Đội đang đứng ở ô này.');
+  if (!routeFrom(from.x, from.y, x, y)) return fail('Không có đường tới đó.');
+  const cost = tripEnergy({ x, y }, from);
   if (s.energy < cost) return fail(`Cần ${cost} ⚡ năng lượng.`);
-  const sec = tripSec({ x, y }, inMyTerritory(x, y, s.territory.allianceId), fxRadioTrip(s));
-  return ok({ ...s, energy: s.energy - cost, world: { ...s.world, report: null, march: { poiId: cellId(x, y), startedAt: now, endsAt: now + sec * 1000 } } });
+  const sec = tripSec({ x, y }, inMyTerritory(x, y, s.territory.allianceId), fxRadioTrip(s), from);
+  return ok({ ...s, energy: s.energy - cost, world: { ...s.world, report: null, march: { poiId: cellId(x, y), startedAt: now, endsAt: now + sec * 1000, from } } });
 }
 
-/** Hủy chuyến đang đi (không hoàn năng lượng) hoặc kết thúc chuyến đi bộ tới ô khi đã tới nơi. */
+export const HOME_ID = 'home';
+/** Gọi đội về Căn cứ: đi theo A* từ vị trí hiện tại, miễn năng lượng. Về tới nơi mới kết thúc chuyến ngoài bản đồ. */
+export function startReturn(s: GameState, now = Date.now()): Result {
+  if (s.run) return fail('Bạn đang trong một chuyến đi.');
+  if (s.world.march) return fail('Bạn đang trên đường rồi.');
+  const from = partyOf(s.world);
+  if (isAtHome(s.world)) return fail('Đội đã ở Căn cứ.');
+  const sec = tripSec(WORLD.home, false, fxRadioTrip(s), from);
+  return ok({ ...s, world: { ...s.world, report: null, march: { poiId: HOME_ID, startedAt: now, endsAt: now + sec * 1000, from } } }, '🏠 Đội đang quay về Căn cứ.');
+}
+
+/** Vị trí đội trên lộ trình tại thời điểm now (dùng khi hủy giữa đường). */
+function marchPosAt(w: WorldState, now: number): Pt {
+  const m = w.march!, from = m.from ?? WORLD.home;
+  const c = m.poiId === HOME_ID ? WORLD.home : parseCell(m.poiId) ?? OFFLINE_POIS.find((p) => p.id === m.poiId);
+  if (!c) return from;
+  const r = routeFrom(from.x, from.y, c.x, c.y);
+  if (!r) return from;
+  const f = Math.max(0, Math.min(1, (now - m.startedAt) / Math.max(1, m.endsAt - m.startedAt))), t = r.cost * f;
+  let i = 0;
+  while (i < r.cum.length - 1 && r.cum[i + 1] <= t) i++;
+  return { x: r.path[i][0], y: r.path[i][1] };
+}
+
+/** Hủy chuyến đang đi (không hoàn năng lượng; đội dừng tại ô đã tới) hoặc kết thúc chuyến đi bộ/về nhà khi đã tới nơi. */
 export function endWalk(s: GameState, now = Date.now()): Result {
   const m = s.world.march;
   if (!m) return fail('Không có chuyến đi.');
+  if (m.poiId === HOME_ID) {
+    if (now >= m.endsAt) return ok({ ...s, world: { ...s.world, march: null, partyPos: { x: WORLD.home.x, y: WORLD.home.y } } }, '🏠 Đội đã về tới Căn cứ.');
+    return ok({ ...s, world: { ...s.world, march: null, partyPos: marchPosAt(s.world, now) } }, 'Đã hủy chuyến về.');
+  }
   const c = parseCell(m.poiId);
-  if (c && now >= m.endsAt) return ok({ ...s, world: { ...s.world, march: null, ...revealAll(s.world, c.x, c.y, W.revealPath + 1 + s.world.tower) } }, '📍 Đội đã tới nơi.');
+  if (c && now >= m.endsAt) return ok({ ...s, world: { ...s.world, march: null, partyPos: { x: c.x, y: c.y }, ...revealAll(s.world, c.x, c.y, W.revealPath + 1 + s.world.tower) } }, '📍 Đội đã tới nơi.');
   if (now >= m.endsAt) return fail('Đã tới nơi, hãy vào trong.');
-  return ok({ ...s, world: { ...s.world, march: null } }, 'Đã hủy chuyến đi.');
+  return ok({ ...s, world: { ...s.world, march: null, partyPos: marchPosAt(s.world, now) } }, 'Đã hủy chuyến đi.');
 }

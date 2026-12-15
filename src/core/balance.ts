@@ -115,8 +115,8 @@ export const BALANCE = {
   world: {
     energyCost: 1, // năng lượng cơ bản mỗi chuyến
     farDistance: 16, // cứ mỗi N ô khoảng cách thì +1 năng lượng
-    secPerCell: 1.7, // giây đi bộ mỗi ô (≈57% so với bản cũ 3s/ô)
-    minSec: 5,
+    secPerCell: 0.7, // giây đi bộ mỗi ô (nhanh ~2.4× so với 1.7)
+    minSec: 3,
     revealHome: 9, // bán kính sương mù mở ban đầu quanh nhà
     revealPoi: 3, // bán kính mở thêm quanh điểm đã đến
     dangerPerDay: 0.08, // độ nguy hiểm tăng 8%/ngày sinh tồn

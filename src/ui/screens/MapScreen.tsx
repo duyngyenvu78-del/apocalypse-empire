@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { RESOURCES } from '@/data/resources';
 import { getWeapon } from '@/data/weapons';
 import { BALANCE, ZONES } from '@/core/balance';
-import { BLOCK, OFFLINE_POIS, POI_KIND, type Poi, ROAD, TERRAIN, TERRITORIES, TERRITORY_MAP, WORLD, ZONE_MAP, cellHash, idx, routeTo, zoneAt } from '@/data/worldMap';
+import { BLOCK, OFFLINE_POIS, POI_KIND, type Poi, ROAD, TERRAIN, TERRITORIES, TERRITORY_MAP, WORLD, ZONE_MAP, cellHash, idx, routeFrom, routeTo, zoneAt } from '@/data/worldMap';
 import { lightAt } from '@/systems/clock';
 import { TERRITORY } from '@/core/balance';
 import { PoiInterior } from '@/ui/components/PoiInterior';
@@ -15,7 +15,7 @@ import { chatService, worldMapService } from '@/services';
 import { useActions, useGame, useGameStore } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
 import { fxRadioTrip } from '@/systems/buildings';
-import { dangerOf, distanceOf, isExplored, parseCell, skullsOf, stockOf, tripEnergy, tripSec } from '@/systems/worldmap';
+import { HOME_ID, dangerOf, distanceOf, isAtHome, isExplored, parseCell, partyOf, skullsOf, stockOf, tripEnergy, tripSec } from '@/systems/worldmap';
 import type { WorldState } from '@/core/types';
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -58,12 +58,13 @@ export function MapScreen() {
 
   // Đến nơi thì tự nhận kết quả.
   const march = world.march;
+  const returning = march?.poiId === HOME_ID;
   const walkCell = march ? parseCell(march.poiId) : null;
   const target = march ? pois.find((p) => p.id === march.poiId) : undefined;
   useEffect(() => {
-    if (march && walkCell && now >= march.endsAt && !endedRef.current) { endedRef.current = true; act.endWalk(); }
+    if (march && (walkCell || returning) && now >= march.endsAt && !endedRef.current) { endedRef.current = true; act.endWalk(); }
     if (!march) endedRef.current = false;
-  }, [march, walkCell, now, act]);
+  }, [march, walkCell, returning, now, act]);
   // Tới nơi: hiện bảng "Bên trong địa điểm", người chơi bấm "Vào trong" mới giao tranh.
   const arrived = !!march && !!target && now >= march.endsAt;
   const [peek, setPeek] = useState<Poi | null>(null);
@@ -281,10 +282,10 @@ export function MapScreen() {
       }
       // ô đang chọn + lộ trình xem trước
       const m = L.world.march, mCell = m ? parseCell(m.poiId) : null;
-      const dest = m ? (mCell ?? L.pois.find((p) => p.id === m.poiId)) : undefined;
+      const dest = m ? (m.poiId === HOME_ID ? WORLD.home : mCell ?? L.pois.find((p) => p.id === m.poiId)) : undefined;
       const selPt = L.cell ?? (L.selId ? L.pois.find((p) => p.id === L.selId) : undefined);
       if (selPt && !m) {
-        const r = routeTo(selPt.x, selPt.y);
+        const pp = partyOf(L.world), r = routeFrom(pp.x, pp.y, selPt.x, selPt.y);
         if (r) { ctx.setLineDash([3, 7]); ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 2.5; polyline(r.path, 0); ctx.stroke(); ctx.setLineDash([]); }
       }
       if (L.cell) { const [sx, sy] = toScreen(L.cell.x, L.cell.y); ctx.strokeStyle = '#ffd25a'; ctx.lineWidth = 2; ctx.strokeRect(sx + 1, sy + 1, z - 2, z - 2); }
@@ -300,7 +301,7 @@ export function MapScreen() {
       }
       ctx.globalAlpha = 1;
       // đường chấm của chuyến đang đi
-      let party: { x: number; y: number } | null = null, route = m ? routeTo(dest!.x, dest!.y) : null;
+      let party: { x: number; y: number } | null = null, route = m && dest ? routeFrom((m.from ?? WORLD.home).x, (m.from ?? WORLD.home).y, dest.x, dest.y) : null;
       let f = 0;
       if (m && dest && route) {
         f = Math.max(0, Math.min(1, (nowMs - m.startedAt) / Math.max(1, m.endsAt - m.startedAt)));
@@ -383,6 +384,12 @@ export function MapScreen() {
         ctx.font = 'bold 11px system-ui, sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,10,.9)'; ctx.fillStyle = '#ffd25a';
         ctx.strokeText(label, px, py - s * 3.4); ctx.fillText(label, px, py - s * 3.4);
       }
+      // đội đứng chờ tại vị trí hiện tại
+      if (!m) {
+        const pp = partyOf(L.world), [qx, qy] = toScreen(pp.x + 0.5, pp.y + 0.5), s = Math.max(5, Math.min(9, z * 0.2));
+        ctx.globalAlpha = 0.35 + 0.25 * Math.sin(t / 300); ctx.strokeStyle = '#ffd25a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(qx, qy, s * 2.2, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+        figure(qx, qy - s * 0.4, s, '#ffd25a');
+      }
       // nhãn khu khi zoom xa
       if (z < FX.labelZoom) {
         ctx.font = `bold ${Math.round(Math.max(11, Math.min(17, z * 0.9)))}px system-ui, sans-serif`; ctx.lineWidth = 4; ctx.globalAlpha = 0.85;
@@ -411,7 +418,7 @@ export function MapScreen() {
       raf = requestAnimationFrame(loop);
       if (document.hidden) return;
       const L = live.current, dt = Math.min(50, t - lastT || 16); lastT = t;
-      let moving = ptr.size > 0 || ripples.length > 0 || !!L.world.march;
+      let moving = ptr.size > 0 || ripples.length > 0 || !!L.world.march || !isAtHome(L.world);
       if (Math.abs(v.vx) + Math.abs(v.vy) > 0.0005 && ptr.size === 0) { v.cx += v.vx * dt; v.cy += v.vy * dt; const k = Math.pow(FX.friction, dt); v.vx *= k; v.vy *= k; clamp(); moving = true; }
       if (goal) { const k = Math.min(1, dt * 0.012); v.cx += (goal.x - v.cx) * k; v.cy += (goal.y - v.cy) * k; clamp(); moving = true; if (Math.hypot(goal.x - v.cx, goal.y - v.cy) < 0.02) goal = null; }
       const sg = `${L.selId}|${L.cell?.x},${L.cell?.y}|${L.world.march?.endsAt}|${L.pois.length}`;
@@ -518,6 +525,7 @@ export function MapScreen() {
       <div className="wm-tip" ref={tipEl} />
       <div className="wm-tools">
         <button className="btn primary" onClick={() => setTab('base')}>🏠 Về nhà</button>
+        {!isAtHome(world) && !march && <button className="btn" onClick={act.callHome}>🚩 Gọi đội về nhà</button>}
         <span className="grow" />
         <button className="btn" aria-label="Trinh sát" onClick={() => setScoutOpen((v) => !v)}>🔭</button>
         <button className="btn" aria-label="Lãnh thổ liên minh" onClick={() => { setPanel((v) => !v); setSelId(null); setCell(null); }}>🏛️</button>
@@ -540,9 +548,9 @@ export function MapScreen() {
       )}
       <div className="wm-contrib" title="Điểm đóng góp liên minh">🚩 {world.contrib}</div>
 
-      {march && !arrived && !(walkCell && now >= march.endsAt) && (
+      {march && !arrived && !((walkCell || returning) && now >= march.endsAt) && (
         <div className="wm-sheet wm-march">
-          🚶 Đang đi tới <b>{walkCell ? `ô (${walkCell.x}, ${walkCell.y})` : target?.name ?? '...'}</b> · còn <b>{mmss(Math.max(0, Math.ceil((march.endsAt - now) / 1000)))}</b>
+          {returning ? '🏠 Đội đang về Căn cứ' : '🚶 Đang đi tới'} <b>{returning ? '' : walkCell ? `ô (${walkCell.x}, ${walkCell.y})` : target?.name ?? '...'}</b> · còn <b>{mmss(Math.max(0, Math.ceil((march.endsAt - now) / 1000)))}</b>
           <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => { if (confirm('Hủy chuyến đi? Năng lượng đã tốn sẽ không được hoàn lại.')) act.endWalk(); }}>✕ Hủy</button>
         </div>
       )}
@@ -592,23 +600,23 @@ export function MapScreen() {
 }
 
 function CellSheet({ x, y, energy, onGo, onClose }: { x: number; y: number; energy: number; onGo: () => void; onClose: () => void }) {
-  const radio = useGame(fxRadioTrip), cost = tripEnergy({ x, y }), boost = useGame((g) => inMyTerritory(x, y, g.territory.allianceId));
+  const radio = useGame(fxRadioTrip), from = useGame((g) => partyOf(g.world)), cost = tripEnergy({ x, y }, from), boost = useGame((g) => inMyTerritory(x, y, g.territory.allianceId));
   return (
     <div className="wm-sheet">
       <div className="row between"><b>📍 Ô ({x}, {y}) · {zoneAt(x, y).name}</b><button className="btn" aria-label="Đóng" onClick={onClose}>✕</button></div>
-      <p>Thời gian đi: <b>{mmss(tripSec({ x, y }, boost, radio))}</b> · Tốn <b>⚡{cost}</b></p>
+      <p>Thời gian đi: <b>{mmss(tripSec({ x, y }, boost, radio, from))}</b> · Tốn <b>⚡{cost}</b></p>
       <button className="btn primary block" disabled={energy < cost} onClick={onGo}>{energy < cost ? 'Hết năng lượng' : `🚶 Đi tới đây  ⚡−${cost}`}</button>
     </div>
   );
 }
 
 function UnknownSheet({ poi, energy, boost, onGo, onClose }: { poi: Poi; energy: number; boost: boolean; onGo: () => void; onClose: () => void }) {
-  const radio = useGame(fxRadioTrip), go = POI_KIND[poi.kind].attackable, cost = tripEnergy(poi);
+  const radio = useGame(fxRadioTrip), go = POI_KIND[poi.kind].attackable, from = useGame((g) => partyOf(g.world)), cost = tripEnergy(poi, from);
   return (
     <div className="wm-sheet">
       <div className="row between"><b>❓ Tín hiệu chưa rõ</b><button className="btn" aria-label="Đóng" onClick={onClose}>✕</button></div>
       <p className="muted">Cấp và phần thưởng chỉ hiện sau khi bạn đến khám phá.</p>
-      <p>Khoảng cách: <b>{Math.round(distanceOf(poi))} ô</b>{go && <> · Thời gian đi: <b>{mmss(tripSec(poi, boost, radio))}</b> · Tốn <b>⚡{cost}</b></>}</p>
+      <p>Khoảng cách: <b>{Math.round(distanceOf(poi))} ô</b>{go && <> · Thời gian đi: <b>{mmss(tripSec(poi, boost, radio, from))}</b> · Tốn <b>⚡{cost}</b></>}</p>
       {go ? <button className="btn primary block" disabled={energy < cost} onClick={onGo}>{energy < cost ? 'Hết năng lượng' : `Đi · chọn đoàn  ⚡−${cost}`}</button> : <p className="small" style={{ color: 'var(--warn)' }}>Cần đến gần để khám phá.</p>}
     </div>
   );
@@ -618,7 +626,7 @@ function PoiSheet({ poi, day, energy, world, now, boost, onGo, onPeek, onClose }
   const radio = useGame(fxRadioTrip);
   const def = POI_KIND[poi.kind];
   const danger = dangerOf(poi, day);
-  const cost = tripEnergy(poi);
+  const from = useGame((g) => partyOf(g.world)), cost = tripEnergy(poi, from);
   const icons = [...new Set(def.loot.map((l) => RESOURCES[l.resource].icon))].join(' ');
   const locked = day < def.minDay;
   const zone = zoneAt(poi.x, poi.y);
@@ -638,7 +646,7 @@ function PoiSheet({ poi, day, energy, world, now, boost, onGo, onPeek, onClose }
           <p>Độ nguy hiểm (Ngày {day}): <span className="danger-skulls">{'☠'.repeat(skullsOf(danger))}</span></p>
           <p>Phần thưởng: {icons}{def.gold[1] > 0 && ' 🪙 🚩'}{def.weaponDropChance >= 0.08 && ' ⚔️'}</p>
           <p>{poi.kind === 'nest' ? 'Tổ quái' : 'Còn lại'}: <b>{stock.left}/{stock.max}</b>{empty && <> · hồi sau <b>{mmss(Math.max(0, Math.ceil((stock.readyAt - now) / 1000)))}</b></>}</p>
-          <p>Thời gian đi: <b>{mmss(tripSec(poi, boost, radio))}</b> · Tốn <b>⚡{cost}</b></p>
+          <p>Thời gian đi: <b>{mmss(tripSec(poi, boost, radio, from))}</b> · Tốn <b>⚡{cost}</b></p>
           <button className="btn block" onClick={onPeek}>🔍 Xem bên trong · Rủ liên minh</button>
           {locked ? (
             <div className="small" style={{ color: 'var(--warn)' }}>🔒 Mở khóa ở Ngày {def.minDay}</div>

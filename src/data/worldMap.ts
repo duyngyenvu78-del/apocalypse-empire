@@ -290,6 +290,13 @@ export function findPath(sx: number, sy: number, tx: number, ty: number): { path
 
 const routeCache = new Map<number, ReturnType<typeof findPath>>();
 /** Lộ trình từ nhà tới (x,y), có cache. */
+export function routeFrom(fx: number, fy: number, x: number, y: number): ReturnType<typeof findPath> {
+  if (fx === WORLD.home.x && fy === WORLD.home.y) return routeTo(x, y);
+  const k = `${idx(fx, fy)}>${idx(x, y)}`;
+  if (!fromCache.has(k)) { if (fromCache.size > 64) fromCache.clear(); fromCache.set(k, findPath(fx, fy, x, y)); }
+  return fromCache.get(k) ?? null;
+}
+const fromCache = new Map<string, ReturnType<typeof findPath>>();
 export function routeTo(x: number, y: number): ReturnType<typeof findPath> {
   const k = idx(x, y);
   if (!routeCache.has(k)) routeCache.set(k, findPath(WORLD.home.x, WORLD.home.y, x, y));

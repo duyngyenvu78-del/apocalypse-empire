@@ -258,7 +258,7 @@ export interface WorldState {
   /** Cấp Tháp quan sát của căn cứ (0 = chưa xây). */
   tower: number;
   /** Chuyến đi đang diễn ra từ bản đồ. */
-  march: { poiId: string; startedAt: number; endsAt: number; /** id thành viên liên minh đi cùng (thiếu = solo). */ squad?: string[] } | null;
+  march: { poiId: string; startedAt: number; endsAt: number; /** điểm xuất phát (mặc định = Căn cứ). */ from?: { x: number; y: number }; /** id thành viên liên minh đi cùng (thiếu = solo). */ squad?: string[] } | null;
   report: WorldReport | null;
   /** Tồn kho còn lại + thời điểm hồi của từng điểm (thiếu = đầy). */
   poi: Record<string, { left: number; readyAt: number }>;
@@ -266,6 +266,8 @@ export interface WorldState {
   contrib: number;
   /** Chỉ số các khu đã từng đặt chân tới. */
   zones: number[];
+  /** Vị trí hiện tại của đội trên bản đồ (mặc định = Căn cứ). */
+  partyPos: { x: number; y: number };
 }
 
 /** Đóng góp tuần cho điểm chiến lược. Khóa `contrib`/`supplied` là id điểm. */

@@ -4,6 +4,7 @@ import { DEFAULT_COSMETICS } from '@/data/cosmetics';
 import { STARTER_WEAPON_ID } from '@/data/weapons';
 import { RESOURCE_IDS } from '@/data/resources';
 import { initialTerritory } from '@/systems/territory';
+import { WORLD } from '@/data/worldMap';
 import { dilate, initialWorld } from '@/systems/worldmap';
 import { dayKeyOf, initialCycle, weekKeyOf } from '@/systems/clock';
 import type { LeaderboardEntry } from '@/services/remote/types';
@@ -187,6 +188,7 @@ function migrateWorld(old: any, d: GameState['world']): GameState['world'] {
   const w = { ...d, ...old.world };
   if (!Array.isArray(old.world?.seen)) w.seen = dilate(w.explored, BALANCE.world.signalExtra);
   w.tower = old.world?.tower ?? 0;
+  w.partyPos = old.world?.partyPos ?? { x: WORLD.home.x, y: WORLD.home.y };
   return w;
 }
 

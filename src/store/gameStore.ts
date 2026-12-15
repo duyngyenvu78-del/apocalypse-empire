@@ -74,6 +74,7 @@ interface GameActions {
   finishTrip: (poi: Poi) => void;
   walkTo: (x: number, y: number) => void;
   endWalk: () => void;
+  callHome: () => void;
   dismissReport: () => void;
   retreat: () => void;
   closeRun: () => void;
@@ -188,6 +189,7 @@ export const useGameStore = create<GameStore>()(
         startTrip: (poi, squad) => void apply((g) => wm.startTrip(g, poi, Date.now(), squad)),
         walkTo: (x, y) => void apply((g) => wm.startWalk(g, x, y)),
         endWalk: () => void apply((g) => wm.endWalk(g)),
+        callHome: () => void apply((g) => wm.startReturn(g)),
         finishTrip: (poi) => {
           if (!apply((g) => wm.finishTrip(g, poi))) return;
           playSfx('pickup');
