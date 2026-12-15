@@ -1,10 +1,14 @@
 // Toàn bộ kiểu dữ liệu dùng chung. Không import từ nơi khác để tránh vòng lặp phụ thuộc.
 
-export type ResourceId = 'food' | 'medicine' | 'scrap' | 'wood' | 'cloth' | 'chemical' | 'ammo' | 'fuel' | 'fragEpic' | 'fragLegend';
+export type ResourceId = 'food' | 'medicine' | 'scrap' | 'wood' | 'cloth' | 'chemical' | 'ammo' | 'fuel' | 'fragEpic' | 'fragLegend' | 'fragMythic';
 export type Resources = Record<ResourceId, number>;
 
 export type WeaponType = 'knife' | 'club' | 'sword' | 'gun';
-export type WeaponTier = 'basic' | 'intermediate' | 'advanced' | 'rare';
+export type WeaponTier = 'basic' | 'intermediate' | 'advanced' | 'rare' | 'mythic';
+/** Ô trang bị: cận chiến/tầm xa dùng chung ô vũ khí; vật tiêu hao không mặc được. */
+export type GearSlot = 'melee' | 'ranged' | 'helmet' | 'armor' | 'boots' | 'accessory' | 'consumable';
+export type WearSlot = 'helmet' | 'armor' | 'boots' | 'accessory';
+export type BuildingId = 'storage' | 'housing' | 'armory' | 'kitchen' | 'clinic' | 'watchtower' | 'generator' | 'purifier' | 'greenhouse' | 'radio';
 
 export type LocationId = 'supermarket' | 'store' | 'hospital';
 export type CropId = 'potato' | 'corn' | 'tomato' | 'herb';
@@ -24,6 +28,10 @@ export interface ResourceDef {
 
 export interface WeaponDef {
   id: string;
+  /** Mẫu trang bị (dòng trong bảng GEAR.templates). */
+  tpl: string;
+  slot: GearSlot;
+  /** Dạng hiển thị/đánh của vũ khí (cảnh PoiScene). */
   type: WeaponType;
   tier: WeaponTier;
   name: string;
@@ -34,6 +42,22 @@ export interface WeaponDef {
   /** Tỉ lệ bỏ qua giáp (0..1). */
   armorPierce: number;
   usesAmmo: boolean;
+  /** Tốc độ đánh (vũ khí: >1 có thể đánh liên tiếp). */
+  speed: number;
+  /** Tầm (vũ khí tầm xa kéo giãn khoảng cách, quái mất lượt). */
+  range: number;
+  /** Độ bền tối đa (0 = vật tiêu hao). */
+  durability: number;
+  /** Giảm sát thương nhận vào (0..1), né đòn, hồi máu mỗi lần hạ quái (tỉ lệ máu tối đa). */
+  def: number;
+  dodge: number;
+  regen: number;
+  /** Tỉ lệ gây cháy / chảy máu (choáng dùng stunRate). */
+  fire: number;
+  bleed: number;
+  /** Vật tiêu hao: tỉ lệ máu hồi. */
+  heal: number;
+  set?: string;
   goldPrice: number;
   gemPrice: number;
   sellPrice: number;
@@ -166,6 +190,9 @@ export interface Enemy {
   boss: boolean;
   goldDrop: number;
   stunned: boolean;
+  /** Hiệu ứng thiêu đốt / chảy máu từ trang bị: sát thương mỗi lượt, số lượt còn lại. */
+  burn?: { turns: number; dmg: number };
+  bleed?: { turns: number; dmg: number };
 }
 
 /** Hiệu ứng của lượt gần nhất; `seq` tăng dần để UI chạy lại animation. */
@@ -270,6 +297,10 @@ export interface GameState {
   /** weaponId → số lượng sở hữu. */
   weapons: Record<string, number>;
   equipped: string;
+  /** Mũ/áo/giày/phụ kiện đang mặc (id trang bị, '' = trống); cấp nâng & độ bền theo id (thiếu = cấp 0 / bền đầy). */
+  gear: { slots: Record<WearSlot, string>; lv: Record<string, number>; dur: Record<string, number> };
+  /** Công trình căn cứ: cấp từng loại + hàng đợi xây (1 việc một lúc). */
+  buildings: { levels: Partial<Record<BuildingId, number>>; queue: { id: BuildingId; to: number; startedAt: number; endsAt: number } | null };
   plots: Plot[];
   adsToday: Partial<Record<AdPlacement, number>>;
   /** dayKey của `adsToday`; khác hôm nay = đã hết hạn (coi như 0 lượt). */

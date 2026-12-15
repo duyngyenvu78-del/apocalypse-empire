@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { BALANCE, foodNeedOf, maxHpOf, nightPlan, sideNeed, slotSide } from '@/core/balance';
+import { BALANCE, BUILDING, BUILDINGS, GEAR, bLv, buildingCost, foodNeedOf, maxHpOf, nightPlan, sideNeed, slotSide } from '@/core/balance';
+import type { GearSlot } from '@/core/types';
 import { adsUsedToday, fenceMax, isNightAt, repairCost } from '@/systems/clock';
 import { MACHINES, MACHINE_LIST, machineUpgradeCost, machineUpgradeGold } from '@/data/machines';
 import { STATUS_LABEL, isSlotOpen, machineViews, nextSlotCost, sidePower } from '@/systems/machines';
@@ -8,7 +9,7 @@ import { adsLeft, isCritical } from '@/systems/ads';
 import { CROP_LIST, CROPS } from '@/data/crops';
 import { RECIPES } from '@/data/recipes';
 import { RESOURCES } from '@/data/resources';
-import { TIER_INFO, getWeapon } from '@/data/weapons';
+import { SLOT_ORDER, WEAPONS, gearStatParts, getWeapon } from '@/data/weapons';
 import { useActions, useGame } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
 import { nextPlotCost, plotStatus } from '@/systems/farming';
@@ -20,7 +21,11 @@ import { fmt } from '../format';
 import { upgradeSec } from '@/core/balance';
 import { ObjectiveTracker } from '../components/ObjectiveTracker';
 import { guideOf } from '@/systems/onboarding';
-import { towerCost } from '@/systems/worldmap';
+import { isUnlocked } from '@/systems/buildings';
+import { gearDur, gearLevel, repairCost as gearRepairCost, upgradeCap, upgradeCost } from '@/systems/gear';
+import { recipeCost, requiredArmory } from '@/systems/crafting';
+import { ProgressBar } from '../components/ProgressBar';
+import { TierBadge } from '../components/WeaponStats';
 import { idleSurvivors, survivorCap, towerCount } from '@/systems/survivors';
 
 function Farm() {
@@ -243,42 +248,118 @@ function Machines({ onBuild }: { onBuild: (slot: number) => void }) {
 }
 
 function Workshop() {
-  const resources = useGame((g) => g.resources);
-  const weapons = useGame((g) => g.weapons);
+  const g = useGame((s) => s);
   const act = useActions();
-
-  const section = (group: 'supply' | 'weapon' | 'fragment', title: string) => (
+  const [slot, setSlot] = useState<GearSlot>('melee');
+  const [mode, setMode] = useState<'craft' | 'upgrade'>('craft');
+  const armory = bLv(g, 'armory');
+  const row = (r: (typeof RECIPES)[number]) => {
+    const cost = recipeCost(g, r), need = requiredArmory(r), locked = armory < need;
+    const w = r.output.kind === 'weapon' ? getWeapon(r.output.weaponId) : null;
+    return (
+      <div className="item" key={r.id}>
+        <div className="icon-lg">{r.icon}</div>
+        <div className="grow">
+          <b>{r.name}</b> {w && <TierBadge tier={w.tier} />}
+          {w && g.weapons[w.id] > 0 && <span className="muted"> · đang có {g.weapons[w.id]}</span>}
+          {w && <div className="muted">{gearStatParts(w).join(' · ')}</div>}
+          {locked ? <div className="small" style={{ color: 'var(--warn)' }}>🔒 Cần Xưởng vũ khí cấp {need}</div> : <CostList cost={cost} have={g.resources} />}
+        </div>
+        <button className="btn primary sm" disabled={locked || !hasResources(g.resources, cost)} onClick={() => act.craft(r.id)}>{r.group === 'fragment' ? 'Ghép' : 'Chế tạo'}</button>
+      </div>
+    );
+  };
+  const inSlot = (r: (typeof RECIPES)[number]) => r.output.kind === 'weapon' && getWeapon(r.output.weaponId).slot === slot;
+  const owned = WEAPONS.filter((w) => g.weapons[w.id] > 0 && w.slot === slot && w.durability > 0);
+  const chips = (
+    <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+      {SLOT_ORDER.map((k) => <button key={k} className={`btn sm ${slot === k ? 'primary' : ''}`} onClick={() => setSlot(k)}>{GEAR.slots[k].icon} {GEAR.slots[k].label}</button>)}
+    </div>
+  );
+  return (
     <>
-      <h2 className="section">{title}</h2>
-      <div className="card" style={{ padding: '4px 12px' }}>
-        {RECIPES.filter((r) => r.group === group).map((r) => {
-          const can = hasResources(resources, r.cost);
-          const owned = r.output.kind === 'weapon' ? weapons[r.output.weaponId] ?? 0 : 0;
-          return (
-            <div className="item" key={r.id}>
-              <div className="icon-lg">{r.icon}</div>
-              <div className="grow">
-                <b>{r.name}</b>
-                {owned > 0 && <span className="muted"> · đang có {owned}</span>}
-                {r.output.kind === 'weapon' && (() => {
-                  const w = getWeapon(r.output.weaponId);
-                  return <div className="muted">ATK {w.atk} · {TIER_INFO[w.tier].label}</div>;
-                })()}
-                <CostList cost={r.cost} have={resources} />
+      <h2 className="section">Vật tư</h2>
+      <div className="card" style={{ padding: '4px 12px' }}>{RECIPES.filter((r) => r.group === 'supply').map(row)}</div>
+      <h2 className="section">Trang bị · Xưởng vũ khí cấp {armory}</h2>
+      <div className="seg" style={{ marginBottom: 8 }}>
+        <button className={mode === 'craft' ? 'on' : ''} onClick={() => setMode('craft')}>🔨 Chế tạo / Ghép mảnh</button>
+        <button className={mode === 'upgrade' ? 'on' : ''} onClick={() => setMode('upgrade')}>⬆️ Nâng cấp / Sửa</button>
+      </div>
+      {chips}
+      {mode === 'craft' ? (
+        <div className="card" style={{ padding: '4px 12px' }}>
+          {RECIPES.filter((r) => r.group !== 'supply' && inSlot(r)).map(row)}
+          <div className="small muted" style={{ padding: '6px 0' }}>Bậc Hiếm trở lên cần nâng Xưởng vũ khí (ở tab 🏗️ Công trình). Mọi món đều kiếm được miễn phí từ công trình, trùm và mảnh ghép.</div>
+        </div>
+      ) : (
+        <div className="card" style={{ padding: '4px 12px' }}>
+          {owned.length === 0 && <div className="empty">Chưa có món nào ở ô này.</div>}
+          {owned.map((w) => {
+            const L = gearLevel(g, w.id), dur = gearDur(g, w.id), up = upgradeCost(g, w.id), fix = gearRepairCost(g, w.id);
+            const atCap = L >= upgradeCap(g);
+            return (
+              <div className="item" key={w.id} style={{ alignItems: 'flex-start' }}>
+                <div className="icon-lg">{w.icon}</div>
+                <div className="grow">
+                  <b>{w.name}</b> <TierBadge tier={w.tier} /> <span className="badge" style={{ color: 'var(--gold)' }}>+{L}/{upgradeCap(g)}</span>
+                  <div className="small" style={{ color: dur <= 0 ? 'var(--warn)' : undefined }}>🛠️ Độ bền {dur}/{w.durability}{dur <= 0 ? ' · HỎNG' : ''}</div>
+                  {!atCap && <CostList cost={up} have={g.resources} />}
+                  {atCap && <div className="small muted">{L >= GEAR.upgrade.max ? 'Đã tối đa.' : 'Nâng Xưởng vũ khí để nâng tiếp.'}</div>}
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <button className="btn gold sm" disabled={atCap || !hasResources(g.resources, up)} onClick={() => act.upgradeGear(w.id)}>⬆️ Nâng</button>
+                  <button className="btn sm" disabled={!fix.scrap || g.resources.scrap < fix.scrap} onClick={() => act.repairGear(w.id)}>🔧 Sửa {fix.scrap ? `🔩${fix.scrap}` : ''}</button>
+                </div>
               </div>
-              <button className="btn primary sm" disabled={!can} onClick={() => act.craft(r.id)}>{group === 'fragment' ? 'Ghép' : 'Chế tạo'}</button>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+
+function Buildings() {
+  const g = useGame((s) => s);
+  const act = useActions();
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  const q = g.buildings.queue;
+  const speedLeft = (AD_DEFS.speedUp.dailyLimit ?? 0) - (adsUsedToday(g).speedUp ?? 0);
+  return (
+    <>
+      <div className="card">
+        <b>🏗️ Hàng đợi xây dựng (1 việc một lúc)</b>
+        {q ? (
+          <>
+            <div className="small" style={{ marginTop: 4 }}>{BUILDING[q.id].icon} {BUILDING[q.id].name} → cấp {q.to} · còn {mmss(q.endsAt - now)}</div>
+            <ProgressBar value={now - q.startedAt} max={Math.max(1, q.endsAt - q.startedAt)} kind="grow" />
+            <button className="btn ad sm" style={{ marginTop: 6 }} disabled={speedLeft <= 0} onClick={() => void act.speedUpBuilding()}>
+              📺 Xem quảng cáo rút ngắn ({Math.max(0, speedLeft)}/{AD_DEFS.speedUp.dailyLimit})
+            </button>
+          </>
+        ) : <div className="muted">Đang rảnh. Chọn công trình để xây hoặc nâng cấp. Công trình hiện trên căn cứ ở hai bên rào.</div>}
+      </div>
+      <div className="card" style={{ padding: '4px 12px', marginTop: 10 }}>
+        {BUILDINGS.map((b) => {
+          const lv = bLv(g, b.id), unlocked = isUnlocked(g, b.id), max = lv >= b.maxLevel, c = buildingCost(b, lv + 1);
+          const can = unlocked && !max && !q && g.gold >= c.gold && hasResources(g.resources, c.res);
+          return (
+            <div className="item" key={b.id} style={{ alignItems: 'flex-start', opacity: unlocked ? 1 : 0.55 }}>
+              <div className="icon-lg">{b.icon}</div>
+              <div className="grow">
+                <b>{b.name}</b> <span className="badge" style={{ color: 'var(--gold)' }}>Cấp {lv}/{b.maxLevel}</span>
+                <div className="muted">{b.desc}</div>
+                {lv > 0 && <div className="small" style={{ color: 'var(--ok)' }}>Hiện tại: {b.fx(lv)}</div>}
+                {!max && unlocked && <div className="small">Cấp {lv + 1}: {b.fx(lv + 1)}</div>}
+                {!unlocked && <div className="small" style={{ color: 'var(--warn)' }}>🔒 Mở khóa ngày sinh tồn {b.unlockDay}</div>}
+                {unlocked && !max && <><CostList cost={c.res} have={g.resources} /><div className="small muted">🪙 {fmt(c.gold)} · ⏱ {mmss(c.sec * 1000)}</div></>}
+              </div>
+              <button className="btn gold sm" disabled={!can} onClick={() => act.build(b.id)}>{max ? 'Tối đa' : lv ? '⬆️ Nâng' : '🏗️ Xây'}</button>
             </div>
           );
         })}
       </div>
-    </>
-  );
-
-  return (
-    <>
-      {section('supply', 'Vật tư')}
-      {section('weapon', 'Vũ khí')}
-      {section('fragment', 'Ghép mảnh (Sử thi · Huyền thoại)')}
     </>
   );
 }
@@ -351,10 +432,6 @@ export function BaseScreen() {
             🧱 Sửa rào (🪙 {fmt(Math.min(repairCost(g), g.gold))})
           </button>
         </div>
-        <div className="row between" style={{ marginTop: 10 }}>
-          <span className="small">🗼 Tháp quan sát Cấp {g.world.tower}/{BALANCE.world.towerGold.length} · nhìn xa +{g.world.tower * BALANCE.world.towerRadius} ô</span>
-          {towerCost(g.world) !== null && <button className="btn gold sm" disabled={g.gold < towerCost(g.world)!} onClick={act.upgradeTower}>⬆️ 🪙 {fmt(towerCost(g.world)!)}</button>}
-        </div>
         <Survivors />
         {isCritical(g) && (
           <button className="btn ad block" style={{ marginTop: 8 }} disabled={adsLeft(g, 'heal') <= 0} onClick={() => void act.watchAd('heal')}>
@@ -366,9 +443,10 @@ export function BaseScreen() {
       <div className="seg">
         <button className={`${sub === 'farm' ? 'on' : ''} ${guideSub === 'farm' && sub !== 'farm' ? 'guide-pulse' : ''}`} onClick={() => setSub('farm')}>🌱 Nông trại</button>
         <button className={`${sub === 'mach' ? 'on' : ''} ${guideSub === 'mach' && sub !== 'mach' ? 'guide-pulse' : ''}`} onClick={() => setSub('mach')}>⚙️ Máy móc</button>
+        <button className={sub === 'bld' ? 'on' : ''} onClick={() => setSub('bld')}>🏗️ Công trình</button>
         <button className={sub === 'work' ? 'on' : ''} onClick={() => setSub('work')}>🔨 Xưởng</button>
       </div>
-      {sub === 'farm' ? <Farm /> : sub === 'mach' ? <Machines onBuild={setBuildSlot} /> : <Workshop />}
+      {sub === 'farm' ? <Farm /> : sub === 'mach' ? <Machines onBuild={setBuildSlot} /> : sub === 'bld' ? <Buildings /> : <Workshop />}
       </div>
     </div>
     </>

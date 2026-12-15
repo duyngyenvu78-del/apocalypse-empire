@@ -1,4 +1,4 @@
-import { BALANCE, FRAGMENTS, FRAGMENT_DROP, TIERS, isBossDay, maxHpOf, rewardScale } from '@/core/balance';
+import { BALANCE, FRAGMENTS, GEAR, FRAGMENT_DROP, TIERS, isBossDay, maxHpOf, rewardScale } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { chance, randInt, type Rng, weightedPick } from '@/core/rng';
 import { addResources, addWeapon, clampHp } from '@/core/stateUtils';
@@ -7,6 +7,7 @@ import { LOCATIONS } from '@/data/locations';
 import { RESOURCES } from '@/data/resources';
 import { WEAPONS, getWeapon } from '@/data/weapons';
 import { computePlayerHit, enemyDamageRoll, spawnEnemy } from './combat';
+import { combatOf, wearGear, type Combat } from './gear';
 
 /* ============================== helpers ============================== */
 
@@ -15,6 +16,10 @@ const pushLog = (run: Run, msg: string): Run => ({ ...run, log: [...run.log, msg
 /** Trạng thái làm việc tạm cho một lượt chiến đấu (được phép mutate cục bộ). */
 interface Ctx {
   s: GameState;
+  /** Chỉ số chiến đấu thực (vũ khí đã nâng cấp, giáp, bộ...). */
+  cb: Combat;
+  /** Có bị quái đánh trúng trong lượt này (để mòn đồ mặc). */
+  gotHit: boolean;
   hp: number;
   resources: Resources;
   enemy: Enemy;
@@ -26,6 +31,8 @@ function makeCtx(s: GameState): Ctx {
   const run = s.run!;
   return {
     s,
+    cb: combatOf(s),
+    gotHit: false,
     hp: s.hp,
     resources: { ...s.resources },
     enemy: { ...run.enemy! },
@@ -40,9 +47,11 @@ const say = (c: Ctx, msg: string) => {
 
 /* ============================== loot ============================== */
 
-export function rollWeaponDrop(day: number, rng: Rng): string {
-  const pool = WEAPONS.filter((w) => TIERS[w.tier].drop.weight > 0 && day >= TIERS[w.tier].drop.minDay);
-  return weightedPick(rng, pool, (w) => TIERS[w.tier].drop.weight).id;
+/** Trang bị rơi từ công trình/bản đồ; `boss` dùng bảng rớt riêng của trùm (có cả bậc Thần thoại). */
+export function rollWeaponDrop(day: number, rng: Rng, boss = false): string {
+  const dropOf = (w: { tier: keyof typeof TIERS }) => (boss ? TIERS[w.tier].bossDrop : TIERS[w.tier].drop);
+  const pool = WEAPONS.filter((w) => dropOf(w).weight > 0 && day >= dropOf(w).minDay);
+  return weightedPick(rng, pool, (w) => dropOf(w).weight).id;
 }
 
 function rollRoomLoot(
@@ -71,12 +80,18 @@ function rollRoomLoot(
     weaponDrops.push(id);
     lines.push(`${getWeapon(id).icon}${getWeapon(id).name}`);
   }
-  // Mảnh ghép Sử thi / Huyền thoại: nguồn miễn phí ổn định cho đồ hiếm.
+  // Trùm luôn rơi thêm một món trang bị.
+  if (bonus.boss) {
+    const id = rollWeaponDrop(s.day, rng, true);
+    weaponDrops.push(id);
+    lines.push(`🏆${getWeapon(id).icon}${getWeapon(id).name}`);
+  }
+  // Mảnh ghép Sử thi / Huyền thoại / Thần thoại: nguồn miễn phí ổn định cho đồ hiếm.
   const kind = bonus.boss ? 'boss' : bonus.elite ? 'elite' : 'normal';
-  for (const tier of ['advanced', 'rare'] as const) {
+  for (const tier of ['advanced', 'rare', 'mythic'] as const) {
     const f = FRAGMENTS[tier];
     if (!f || s.day < TIERS[tier].drop.minDay) continue;
-    if (chance(rng, FRAGMENT_DROP.chance[kind] * (tier === 'rare' ? FRAGMENT_DROP.legendMult : 1))) {
+    if (chance(rng, FRAGMENT_DROP.chance[kind] * (tier === 'rare' ? FRAGMENT_DROP.legendMult : tier === 'mythic' ? FRAGMENT_DROP.mythicMult : 1))) {
       const n = FRAGMENT_DROP.amount[kind];
       loot[f.resource] = (loot[f.resource] ?? 0) + n;
       lines.push(`${RESOURCES[f.resource].icon}${n}`);
@@ -214,6 +229,25 @@ export function retreat(s: GameState): Result {
 
 /* ============================== combat ============================== */
 
+function applyDot(c: Ctx, kind: 'burn' | 'bleed', atk: number): void {
+  const d = GEAR.dot[kind === 'burn' ? 'fire' : 'bleed'];
+  c.enemy[kind] = { turns: d.turns, dmg: Math.max(1, Math.round(atk * d.pct)) };
+  say(c, kind === 'burn' ? `🔥 ${c.enemy.name} bốc cháy!` : `🩸 ${c.enemy.name} chảy máu!`);
+}
+
+/** Cháy/chảy máu gây sát thương mỗi lượt. Trả về true nếu quái chết vì nó. */
+function tickDots(c: Ctx): boolean {
+  for (const kind of ['burn', 'bleed'] as const) {
+    const d = c.enemy[kind];
+    if (!d) continue;
+    c.enemy.hp -= d.dmg;
+    c.fx.toEnemy = (c.fx.toEnemy ?? 0) + d.dmg;
+    say(c, `${kind === 'burn' ? '🔥 Thiêu đốt' : '🩸 Chảy máu'} −${d.dmg}.`);
+    c.enemy[kind] = d.turns > 1 ? { ...d, turns: d.turns - 1 } : undefined;
+  }
+  return c.enemy.hp <= 0;
+}
+
 function enemyTurn(c: Ctx, rng: Rng): void {
   const e = c.enemy;
   if (e.special === 'regen') {
@@ -223,9 +257,14 @@ function enemyTurn(c: Ctx, rng: Rng): void {
   if (e.stunned) {
     e.stunned = false;
     say(c, `${e.icon} ${e.name} choáng váng, mất lượt!`);
+  } else if (chance(rng, c.cb.rangeSkip)) {
+    say(c, `🏹 Bạn giữ khoảng cách, ${e.icon} ${e.name} không tiếp cận được!`);
+  } else if (chance(rng, c.cb.dodge)) {
+    say(c, `💨 Bạn né được đòn của ${e.icon} ${e.name}!`);
   } else {
-    const dmg = enemyDamageRoll(e, rng);
+    const dmg = Math.max(1, Math.round(enemyDamageRoll(e, rng) * (1 - c.cb.def)));
     c.hp -= dmg;
+    c.gotHit = true;
     c.fx.toPlayer = dmg;
     say(c, `${e.icon} ${e.name} đánh bạn −${dmg}.`);
     if (e.special === 'toxic') {
@@ -254,6 +293,11 @@ function onKill(c: Ctx, rng: Rng): GameState {
   c.run.gold += e.goldDrop;
   c.run.kills += 1;
   c.run.poison = { turns: 0, dmg: 0 };
+  if (c.cb.regen > 0) {
+    const heal = Math.round(maxHpOf(c.s.day) * c.cb.regen);
+    c.hp = Math.min(maxHpOf(c.s.day), c.hp + heal);
+    say(c, `📿 Hồi ${heal} máu.`);
+  }
   say(c, `Hạ gục ${e.icon} ${e.name}! +${e.goldDrop} 🪙`);
   const state: GameState = {
     ...c.s,
@@ -267,8 +311,9 @@ function onKill(c: Ctx, rng: Rng): GameState {
 export function attack(s: GameState, rng: Rng = Math.random): Result {
   if (!s.run || s.run.phase !== 'combat' || !s.run.enemy) return fail('Không có kẻ địch để tấn công.');
   const c = makeCtx(s);
-  const weapon = getWeapon(s.equipped);
+  const weapon = c.cb.weapon;
   const hit = computePlayerHit(weapon, c.enemy, c.resources.ammo, rng);
+  const worn = (st: GameState): GameState => wearGear(st, true, c.gotHit);
 
   c.resources.ammo -= hit.ammoUsed;
   if (hit.miss) {
@@ -278,16 +323,53 @@ export function attack(s: GameState, rng: Rng = Math.random): Result {
     c.enemy.hp -= hit.damage;
     c.fx.toEnemy = hit.damage;
     c.fx.crit = hit.crit;
-    say(c, `${weapon.icon} Bạn đánh ${hit.crit ? 'CHÍ MẠNG ' : ''}−${hit.damage}${hit.noAmmo ? ' (hết đạn, đập báng súng)' : ''}.`);
+    say(c, `${weapon.icon} Bạn đánh ${hit.crit ? 'CHÍ MẠNG ' : ''}${hit.fast ? '⚡NHANH ' : ''}−${hit.damage}${hit.noAmmo ? ' (hết đạn, đập báng súng)' : ''}.`);
     if (hit.stun) {
       c.enemy.stunned = true;
       say(c, '💫 Quái bị choáng!');
     }
+    if (hit.fire) applyDot(c, 'burn', weapon.atk);
+    if (hit.bleed) applyDot(c, 'bleed', weapon.atk);
   }
 
-  if (c.enemy.hp <= 0) return ok(onKill(c, rng));
+  if (c.enemy.hp <= 0) return ok(worn(onKill(c, rng)));
+  if (tickDots(c)) return ok(worn(onKill(c, rng)));
   enemyTurn(c, rng);
-  return ok(settle(c));
+  return ok(worn(settle(c)));
+}
+
+/** Dùng vật tiêu hao: băng gạc hồi máu (cả ngoài căn cứ), bom xăng chỉ ném khi giao tranh. Trong giao tranh tốn một lượt. */
+export function useItem(s: GameState, id: string, rng: Rng = Math.random): Result {
+  const w = getWeapon(id), run = s.run;
+  if (w.slot !== 'consumable') return fail('Món này không dùng được.');
+  if (!(s.weapons[id] > 0)) return fail('Hết vật phẩm.');
+  if (run?.phase === 'result') return fail('Không thể dùng lúc này.');
+  const weapons = { ...s.weapons, [id]: s.weapons[id] - 1 };
+  if (weapons[id] <= 0) delete weapons[id];
+  const base: GameState = { ...s, weapons };
+  const inFight = run?.phase === 'combat' && !!run.enemy;
+  if (w.heal > 0) {
+    const max = maxHpOf(s.day);
+    if (s.hp >= max) return fail('Máu đã đầy.');
+    const heal = Math.round(max * w.heal);
+    if (!inFight) return ok({ ...base, hp: clampHp(base, s.hp + heal), run: run ? pushLog(run, `${w.icon} Hồi ${heal} máu.`) : null }, `${w.icon} +${heal} máu`);
+    const c = makeCtx(base);
+    c.hp = Math.min(max, c.hp + heal);
+    c.fx.heal = heal;
+    say(c, `${w.icon} Băng bó hồi ${heal} máu.`);
+    enemyTurn(c, rng);
+    return ok(wearGear(settle(c), false, c.gotHit));
+  }
+  if (!inFight) return fail('Chỉ ném khi đang giao tranh.');
+  const c = makeCtx(base);
+  const dmg = Math.max(1, Math.round(w.atk * (0.9 + rng() * 0.2)));
+  c.enemy.hp -= dmg;
+  c.fx.toEnemy = dmg;
+  say(c, `${w.icon} Ném ${w.name} −${dmg}.`);
+  applyDot(c, 'burn', w.atk);
+  if (c.enemy.hp <= 0 || tickDots(c)) return ok(onKill(c, rng));
+  enemyTurn(c, rng);
+  return ok(wearGear(settle(c), false, c.gotHit));
 }
 
 export function useMedicine(s: GameState, rng: Rng = Math.random): Result {

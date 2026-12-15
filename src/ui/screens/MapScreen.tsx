@@ -13,6 +13,7 @@ import { inMyTerritory, myAllianceName } from '@/systems/territory';
 import { chatService, worldMapService } from '@/services';
 import { useActions, useGame } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
+import { fxRadioTrip } from '@/systems/buildings';
 import { dangerOf, distanceOf, isExplored, skullsOf, stockOf, tripEnergy, tripSec } from '@/systems/worldmap';
 import type { WorldState } from '@/core/types';
 
@@ -367,18 +368,19 @@ export function MapScreen() {
 }
 
 function UnknownSheet({ poi, energy, boost, onGo, onClose }: { poi: Poi; energy: number; boost: boolean; onGo: () => void; onClose: () => void }) {
-  const go = POI_KIND[poi.kind].attackable, cost = tripEnergy(poi);
+  const radio = useGame(fxRadioTrip), go = POI_KIND[poi.kind].attackable, cost = tripEnergy(poi);
   return (
     <div className="wm-sheet">
       <div className="row between"><b>❓ Tín hiệu chưa rõ</b><button className="btn" aria-label="Đóng" onClick={onClose}>✕</button></div>
       <p className="muted">Cấp và phần thưởng chỉ hiện sau khi bạn đến khám phá.</p>
-      <p>Khoảng cách: <b>{Math.round(distanceOf(poi))} ô</b>{go && <> · Thời gian đi: <b>{mmss(tripSec(poi, boost))}</b> · Tốn <b>⚡{cost}</b></>}</p>
+      <p>Khoảng cách: <b>{Math.round(distanceOf(poi))} ô</b>{go && <> · Thời gian đi: <b>{mmss(tripSec(poi, boost, radio))}</b> · Tốn <b>⚡{cost}</b></>}</p>
       {go ? <button className="btn primary block" disabled={energy < cost} onClick={onGo}>{energy < cost ? 'Hết năng lượng' : `Chọn đoàn & xuất phát  ⚡−${cost}`}</button> : <p className="small" style={{ color: 'var(--warn)' }}>Cần đến gần để khám phá.</p>}
     </div>
   );
 }
 
 function PoiSheet({ poi, day, energy, world, now, boost, onGo, onPeek, onClose }: { poi: Poi; onPeek: () => void; boost: boolean; day: number; energy: number; world: WorldState; now: number; onGo: () => void; onClose: () => void }) {
+  const radio = useGame(fxRadioTrip);
   const def = POI_KIND[poi.kind];
   const danger = dangerOf(poi, day);
   const cost = tripEnergy(poi);
@@ -401,7 +403,7 @@ function PoiSheet({ poi, day, energy, world, now, boost, onGo, onPeek, onClose }
           <p>Độ nguy hiểm (Ngày {day}): <span className="danger-skulls">{'☠'.repeat(skullsOf(danger))}</span></p>
           <p>Phần thưởng: {icons}{def.gold[1] > 0 && ' 🪙 🚩'}{def.weaponDropChance >= 0.08 && ' ⚔️'}</p>
           <p>{poi.kind === 'nest' ? 'Tổ quái' : 'Còn lại'}: <b>{stock.left}/{stock.max}</b>{empty && <> · hồi sau <b>{mmss(Math.max(0, Math.ceil((stock.readyAt - now) / 1000)))}</b></>}</p>
-          <p>Thời gian đi: <b>{mmss(tripSec(poi, boost))}</b> · Tốn <b>⚡{cost}</b></p>
+          <p>Thời gian đi: <b>{mmss(tripSec(poi, boost, radio))}</b> · Tốn <b>⚡{cost}</b></p>
           <button className="btn block" onClick={onPeek}>🔍 Xem bên trong · Rủ liên minh</button>
           {locked ? (
             <div className="small" style={{ color: 'var(--warn)' }}>🔒 Mở khóa ở Ngày {def.minDay}</div>

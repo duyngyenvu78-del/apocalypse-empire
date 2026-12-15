@@ -1,10 +1,10 @@
-import { BALANCE, maxHpOf } from '@/core/balance';
+import { BALANCE, WEAR_SLOTS, maxHpOf } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { addResources, addWeapon } from '@/core/stateUtils';
-import type { GameState, ResourceId } from '@/core/types';
+import type { GameState, ResourceId, WearSlot } from '@/core/types';
 import { RESOURCES } from '@/data/resources';
 import type { ShopOffer } from '@/data/shop';
-import { getWeapon } from '@/data/weapons';
+import { getWeapon, isWeaponSlot } from '@/data/weapons';
 
 export function buyOffer(s: GameState, offer: ShopOffer): Result {
   const balance = offer.currency === 'gold' ? s.gold : s.gems;
@@ -36,15 +36,24 @@ export function buyOffer(s: GameState, offer: ShopOffer): Result {
 }
 
 export function equip(s: GameState, weaponId: string): Result {
-  if (!s.weapons[weaponId]) return fail('Bạn không sở hữu vũ khí này.');
-  if (s.run) return fail('Không đổi vũ khí khi đang đi.');
-  return ok({ ...s, equipped: weaponId }, `Đã trang bị ${getWeapon(weaponId).name}`);
+  if (!s.weapons[weaponId]) return fail('Bạn không sở hữu món này.');
+  if (s.run) return fail('Không đổi trang bị khi đang đi.');
+  const w = getWeapon(weaponId);
+  if (w.slot === 'consumable') return fail('Vật tiêu hao dùng trực tiếp, không mặc được.');
+  const next = isWeaponSlot(w.slot) ? { ...s, equipped: weaponId } : { ...s, gear: { ...s.gear, slots: { ...s.gear.slots, [w.slot]: weaponId } } };
+  return ok(next, `Đã trang bị ${w.name}`);
+}
+
+export function unequip(s: GameState, slot: WearSlot): Result {
+  if (s.run) return fail('Không đổi trang bị khi đang đi.');
+  return ok({ ...s, gear: { ...s.gear, slots: { ...s.gear.slots, [slot]: '' } } });
 }
 
 export function sellWeapon(s: GameState, weaponId: string): Result {
   const owned = s.weapons[weaponId] ?? 0;
-  if (owned < 1) return fail('Bạn không sở hữu vũ khí này.');
-  if (weaponId === s.equipped && owned === 1) return fail('Không thể bán vũ khí đang dùng.');
+  if (owned < 1) return fail('Bạn không sở hữu món này.');
+  const worn = weaponId === s.equipped || WEAR_SLOTS.some((k) => s.gear.slots[k] === weaponId);
+  if (worn && owned === 1) return fail('Không thể bán món đang dùng.');
   const w = getWeapon(weaponId);
   const weapons = { ...s.weapons, [weaponId]: owned - 1 };
   if (weapons[weaponId] === 0) delete weapons[weaponId];

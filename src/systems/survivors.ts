@@ -2,7 +2,8 @@ import { BALANCE } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { addResources, toLeaderboardEntry } from '@/core/stateUtils';
 import type { GameState } from '@/core/types';
-import { getWeapon } from '@/data/weapons';
+import { fxHousing, fxRadioJoin } from './buildings';
+import { combatOf } from './gear';
 import type { LeaderboardEntry } from '@/services/remote/types';
 import { defensePower } from './machines';
 
@@ -11,7 +12,7 @@ export type SurvivorRole = 'workers' | 'guards';
 /** Số dân tối đa: tăng khi mở thêm ô máy và nâng Tháp quan sát. */
 export const survivorCap = (g: GameState): number => {
   const S = BALANCE.survivors, extraSlots = Math.max(0, g.machines.open.length - BALANCE.machines.slotsInitial);
-  return S.capBase + Math.floor(extraSlots / S.slotsPerCap) + g.world.tower * S.capPerTower;
+  return S.capBase + Math.floor(extraSlots / S.slotsPerCap) + g.world.tower * S.capPerTower + fxHousing(g);
 };
 export const idleSurvivors = (g: GameState): number => g.survivors.count - g.survivors.workers - g.survivors.guards;
 /** Số Tháp súng đã đặt = số lính canh tối đa. */
@@ -47,7 +48,7 @@ export function settleSurvivors(g: GameState, reserve: number, canJoin = true): 
     guards = Math.min(guards, count - workers);
     lines.push(`😢 Thiếu lương thực: ${leave} người bỏ đi.`);
   } else if (canJoin && count < survivorCap(g)) {
-    const add = Math.min(S.joinPerNight, survivorCap(g) - count);
+    const add = Math.min(S.joinPerNight + fxRadioJoin(g), survivorCap(g) - count);
     count += add;
     lines.push(`🙋 ${add} người sống sót xin gia nhập (${count}/${survivorCap(g)}).`);
   }
@@ -57,7 +58,8 @@ export function settleSurvivors(g: GameState, reserve: number, canJoin = true): 
 /** Sức mạnh người chơi (hiện cạnh tên ở BXH). */
 export const powerOf = (g: GameState): number => {
   const P = BALANCE.power;
-  return Math.round(getWeapon(g.equipped).atk * P.perAtk + defensePower(g) * P.perDef + g.survivors.guards * P.perGuard + g.survivors.count * P.perSurvivor + (g.day - 1) * P.perDay);
+  const cb = combatOf(g);
+  return Math.round(cb.weapon.atk * P.perAtk + cb.def * P.perGearDef + defensePower(g) * P.perDef + g.survivors.guards * P.perGuard + g.survivors.count * P.perSurvivor + (g.day - 1) * P.perDay);
 };
 
 export const leaderboardEntryOf = (g: GameState): LeaderboardEntry => ({ ...toLeaderboardEntry(g), power: powerOf(g) });

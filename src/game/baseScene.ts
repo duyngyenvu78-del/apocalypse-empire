@@ -1,5 +1,5 @@
-import { BALANCE, hpScale, rewardScale } from '@/core/balance';
-import type { Enemy, WeaponDef } from '@/core/types';
+import { BALANCE, BUILDINGS, hpScale, rewardScale } from '@/core/balance';
+import type { BuildingId, Enemy, GameState, WeaponDef } from '@/core/types';
 import { MACHINES, machineDamage, machineRange } from '@/data/machines';
 import type { MachineView } from '@/systems/machines';
 import { seededRng, weightedPick } from '@/core/rng';
@@ -56,6 +56,9 @@ export class BaseScene {
   machines: MachineView[] = [];
   /** Các ô đã mở. */
   open: number[] = [];
+  /** Công trình căn cứ (cấp + hàng đợi) và callback khi chạm vào một công trình. */
+  buildings: GameState['buildings'] = { levels: {}, queue: null };
+  onBuilding: ((id: BuildingId) => void) | null = null;
   day = 1;
   /** Quái đang sống mỗi hướng ban đêm; dự báo [trên, phải, dưới, trái] trước khi tối (null = không hiện). */
   nightBy: number[] = [0, 0, 0, 0];
@@ -285,6 +288,85 @@ export class BaseScene {
     return [this.fx0 + (this.fx1 - this.fx0) * a, this.fy0 + (this.fy1 - this.fy0) * b - 2];
   }
 
+  /** 10 ô công trình cố định: 5 ô cột trái (spot 0-4), 5 ô cột phải (spot 5-9), nằm ngoài rào. */
+  buildingPos(spot: number): [number, number] {
+    const row = spot % 5, left = spot < 5;
+    return [this.W * (left ? 0.095 : 0.905), this.fy0 + (this.fy1 - this.fy0) * (0.07 + 0.215 * row)];
+  }
+
+  /** Vẽ công trình: chưa mở = ổ khóa mờ, mở = ô nét đứt, đã xây = đế màu + icon + cấp + hiệu ứng chuyển động riêng. */
+  private drawBuildings(ctx: CanvasRenderingContext2D) {
+    const t = this.t;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const b of BUILDINGS) {
+      const [x, y] = this.buildingPos(b.spot);
+      const lv = this.buildings.levels[b.id] ?? 0, q = this.buildings.queue?.id === b.id ? this.buildings.queue : null;
+      const unlocked = this.day >= b.unlockDay || lv > 0;
+      if (lv === 0 && !q) {
+        ctx.fillStyle = unlocked ? '#5fa55a22' : '#0005'; ctx.fillRect(x - 13, y - 13, 26, 26);
+        ctx.strokeStyle = unlocked ? '#8fd48a' : '#e8ece633'; ctx.lineWidth = 1.2; ctx.setLineDash(unlocked ? [3, 3] : []);
+        ctx.strokeRect(x - 13, y - 13, 26, 26); ctx.setLineDash([]);
+        ctx.globalAlpha = unlocked ? 0.75 : 0.5; ctx.font = '13px system-ui'; ctx.fillText(unlocked ? b.icon : '🔒', x, y + 1); ctx.globalAlpha = 1;
+        if (!unlocked) { ctx.fillStyle = '#fffa'; ctx.font = '700 7px system-ui'; ctx.fillText(`Ngày ${b.unlockDay}`, x, y + 18); }
+        continue;
+      }
+      // hiệu ứng riêng của từng công trình (chỉ khi đã xây)
+      if (lv > 0) this.buildingFx(ctx, b.id, x, y, t, lv);
+      ctx.fillStyle = b.color; ctx.strokeStyle = '#000a'; ctx.lineWidth = 1.5;
+      ctx.fillRect(x - 13, y - 13, 26, 26); ctx.strokeRect(x - 13, y - 13, 26, 26);
+      ctx.font = '16px system-ui'; ctx.globalAlpha = lv > 0 ? 1 : 0.5; ctx.fillText(b.icon, x, y + 1); ctx.globalAlpha = 1;
+      if (lv > 0) {
+        ctx.fillStyle = '#000b'; ctx.fillRect(x - 13, y + 6, 16, 8);
+        ctx.fillStyle = '#fff'; ctx.font = '800 8px system-ui'; ctx.fillText(`L${lv}`, x - 5, y + 10.5);
+      }
+      if (q) {
+        const p = Math.max(0, Math.min(1, (Date.now() - q.startedAt) / Math.max(1, q.endsAt - q.startedAt)));
+        ctx.strokeStyle = '#ffe678'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(x, y, 18, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); ctx.stroke();
+        ctx.font = '11px system-ui'; ctx.fillText('🔨', x + 11, y - 14 + Math.sin(t * 8) * 1.5);
+      }
+    }
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  private buildingFx(ctx: CanvasRenderingContext2D, id: BuildingId, x: number, y: number, t: number, lv: number) {
+    const wave = (ph: number) => (t * 0.8 + ph) % 1;
+    ctx.save();
+    switch (id) {
+      case 'kitchen': // khói bay lên
+        for (let i = 0; i < 3; i++) { const p = wave(i / 3); ctx.fillStyle = `rgba(220,220,220,${0.55 * (1 - p)})`; ctx.beginPath(); ctx.arc(x + Math.sin(p * 6 + i) * 4, y - 16 - p * 20, 3 + p * 4, 0, 6.3); ctx.fill(); }
+        break;
+      case 'clinic': // vòng xanh y tế
+        ctx.strokeStyle = `rgba(90,230,130,${0.7 - 0.5 * wave(0)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 14 + wave(0) * 12, 0, 6.3); ctx.stroke();
+        break;
+      case 'armory': // tia lửa
+        for (let i = 0; i < 4; i++) { const p = wave(i / 4); ctx.fillStyle = `rgba(255,${150 + i * 25},60,${1 - p})`; ctx.fillRect(x + 8 + Math.cos(i * 2) * p * 14, y - 4 - p * 16 + p * p * 14, 2, 2); }
+        break;
+      case 'generator': { // hồ quang điện
+        ctx.strokeStyle = `rgba(255,235,90,${0.5 + 0.4 * Math.sin(t * 25)})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x - 16, y - 16);
+        for (let i = 1; i <= 4; i++) ctx.lineTo(x - 16 + i * 8 + Math.sin(t * 30 + i) * 3, y - 16 - 4 + (i % 2) * 8 + Math.cos(t * 28 + i) * 2);
+        ctx.stroke(); break;
+      }
+      case 'purifier': // giọt nước rơi
+        for (let i = 0; i < 3; i++) { const p = wave(i / 3); ctx.fillStyle = `rgba(110,200,255,${1 - p})`; ctx.beginPath(); ctx.arc(x - 6 + i * 6, y - 18 + p * 30, 2, 0, 6.3); ctx.fill(); }
+        break;
+      case 'watchtower': { // chùm sáng quét
+        const a = t * 1.6; ctx.fillStyle = 'rgba(255,240,150,.18)'; ctx.beginPath(); ctx.moveTo(x, y - 14); ctx.arc(x, y - 14, 36 + lv * 6, a - 0.25, a + 0.25); ctx.closePath(); ctx.fill(); break;
+      }
+      case 'greenhouse': // lá bay lên
+        for (let i = 0; i < 3; i++) { const p = wave(i / 3); ctx.fillStyle = `rgba(110,220,100,${1 - p})`; ctx.fillRect(x - 8 + i * 8 + Math.sin(p * 5 + i) * 3, y - 14 - p * 18, 3, 3); }
+        ctx.fillStyle = 'rgba(110,220,100,.15)'; ctx.fillRect(x - 15, y - 15, 30, 30); break;
+      case 'radio': // sóng tín hiệu lan ra
+        for (let i = 0; i < 2; i++) { const p = wave(i / 2); ctx.strokeStyle = `rgba(190,130,255,${0.8 * (1 - p)})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y - 6, 8 + p * 22, -2.2, -0.9); ctx.stroke(); }
+        break;
+      case 'housing': // cửa sổ sáng nhấp nháy
+        ctx.fillStyle = `rgba(255,220,120,${0.45 + 0.25 * Math.sin(t * 3)})`; ctx.fillRect(x - 15, y - 15, 30, 30); break;
+      case 'storage': // viền vàng lấp lánh theo cấp
+        ctx.strokeStyle = `rgba(255,215,90,${0.35 + 0.35 * Math.sin(t * 3 + lv)})`; ctx.lineWidth = 2; ctx.strokeRect(x - 16, y - 16, 32, 32); break;
+    }
+    ctx.restore();
+  }
+
   /** Lượng tiêu hao từ lần gọi trước (để ghi vào save). */
   takeUsage(): Record<string, number> {
     const u = this.pending; this.pending = {};
@@ -386,6 +468,10 @@ export class BaseScene {
         const [sx, sy] = this.slotPos(i);
         if (Math.hypot(x - sx, y - sy) <= 16 && !this.machines.some((v) => v.m.slot === i)) { this.select(i); this.onSlot?.(i); return true; }
       }
+      for (const b of BUILDINGS) {
+        const [bx, by] = this.buildingPos(b.spot);
+        if (Math.hypot(x - bx, y - by) <= 18) { this.onBuilding?.(b.id); return true; }
+      }
       this.select(null);
       return false;
     }
@@ -449,6 +535,7 @@ export class BaseScene {
 
     this.drawFence(ctx);
     this.drawInterior(ctx);
+    this.drawBuildings(ctx);
 
     const items: { y: number; fn: () => void }[] = [];
     for (const z of this.zs) items.push({ y: z.y, fn: () => this.drawZombie(ctx, z) });

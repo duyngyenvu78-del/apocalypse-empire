@@ -3,7 +3,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import type { Result } from '@/core/result';
 import { BALANCE } from '@/core/balance';
 import { SAVE_VERSION, addResources, createInitialState, migrateGame } from '@/core/stateUtils';
-import type { AdPlacement, CropId, GameState, LocationId, MachineKind, ResourceId } from '@/core/types';
+import type { AdPlacement, BuildingId, CropId, GameState, LocationId, MachineKind, ResourceId, WearSlot } from '@/core/types';
 import type { ShopOffer } from '@/data/shop';
 import { playSfx } from '@/audio/audio';
 import { getWeapon } from '@/data/weapons';
@@ -15,7 +15,9 @@ import { buyAllianceItem } from '@/systems/allianceShop';
 import { buyCosmetic, equipCosmetic } from '@/systems/cosmetics';
 import { claimQuest, trackQuests } from '@/systems/quests';
 import { claimObjective } from '@/systems/onboarding';
-import { buyOffer, equip, sellResource, sellWeapon } from '@/systems/economy';
+import { buyOffer, equip, sellResource, sellWeapon, unequip } from '@/systems/economy';
+import { repairGear, upgradeGear } from '@/systems/gear';
+import * as bld from '@/systems/buildings';
 import * as exp from '@/systems/expedition';
 import { buyPlot, harvest, plant } from '@/systems/farming';
 import * as mach from '@/systems/machines';
@@ -56,7 +58,12 @@ interface GameActions {
   flee: () => void;
   proceed: () => void;
   startTrip: (poi: Poi, squad?: string[]) => void;
-  upgradeTower: () => void;
+  upgradeGear: (id: string) => void;
+  repairGear: (id: string) => void;
+  unequip: (slot: WearSlot) => void;
+  useItem: (id: string) => void;
+  build: (id: BuildingId) => void;
+  speedUpBuilding: () => Promise<void>;
   assignSurvivor: (role: SurvivorRole, delta: 1 | -1) => void;
   scout: (dir: number) => void;
   finishTrip: (poi: Poi) => void;
@@ -140,7 +147,17 @@ export const useGameStore = create<GameStore>()(
         useMedicine: () => void apply((g) => exp.useMedicine(g)),
         flee: () => void apply((g) => exp.flee(g)),
         proceed: () => void apply((g) => exp.proceed(g)),
-        upgradeTower: () => void apply(wm.upgradeTower),
+        upgradeGear: (id) => void apply((g) => upgradeGear(g, id)),
+        repairGear: (id) => void apply((g) => repairGear(g, id)),
+        unequip: (slot) => void apply((g) => unequip(g, slot)),
+        useItem: (id) => void apply((g) => exp.useItem(g, id)),
+        build: (id) => void apply((g) => bld.startBuilding(g, id)),
+        speedUpBuilding: async () => {
+          const err = bld.canSpeedUpBuilding(get().game);
+          if (err) return useUiStore.getState().toast(err, 'error');
+          if (!(await showRewardedAd('speedUp'))) return useUiStore.getState().toast('Bạn cần xem đủ quảng cáo để nhận thưởng.', 'error');
+          void apply((g) => bld.speedUpBuilding(g));
+        },
         assignSurvivor: (role, delta) => void apply((g) => assignSurvivor(g, role, delta)),
         scout: (dir) => void apply((g) => wm.scout(g, dir)),
         startTrip: (poi, squad) => void apply((g) => wm.startTrip(g, poi, Date.now(), squad)),
@@ -158,12 +175,14 @@ export const useGameStore = create<GameStore>()(
         tick: (dt) => {
           const before = get().game;
           const r = stepClock(before, dt);
-          const g = mach.settleMachines(r.state);
+          const g = bld.settleBuildings(mach.settleMachines(r.state));
           set({ game: r.report ? trackQuests(before, g) : g });
           handleClockEvents(r.events, r.report);
         },
         openGame: () => {
           actions.checkDays();
+          const opened = bld.settleBuildings(get().game);
+          if (opened !== get().game) set({ game: opened });
           const r = settleOpenedGame(get().game);
           if (r.state !== get().game) set({ game: trackQuests(get().game, r.state) });
           handleClockEvents(r.events.filter((e) => e === 'nightEnd'), r.report);
@@ -239,7 +258,7 @@ export const useGameStore = create<GameStore>()(
         tickMachines: (usage) => {
           const g = get().game;
           let n = usage && Object.keys(usage).length ? mach.consumeSupply(g, usage) : g;
-          n = mach.settleMachines(n);
+          n = bld.settleBuildings(mach.settleMachines(n));
           if (n !== g) set({ game: n });
         },
         supplyPoint: (id, res) => void apply((g) => supplyPoint(g, id, res)),

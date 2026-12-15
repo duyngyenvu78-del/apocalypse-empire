@@ -1,4 +1,4 @@
-import { atkScale, eliteChance, hpScale, rewardScale } from '@/core/balance';
+import { GEAR, atkScale, eliteChance, hpScale, rewardScale } from '@/core/balance';
 import { chance, type Rng, weightedPick } from '@/core/rng';
 import type { Enemy, WeaponDef } from '@/core/types';
 import { BOSSES, MONSTERS, SPECIAL_INFO } from '@/data/monsters';
@@ -38,6 +38,10 @@ export interface PlayerHit {
   crit: boolean;
   miss: boolean;
   stun: boolean;
+  /** Đánh nhanh (thêm một đòn), gây cháy, gây chảy máu. */
+  fast: boolean;
+  fire: boolean;
+  bleed: boolean;
   ammoUsed: number;
   noAmmo: boolean;
 }
@@ -60,17 +64,21 @@ export function computePlayerHit(weapon: WeaponDef, enemy: Enemy, ammo: number, 
   }
 
   if (chance(rng, enemy.dodge)) {
-    return { damage: 0, crit: false, miss: true, stun: false, ammoUsed, noAmmo };
+    return { damage: 0, crit: false, miss: true, stun: false, fast: false, fire: false, bleed: false, ammoUsed, noAmmo };
   }
 
   const crit = chance(rng, weapon.critRate);
-  let dmg = atk * (0.9 + rng() * 0.2) * (crit ? 1.75 : 1);
+  const X = GEAR.speedExtra, fast = !noAmmo && chance(rng, Math.min(X.cap, Math.max(0, weapon.speed - 1) * X.perSpeed));
+  let dmg = atk * (0.9 + rng() * 0.2) * (crit ? 1.75 : 1) * (fast ? 1 + X.mult : 1);
   dmg *= 1 - enemy.defense * (1 - pierce);
   return {
     damage: Math.max(1, Math.round(dmg)),
     crit,
     miss: false,
     stun: chance(rng, weapon.stunRate),
+    fast,
+    fire: !noAmmo && chance(rng, weapon.fire),
+    bleed: !noAmmo && chance(rng, weapon.bleed),
     ammoUsed,
     noAmmo,
   };

@@ -1,7 +1,8 @@
 import type { GameState } from "@/core/types";
 import { useEffect, useRef, useState } from 'react';
 import { MACHINES, machineDamage, machineRange } from '@/data/machines';
-import { getWeapon } from '@/data/weapons';
+import { combatOf } from '@/systems/gear';
+import { useUiStore } from '@/store/uiStore';
 import { BaseScene } from '@/game/baseScene';
 import { useActions, useGame } from '@/store/gameStore';
 import { plotStatus } from '@/systems/farming';
@@ -22,16 +23,19 @@ export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: numb
   const attacking = useGame((g) => !!g.cycle.night?.attacking);
   const fenceHp = useGame((g) => g.fenceHp);
   const fenceCap = useGame(fenceMax);
-  const equipped = useGame((g) => g.equipped);
+  const full = useGame((g) => g); // đã render lại mỗi giây theo đồng hồ; cần để tính vũ khí thực (nâng cấp, bộ)
   const look = useGame((g) => g.cosmetics.equipped);
   const machines = useGame((g) => g.machines);
+  const buildings = useGame((g) => g.buildings);
   const act = useActions();
   const [sel, setSel] = useState<number | null>(null);
 
   if (!scene.current) scene.current = new BaseScene();
   // Dữ liệu game đưa vào cảnh mỗi lần render; không cần khởi động lại vòng lặp.
   scene.current.plots = plots.map((p) => plotStatus(p).status);
-  scene.current.weapon = getWeapon(equipped);
+  scene.current.weapon = combatOf(full).weapon;
+  scene.current.buildings = buildings;
+  scene.current.onBuilding = () => useUiStore.getState().setBaseSub('bld');
   scene.current.day = day;
   scene.current.setClock(cycleT);
   scene.current.nightActive = active;
@@ -44,7 +48,7 @@ export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: numb
   scene.current.open = machines.open;
   scene.current.nightBy = nightActiveBy(night);
   scene.current.forecast = !isNightAt(cycleT) && BALANCE.cycle.daySec - cycleT <= BALANCE.night.dirs.forecastSec ? nightPlan(day) : null;
-  scene.current.machines = machineViews({ machines } as GameState);
+  scene.current.machines = machineViews({ machines, buildings } as GameState);
   scene.current.onSlot = onSlot ?? null;
   scene.current.guideSlot = guideSlot;
   scene.current.onSelect = setSel;

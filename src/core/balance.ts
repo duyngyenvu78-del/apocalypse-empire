@@ -1,4 +1,4 @@
-import type { ResourceId, WeaponTier } from './types';
+import type { BuildingId, GameState, GearSlot, ResourceId, WeaponTier, WeaponType, WearSlot } from './types';
 
 /**
  * Mọi con số cân bằng game nằm ở đây. Muốn chỉnh độ khó/kinh tế chỉ cần sửa file này.
@@ -99,7 +99,6 @@ export const BALANCE = {
     revealPerZone: 1, // đi sâu vào khu càng cao thì mở rộng thêm bấy nhiêu ô
     revealPerLevel: 1, // dọn điểm cấp cao: mở thêm bấy nhiêu ô bán kính mỗi cấp trên 1
     signalExtra: 5, // lớp "tín hiệu": thấy điểm dạng "?" trong vòng bấy nhiêu ô ngoài vùng đã khám phá
-    towerGold: [120, 320, 800] as readonly number[], // giá nâng Tháp quan sát lên cấp 1..3 (xu)
     towerRadius: 2, // mỗi cấp tháp: +bấy nhiêu ô cho bán kính nhà và tín hiệu
     scoutEnergy: 2, // năng lượng mỗi lần Trinh sát
     scoutStep: 7, // Trinh sát: tâm vùng mở cách rìa đã khám phá bấy nhiêu ô theo hướng chọn
@@ -125,7 +124,7 @@ export const BALANCE = {
     guardBonus: 0.3, // mỗi lính canh trên một Tháp súng: +30% sát thương tháp đó (1 lính/tháp)
   },
   /** Sức mạnh (BXH): vũ khí + phòng thủ + lính + dân + ngày sinh tồn. */
-  power: { perAtk: 10, perDef: 4, perGuard: 25, perSurvivor: 8, perDay: 12 },
+  power: { perAtk: 10, perDef: 4, perGuard: 25, perSurvivor: 8, perDay: 12, perGearDef: 400 }, // perGearDef: mỗi 100% giảm sát thương từ đồ mặc
 
   /** Máy móc tự động */
   machines: {
@@ -190,36 +189,141 @@ export const isBossDay = (day: number): boolean => day % BALANCE.bossEveryDays =
  * (bản đồ / rương miễn phí / nhiệm vụ / ghép mảnh). Kim cương chỉ là đường tắt, không có đồ độc quyền.
  * Kiểm tra tự động: validateFreeAccess() trong data/weapons.ts (chạy khi dev và trong `npm run balance`).
  */
-export const TIER_ORDER: WeaponTier[] = ['basic', 'intermediate', 'advanced', 'rare'];
+export const TIER_ORDER: WeaponTier[] = ['basic', 'intermediate', 'advanced', 'rare', 'mythic'];
 
 export const TIERS: Record<
   WeaponTier,
   {
     label: string;
     color: string;
-    atkMult: number; // nhân vào ATK gốc của loại vũ khí
+    atkMult: number; // nhân vào ATK gốc
+    gearMult: number; // nhân vào giáp/né/hồi máu/chí mạng của đồ phòng thủ & phụ kiện
+    durMult: number; // nhân độ bền
     critBonus: number;
     pricePremium: number; // phụ phí giá theo cấp (phải tăng dần)
-    drop: { minDay: number; weight: number }; // rớt từ bản đồ (weight 0 = không rớt)
+    drop: { minDay: number; weight: number }; // rớt từ công trình/bản đồ (weight 0 = không rớt)
+    bossDrop: { minDay: number; weight: number }; // rớt thêm từ trùm
     chestWeight: number; // tỉ lệ ở Rương sinh tồn miễn phí
   }
 > = {
-  basic: { label: 'Thường', color: '#9aa39a', atkMult: 1, critBonus: 0, pricePremium: 1, drop: { minDay: 1, weight: 100 }, chestWeight: 55 },
-  intermediate: { label: 'Hiếm', color: '#4d8fd6', atkMult: 1.9, critBonus: 0.03, pricePremium: 1.25, drop: { minDay: 5, weight: 35 }, chestWeight: 32 },
-  advanced: { label: 'Sử thi', color: '#b569e0', atkMult: 3.2, critBonus: 0.06, pricePremium: 1.6, drop: { minDay: 15, weight: 12 }, chestWeight: 11 },
-  rare: { label: 'Huyền thoại', color: '#e0a526', atkMult: 5.2, critBonus: 0.1, pricePremium: 2.2, drop: { minDay: 30, weight: 2 }, chestWeight: 2 },
+  basic: { label: 'Thường', color: '#9aa39a', atkMult: 1, gearMult: 1, durMult: 1, critBonus: 0, pricePremium: 1, drop: { minDay: 1, weight: 100 }, bossDrop: { minDay: 1, weight: 0 }, chestWeight: 55 },
+  intermediate: { label: 'Hiếm', color: '#4d8fd6', atkMult: 1.9, gearMult: 1.6, durMult: 1.4, critBonus: 0.03, pricePremium: 1.25, drop: { minDay: 5, weight: 35 }, bossDrop: { minDay: 5, weight: 20 }, chestWeight: 32 },
+  advanced: { label: 'Sử thi', color: '#b569e0', atkMult: 3.2, gearMult: 2.4, durMult: 2, critBonus: 0.06, pricePremium: 1.6, drop: { minDay: 15, weight: 12 }, bossDrop: { minDay: 15, weight: 40 }, chestWeight: 11 },
+  rare: { label: 'Huyền thoại', color: '#e0a526', atkMult: 5.2, gearMult: 3.4, durMult: 2.8, critBonus: 0.1, pricePremium: 2.2, drop: { minDay: 30, weight: 2 }, bossDrop: { minDay: 30, weight: 30 }, chestWeight: 2 },
+  mythic: { label: 'Thần thoại', color: '#ef4b5f', atkMult: 8.5, gearMult: 4.6, durMult: 4, critBonus: 0.14, pricePremium: 3, drop: { minDay: 45, weight: 0 }, bossDrop: { minDay: 45, weight: 8 }, chestWeight: 0 },
 };
+
+/* ============================ TRANG BỊ THEO DỮ LIỆU ============================
+ * 15 mẫu × 5 bậc = 75 món, sinh tự động từ bảng `templates` (data/weapons.ts). Chỉ số bậc 1 (Thường):
+ * atk/def/dodge/regen/crit/hiệu ứng nhân theo bậc (TIERS), nâng cấp +perLevel mỗi cấp. Chỉnh cân bằng: sửa bảng này.
+ * Id món = `${mẫu}_${bậc}` (giữ id cũ của dao/gậy/kiếm/súng nên save cũ vẫn dùng được).
+ */
+export interface GearTemplate {
+  id: string; slot: GearSlot; name: string; icon: string;
+  look: WeaponType; // dạng vẽ/âm thanh cho vũ khí
+  price: number; // giá vàng bậc Thường (các bậc sau nhân atkMult × pricePremium)
+  atk?: number; speed?: number; range?: number; dur?: number; ammo?: boolean;
+  crit?: number; stun?: number; pierce?: number; fire?: number; bleed?: number;
+  def?: number; dodge?: number; regen?: number; heal?: number;
+}
+export const GEAR = {
+  tierSuffix: { basic: 'Cũ', intermediate: 'Quân Dụng', advanced: 'Chiến Thuật', rare: 'Huyền Thoại', mythic: 'Thần Thoại' } as Record<WeaponTier, string>,
+  slots: {
+    melee: { label: 'Cận chiến', icon: '⚔️' }, ranged: { label: 'Tầm xa', icon: '🏹' }, helmet: { label: 'Mũ', icon: '⛑️' },
+    armor: { label: 'Áo', icon: '🦺' }, boots: { label: 'Giày', icon: '🥾' }, accessory: { label: 'Phụ kiện', icon: '💍' }, consumable: { label: 'Tiêu hao', icon: '🧪' },
+  } as Record<GearSlot, { label: string; icon: string }>,
+  templates: [
+    { id: 'knife', slot: 'melee', name: 'Dao', icon: '🔪', look: 'knife', price: 120, atk: 8, speed: 1.3, range: 1, dur: 70, crit: 0.25 },
+    { id: 'club', slot: 'melee', name: 'Gậy', icon: '🏏', look: 'club', price: 150, atk: 10, speed: 0.9, range: 1, dur: 90, crit: 0.08, stun: 0.15 },
+    { id: 'sword', slot: 'melee', name: 'Kiếm', icon: '🗡️', look: 'sword', price: 225, atk: 13, speed: 1, range: 1, dur: 80, crit: 0.12, pierce: 0.1 },
+    { id: 'axe', slot: 'melee', name: 'Rìu', icon: '🪓', look: 'sword', price: 260, atk: 15, speed: 0.8, range: 1, dur: 75, crit: 0.08, bleed: 0.25 },
+    { id: 'gun', slot: 'ranged', name: 'Súng', icon: '🔫', look: 'gun', price: 300, atk: 18, speed: 1, range: 4, dur: 60, crit: 0.1, pierce: 0.4, ammo: true },
+    { id: 'bow', slot: 'ranged', name: 'Cung', icon: '🏹', look: 'gun', price: 250, atk: 12, speed: 1.2, range: 5, dur: 50, crit: 0.15, bleed: 0.2 },
+    { id: 'flare', slot: 'ranged', name: 'Súng Hiệu Lửa', icon: '🎇', look: 'gun', price: 280, atk: 11, speed: 0.9, range: 4, dur: 55, fire: 0.3, ammo: true },
+    { id: 'helm', slot: 'helmet', name: 'Mũ Bảo Hộ', icon: '⛑️', look: 'knife', price: 90, def: 0.03, dur: 80 },
+    { id: 'vest', slot: 'armor', name: 'Áo Giáp Nhẹ', icon: '🦺', look: 'knife', price: 130, def: 0.04, dodge: 0.01, dur: 80 },
+    { id: 'plate', slot: 'armor', name: 'Giáp Tấm', icon: '🛡️', look: 'knife', price: 200, def: 0.07, dur: 110 },
+    { id: 'boots', slot: 'boots', name: 'Giày Chiến', icon: '🥾', look: 'knife', price: 100, def: 0.01, dodge: 0.03, dur: 90 },
+    { id: 'ring', slot: 'accessory', name: 'Nhẫn Sát Thủ', icon: '💍', look: 'knife', price: 160, crit: 0.04, dur: 120 },
+    { id: 'amulet', slot: 'accessory', name: 'Bùa Sinh Tồn', icon: '📿', look: 'knife', price: 160, regen: 0.02, dur: 120 },
+    { id: 'bandage', slot: 'consumable', name: 'Băng Gạc', icon: '🩹', look: 'knife', price: 25, heal: 0.2 },
+    { id: 'molotov', slot: 'consumable', name: 'Bom Xăng', icon: '🍾', look: 'knife', price: 40, atk: 14, fire: 1 },
+  ] as GearTemplate[],
+  /** Tỉ lệ thành phần nguyên liệu chế tạo theo ô. */
+  comp: {
+    melee: { scrap: 0.6, wood: 0.15, cloth: 0.25 }, ranged: { scrap: 0.7, wood: 0.15, cloth: 0.15 }, helmet: { scrap: 0.6, cloth: 0.4 },
+    armor: { cloth: 0.5, scrap: 0.5 }, boots: { cloth: 0.6, scrap: 0.4 }, accessory: { scrap: 0.6, cloth: 0.4 }, consumable: { cloth: 0.6, chemical: 0.4 },
+  } as Record<GearSlot, Partial<Record<ResourceId, number>>>,
+  craftRatio: 0.6, // tổng giá nguyên liệu ≈ 60% giá vàng
+  chemicalShare: [0, 0.15, 0.3], // tỉ lệ hóa chất theo bậc (bậc cao hơn: chỉ ghép mảnh)
+  effectPerTier: 0.04, // chỉ số hiệu ứng (choáng/cháy/chảy máu/xuyên giáp) tăng mỗi bậc
+  /** Đồ phòng thủ: tổng giảm sát thương tối đa; né tối đa. */
+  defCap: 0.6, dodgeCap: 0.5, critCap: 0.8,
+  brokenMult: 0.3, // vũ khí hỏng (độ bền 0) chỉ còn % sát thương, mất hiệu ứng; đồ mặc hỏng mất tác dụng
+  /** Nâng cấp: +perLevel% chỉ số mạnh (atk/giáp/hồi) mỗi cấp. Chi phí bước L→L+1 (L từ 0): scrap = scrap×(bậc+1)×(L+1); hóa chất từ cấp chemFrom; mảnh bậc Sử thi trở lên. */
+  upgrade: { max: 5, perLevel: 0.12, scrap: 6, chemical: 2, chemFrom: 2, fragPerLevel: { basic: 0, intermediate: 0, advanced: 1, rare: 1, mythic: 1 } as Record<WeaponTier, number>, baseCap: 2 },
+  repair: { scrapPerDur: 0.1, perTier: 1 }, // sửa: scrap = thiếu × scrapPerDur × (bậc+1)
+  wear: { weapon: 1, armorPerHit: 1 }, // độ bền mất mỗi đòn đánh / mỗi lần bị đánh trúng (mỗi món mặc)
+  dot: { fire: { pct: 0.3, turns: 3 }, bleed: { pct: 0.18, turns: 4 } }, // sát thương mỗi lượt = pct × atk vũ khí
+  rangeSkip: 0.08, rangeSkipCap: 0.35, // mỗi điểm tầm trên 1: +8% quái mất lượt (tối đa 35%)
+  speedExtra: { perSpeed: 0.5, cap: 0.5, mult: 0.6 }, // tốc độ > 1: tỉ lệ đánh thêm một đòn (60% sát thương)
+  /** Cần Xưởng vũ khí cấp ≥ để chế tạo/ghép bậc này. */
+  armoryTier: { basic: 0, intermediate: 1, advanced: 2, rare: 3, mythic: 4 } as Record<WeaponTier, number>,
+  /** Bộ trang bị: mặc đủ 2/3 món cùng bộ (khác ô) để nhận thưởng. */
+  sets: {
+    hunter: { name: 'Thợ Săn', pieces: ['bow', 'vest', 'boots'], two: { crit: 0.06, dodge: 0.04 }, three: { atkPct: 0.2, bleed: 0.15 } },
+    bruiser: { name: 'Chiến Binh', pieces: ['axe', 'plate', 'helm'], two: { def: 0.06 }, three: { atkPct: 0.2, stun: 0.15 } },
+    shadow: { name: 'Bóng Đêm', pieces: ['knife', 'ring'], two: { crit: 0.1, dodge: 0.05 }, three: {} },
+    pyro: { name: 'Hỏa Thần', pieces: ['flare', 'amulet'], two: { fire: 0.15, regen: 0.02 }, three: {} },
+  } as Record<string, { name: string; pieces: string[]; two: SetBonus; three: SetBonus }>,
+} as const;
+export interface SetBonus { atkPct?: number; crit?: number; dodge?: number; def?: number; regen?: number; fire?: number; bleed?: number; stun?: number }
+export const WEAR_SLOTS: WearSlot[] = ['helmet', 'armor', 'boots', 'accessory'];
+
+/* ============================ CÔNG TRÌNH CĂN CỨ ============================
+ * 10 công trình, mỗi loại một ô cố định trên căn cứ (spot 0-4 cột trái, 5-9 cột phải), mở dần theo ngày sinh tồn.
+ * Chi phí lên cấp L: vàng = gold × growth^(L-1); vật liệu = res × L; thời gian = sec × secGrowth^(L-1). Hàng đợi 1 việc.
+ * `per` = hiệu ứng mỗi cấp (xem fx). Xem systems/buildings.ts.
+ */
+export interface BuildingDef {
+  id: BuildingId; name: string; icon: string; color: string; spot: number; unlockDay: number; maxLevel: number;
+  gold: number; growth: number; res: Partial<Record<ResourceId, number>>; sec: number; per: number;
+  desc: string; fx: (lv: number) => string;
+}
+const pc = (x: number): string => `${Math.round(x * 100)}%`;
+export const BUILDINGS: BuildingDef[] = [
+  { id: 'storage', name: 'Kho', icon: '📦', color: '#8b6b3e', spot: 0, unlockDay: 1, maxLevel: 5, gold: 60, growth: 1.8, res: { wood: 4 }, sec: 20, per: 0.12, desc: 'Cất giữ đồ: quái cướp ít hơn khi rào bị phá.', fx: (l) => `Mất xu/lương khi bị phá rào −${pc(0.12 * l)}` },
+  { id: 'housing', name: 'Nhà ở', icon: '🏠', color: '#a0705a', spot: 1, unlockDay: 1, maxLevel: 5, gold: 90, growth: 1.8, res: { wood: 6, scrap: 4 }, sec: 30, per: 2, desc: 'Chỗ ở cho người sống sót.', fx: (l) => `Sức chứa dân +${2 * l}` },
+  { id: 'armory', name: 'Xưởng vũ khí', icon: '⚒️', color: '#6b6f78', spot: 2, unlockDay: 2, maxLevel: 5, gold: 120, growth: 1.8, res: { scrap: 10, wood: 4 }, sec: 40, per: 0.08, desc: 'Mở chế tạo bậc cao, giảm giá chế tạo, nâng đồ cao hơn.', fx: (l) => `Chế tạo tới bậc ${['Thường', 'Hiếm', 'Sử thi', 'Huyền thoại', 'Thần thoại'][Math.min(4, l)]} · giá −${pc(0.08 * l)} · nâng đồ tối đa +${Math.min(5, GEAR.upgrade.baseCap + l)}` },
+  { id: 'kitchen', name: 'Bếp', icon: '🍳', color: '#c0703a', spot: 3, unlockDay: 3, maxLevel: 5, gold: 100, growth: 1.8, res: { scrap: 6, wood: 6 }, sec: 40, per: 2, desc: 'Nấu ăn mỗi đêm.', fx: (l) => `+${2 * l} 🥫 mỗi đêm` },
+  { id: 'clinic', name: 'Trạm y tế', icon: '🏥', color: '#4aa86a', spot: 4, unlockDay: 4, maxLevel: 5, gold: 160, growth: 1.8, res: { cloth: 6, chemical: 2 }, sec: 50, per: 0.1, desc: 'Hồi máu khi nghỉ đêm và tạo thuốc.', fx: (l) => `Hồi nghỉ đêm +${pc(0.1 * l)} · +${Math.ceil(l / 3)} 💊 mỗi đêm` },
+  { id: 'watchtower', name: 'Tháp quan sát', icon: '🗼', color: '#5b7bb5', spot: 5, unlockDay: 3, maxLevel: 3, gold: 120, growth: 2.6, res: { scrap: 4, wood: 4 }, sec: 45, per: 1, desc: 'Mở sương mù bản đồ, thêm chỗ ở.', fx: (l) => `Nhìn xa +${l * BALANCE.world.towerRadius} ô · dân +${l}` },
+  { id: 'generator', name: 'Máy phát điện', icon: '⚡', color: '#d4b82b', spot: 6, unlockDay: 6, maxLevel: 5, gold: 200, growth: 1.8, res: { scrap: 10, chemical: 3 }, sec: 60, per: 1, desc: 'Cấp điện cho bẫy gai mà không tốn nhiên liệu.', fx: (l) => `Cấp điện thêm ${l} máy` },
+  { id: 'purifier', name: 'Lọc nước', icon: '💧', color: '#3f9fd0', spot: 7, unlockDay: 8, maxLevel: 5, gold: 220, growth: 1.8, res: { scrap: 8, chemical: 4 }, sec: 60, per: 0.2, desc: 'Nước sạch giảm thiệt hại khi đói.', fx: (l) => `Mất máu khi đói −${pc(0.2 * l)}` },
+  { id: 'greenhouse', name: 'Nhà kính', icon: '🌿', color: '#5fa55a', spot: 8, unlockDay: 10, maxLevel: 5, gold: 260, growth: 1.8, res: { wood: 10, cloth: 6 }, sec: 70, per: 0.2, desc: 'Cây trồng lớn nhanh hơn.', fx: (l) => `Cây lớn nhanh +${pc(0.2 * l)}` },
+  { id: 'radio', name: 'Trạm liên lạc', icon: '📡', color: '#a05bd0', spot: 9, unlockDay: 12, maxLevel: 5, gold: 320, growth: 1.8, res: { scrap: 12, chemical: 4 }, sec: 80, per: 0.06, desc: 'Liên lạc với người sống sót và đội thám hiểm.', fx: (l) => `Đi bản đồ nhanh hơn ${pc(0.06 * l)}${l >= 3 ? ` · +${Math.floor(l / 3)} dân xin vào mỗi đêm` : ''}` },
+];
+export const BUILDING: Record<BuildingId, BuildingDef> = Object.fromEntries(BUILDINGS.map((b) => [b.id, b])) as Record<BuildingId, BuildingDef>;
+export const BUILD_TIME_GROWTH = 1.7;
+export const bLv = (g: Pick<GameState, 'buildings'>, id: BuildingId): number => g.buildings?.levels[id] ?? 0;
+export const buildingCost = (b: BuildingDef, to: number): { gold: number; res: Partial<Record<ResourceId, number>>; sec: number } => ({
+  gold: Math.round(b.gold * b.growth ** (to - 1)),
+  res: Object.fromEntries(Object.entries(b.res).map(([k, v]) => [k, (v ?? 0) * to])) as Partial<Record<ResourceId, number>>,
+  sec: Math.round(b.sec * BUILD_TIME_GROWTH ** (to - 1)),
+});
 
 /** Mảnh ghép: gom đủ mảnh thì ghép thành vũ khí cấp đó (chọn loại tùy ý). */
 export const FRAGMENTS: Partial<Record<WeaponTier, { resource: ResourceId; assembleCost: number; gemPrice: number; gemBundle: number }>> = {
   advanced: { resource: 'fragEpic', assembleCost: 10, gemPrice: 3, gemBundle: 1 },
   rare: { resource: 'fragLegend', assembleCost: 20, gemPrice: 4, gemBundle: 1 },
+  mythic: { resource: 'fragMythic', assembleCost: 40, gemPrice: 12, gemBundle: 1 },
 };
 /** Mảnh rớt khi đi bản đồ: xác suất mỗi phòng & số mảnh. Cấp nào rớt từ ngày TIERS[cấp].drop.minDay. */
 export const FRAGMENT_DROP = {
   chance: { normal: 0.1, elite: 0.3, boss: 0.8 },
   amount: { normal: 1, elite: 2, boss: 3 },
   legendMult: 0.5, // mảnh Huyền thoại hiếm bằng nửa
+  mythicMult: 0.25, // mảnh Thần thoại (từ ngày mở bậc, chủ yếu từ trùm)
   chestEpic: 1, // mỗi Rương miễn phí tặng thêm mảnh Sử thi
 };
 

@@ -6,6 +6,7 @@ import { MACHINES, machineUpgradeCost, machineUpgradeGold } from '@/data/machine
 import { AD_DEFS } from '@/data/shop';
 import { RESOURCES } from '@/data/resources';
 import { adsUsedToday, dayKeyOf } from './clock';
+import { fxGenerator } from './buildings';
 
 export type MachineStatus = 'ok' | 'empty' | 'nopower' | 'upgrading';
 export const STATUS_LABEL: Record<MachineStatus, string> = { ok: 'Hoạt động', empty: 'Hết nhiên liệu/đạn', nopower: 'Mất điện', upgrading: 'Đang nâng cấp' };
@@ -15,7 +16,7 @@ export interface MachineView { m: Machine; status: MachineStatus; powered: boole
 /** Trạng thái từng máy: máy phát điện còn nhiên liệu cấp điện cho các máy cần điện (theo thứ tự đặt). */
 export function machineViews(s: GameState): MachineView[] {
   const list = s.machines.list;
-  let cap = 0;
+  let cap = fxGenerator(s);
   for (const m of list)
     if (m.kind === 'generator' && !m.upgrade && m.supply > 0) cap += (MACHINES.generator.powerSlots ?? 2) + Math.floor(m.level / 3);
   return list.map((m) => {

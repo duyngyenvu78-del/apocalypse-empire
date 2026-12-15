@@ -22,12 +22,16 @@ import type { LeaderboardEntry } from '@/services/remote/types';
  *  9 – thêm allianceShop (chợ Liên minh: điểm đã tiêu + lượt mua tuần); save cũ lấy mặc định.
  * 10 – ngày tính theo GAME_TIMEZONE (giờ VN); profile.createdAt (ngày bắt đầu chơi), save cũ lấy mặc định = hôm nay.
  * 11 – thêm survivors (dân sống sót); save cũ lấy mặc định.
+ * 12 – trang bị theo dữ liệu (gear: ô mũ/áo/giày/phụ kiện, cấp nâng, độ bền) + công trình căn cứ (buildings); Tháp quan sát cũ → công trình cấp tương ứng.
  * Đổi cấu trúc save: tăng số này và bổ sung bước vào migrateGame().
  */
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 
 /** 3 ô máy miễn phí mở sẵn: giữa cạnh trên, phải, dưới (mỗi cạnh một ô để có phòng thủ nhiều hướng). */
 export const FREE_SLOTS = [1, 4, 7];
+
+export const emptyGear = (): GameState['gear'] => ({ slots: { helmet: '', armor: '', boots: '', accessory: '' }, lv: {}, dur: {} });
+export const emptyBuildings = (): GameState['buildings'] => ({ levels: {}, queue: null });
 
 export const DEFAULT_FREE_CHEST = { date: '', count: 0, readyAt: 0 };
 
@@ -50,6 +54,8 @@ export function createInitialState(): GameState {
     resources: { ...emptyResources(), food: s.food, medicine: s.medicine, ammo: s.ammo, scrap: s.scrap, wood: s.wood },
     weapons: { [STARTER_WEAPON_ID]: 1 },
     equipped: STARTER_WEAPON_ID,
+    gear: emptyGear(),
+    buildings: emptyBuildings(),
     plots: Array.from({ length: BALANCE.plots.initial }, () => ({ cropId: null, plantedDay: 0, grown: 0 })),
     adsToday: {},
     adsDate: dayKeyOf(),
@@ -111,10 +117,20 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     cycle: { ...d.cycle, ...old.cycle, night: old.cycle?.night?.dirTotal ? old.cycle.night : null }, // đêm đang dở của save cũ: bắt đầu lại theo hướng
     machines: migrateMachines(old.machines),
     survivors: migrateSurvivors(old.survivors, d.survivors),
+    gear: { slots: { ...d.gear.slots, ...old.gear?.slots }, lv: { ...old.gear?.lv }, dur: { ...old.gear?.dur } },
+    buildings: migrateBuildings(old),
     // Save cũ dùng lưới 36x36 nên chỉ số ô không còn đúng: bắt đầu lại sương mù.
     territory: { ...d.territory, ...old.territory },
     world: migrateWorld(old, d.world),
   };
+}
+
+/** Save cũ: Tháp quan sát (world.tower) trở thành công trình cùng cấp; hàng đợi dở dang giữ nguyên. */
+function migrateBuildings(old: Partial<GameState>): GameState['buildings'] {
+  const levels = { ...old.buildings?.levels };
+  const tower = old.world?.tower ?? 0;
+  if (tower > (levels.watchtower ?? 0)) levels.watchtower = tower;
+  return { levels, queue: old.buildings?.queue ?? null };
 }
 
 function migrateSurvivors(o: Partial<GameState['survivors']> | undefined, d: GameState['survivors']): GameState['survivors'] {

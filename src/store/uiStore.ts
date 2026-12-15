@@ -12,7 +12,7 @@ export interface Toast {
 interface UiStore {
   tab: TabId;
   /** Tab con của màn Căn cứ (để mục tiêu dẫn thẳng tới đúng chỗ). */
-  baseSub: 'farm' | 'work' | 'mach';
+  baseSub: 'farm' | 'work' | 'mach' | 'bld';
   toasts: Toast[];
   nightReport: NightReport | null;
   /** Màn "NGÀY X" (ngày sinh tồn mới). null = không chiếu. */
@@ -27,7 +27,7 @@ interface UiStore {
   chatTarget: { channel: ChatChannel; n: number };
   openChat: (channel: ChatChannel) => void;
   setTab: (t: TabId) => void;
-  setBaseSub: (s: 'farm' | 'work' | 'mach') => void;
+  setBaseSub: (s: 'farm' | 'work' | 'mach' | 'bld') => void;
   toast: (text: string, kind?: Toast['kind']) => void;
   dismissToast: (id: number) => void;
   showNightReport: (r: NightReport | null) => void;

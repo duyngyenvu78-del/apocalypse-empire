@@ -5,6 +5,7 @@ import type { CycleState, GameState, NightState } from '@/core/types';
 import { MACHINES, machineDamage } from '@/data/machines';
 import { guardMult, guardedTowers, machineViews } from './machines';
 import { settleSurvivors } from './survivors';
+import { fxClinicHeal, fxClinicMeds, fxGreenhouse, fxKitchen, fxPurifier, fxStorage } from './buildings';
 
 /* ============================ NGÀY SINH TỒN = NGÀY THẬT ============================
  * Chỉ +1 khi mở game vào một ngày thật LỚN HƠN ngày đã lưu (đổi giờ lùi / múi giờ không gây +1 hay lặp thưởng).
@@ -166,7 +167,7 @@ function nightStep(g: GameState, seg: number, elapsed: number, events: ClockEven
     hp -= loss;
     nt = { ...nt, fenceLost: nt.fenceLost + loss };
     if (hp <= 0.01 && !nt.breached) {
-      const goldLost = Math.round(gold * n.breachGoldPct), foodLost = Math.round(food * n.breachFoodPct);
+      const keep = 1 - fxStorage(g), goldLost = Math.round(gold * n.breachGoldPct * keep), foodLost = Math.round(food * n.breachFoodPct * keep);
       gold -= goldLost; food -= foodLost;
       hp = Math.round(fenceMaxOf(nt.day) * BALANCE.fence.minAfterBreach);
       // Quái cướp xong bỏ đi: đêm này không bị đập thêm, game tiếp tục.
@@ -192,27 +193,30 @@ function endNight(g0: GameState): { state: GameState; report: NightReport } {
   // Dân sống sót làm việc & ăn sau khi chừa phần của người chơi.
   const sv = settleSurvivors(g0, need, !nt?.breached);
   const g = sv.state;
-  let hp = g.hp, food = g.resources.food, restHeal = 0, starved = false;
+  let hp = g.hp, food = g.resources.food + fxKitchen(g), restHeal = 0, starved = false;
+  const meds = fxClinicMeds(g);
   lines.push(nightCount(day) > 0 ? `🧟 Hạ ${kills} quái.` : '🌙 Đêm yên tĩnh, không có quái tấn công.');
   if (nt && nt.fenceLost >= 1) lines.push(`🧱 Rào hư ${Math.round(nt.fenceLost)} máu (còn ${Math.round(g.fenceHp)}/${fenceMaxOf(g.day)}).`);
   if (nt?.breached) lines.push(`💥 Rào bị phá! Mất ${nt.foodLost} 🥫 và ${nt.goldLost} 🪙. Hãy sửa rào và nâng cấp máy.`);
+  if (fxKitchen(g) > 0) lines.push(`🍳 Bếp nấu thêm ${fxKitchen(g)} 🥫.`);
   if (food >= need) {
     food -= need;
-    restHeal = Math.round(max * BALANCE.nightRestHealPct);
+    restHeal = Math.round(max * (BALANCE.nightRestHealPct + fxClinicHeal(g)));
     hp += restHeal;
     lines.push(`🥫 Ăn ${need} lương thực.`, `😴 Nghỉ ngơi hồi ${restHeal} máu.`);
   } else {
     starved = true;
-    const loss = Math.round(max * BALANCE.starvationDamagePct);
+    const loss = Math.round(max * BALANCE.starvationDamagePct * (1 - fxPurifier(g)));
     hp = Math.max(1, hp - loss);
     food = 0;
     lines.push(`⚠️ Không đủ lương thực (cần ${need})! Bạn đói, mất ${loss} máu.`);
   }
+  if (meds > 0) lines.push(`🏥 Trạm y tế tạo +${meds} 💊.`);
   lines.push(...sv.lines);
   const reward = Math.round(((nt?.breached ? 0 : BALANCE.night.rewardGoldBase) + kills * BALANCE.night.rewardGoldPerKill) * rewardScale(day));
   if (reward > 0) lines.push(`🎁 Thưởng sống sót: +${reward} 🪙.`);
   const next: GameState = {
-    ...g, gold: g.gold + reward, resources: { ...g.resources, food },
+    ...g, gold: g.gold + reward, resources: { ...g.resources, food, medicine: g.resources.medicine + meds },
     stats: { ...g.stats, kills: g.stats.kills + kills, nights: g.stats.nights + 1 },
     cycle: { ...g.cycle, night: null },
   };
@@ -236,7 +240,7 @@ function advance(g: GameState, seg: number, events: ClockEvent[]): GameState {
     // Ban ngày: cây lớn, rào tự sửa chậm.
     out = {
       ...out,
-      plots: out.plots.some((p) => p.cropId) ? out.plots.map((p) => (p.cropId ? { ...p, grown: p.grown + seg } : p)) : out.plots,
+      plots: out.plots.some((p) => p.cropId) ? out.plots.map((p) => (p.cropId ? { ...p, grown: p.grown + seg * (1 + fxGreenhouse(out)) } : p)) : out.plots,
       fenceHp: Math.min(fenceMaxOf(out.day), out.fenceHp + BALANCE.fence.dayRegenPerSec * seg),
     };
     if (!cyc.warned && t1 >= C.daySec - C.duskWarnSec) { out = { ...out, cycle: { ...out.cycle, warned: true } }; events.push('dusk'); }

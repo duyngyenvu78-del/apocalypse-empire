@@ -3,7 +3,7 @@ import { CRITICAL_HP_PCT } from '@/data/shop';
 import { adsLeft } from '@/systems/ads';
 import { SPECIAL_INFO } from '@/data/monsters';
 import { LOCATIONS } from '@/data/locations';
-import { getWeapon } from '@/data/weapons';
+import { WEAPONS, getWeapon } from '@/data/weapons';
 import { useActions, useGame } from '@/store/gameStore';
 import { ProgressBar } from '../components/ProgressBar';
 import { resourceLine } from '../format';
@@ -23,12 +23,14 @@ export function ExpeditionScreen() {
   const ammo = useGame((g) => g.resources.ammo);
   const equipped = useGame((g) => g.equipped);
   const healLeft = useGame((g) => adsLeft(g, 'heal'));
+  const owned = useGame((g) => g.weapons);
   const act = useActions();
   const loc = LOCATIONS[run.locationId];
   const max = maxHpOf(day);
   const weapon = getWeapon(equipped);
   const e = run.enemy;
   const fx = run.fx;
+  const items = WEAPONS.filter((w) => w.slot === 'consumable' && owned[w.id] > 0 && (w.heal > 0 ? hp < max : run.phase === 'combat'));
 
   if (run.phase === 'result') {
     const reward = run.reward;
@@ -105,6 +107,12 @@ export function ExpeditionScreen() {
           </span>
         </div>
       </div>
+
+      {items.length > 0 && (
+        <div className="row" style={{ flexWrap: 'wrap', gap: 6, justifyContent: 'center', margin: '6px 0' }}>
+          {items.map((w) => <button key={w.id} className="btn sm" onClick={() => act.useItem(w.id)}>{w.icon} {w.name} ×{owned[w.id]}</button>)}
+        </div>
+      )}
 
       <div className="log">
         {run.log.slice(-4).map((l, i) => <div key={run.log.length - 4 + i}>{l}</div>)}

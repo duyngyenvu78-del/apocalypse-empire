@@ -1,32 +1,24 @@
-import { FRAGMENTS } from '@/core/balance';
-import type { Recipe, ResourceId, WeaponType } from '@/core/types';
+import { FRAGMENTS, GEAR } from '@/core/balance';
+import type { Recipe, ResourceId, WeaponDef } from '@/core/types';
 import { RESOURCES } from './resources';
-import { WEAPONS, TYPE_INFO } from './weapons';
+import { WEAPONS } from './weapons';
 
 /**
  * Công thức vũ khí được sinh tự động: tổng giá trị nguyên liệu ≈ 60% giá vàng của món đồ,
- * nên tự chế luôn lời hơn mua nhưng tốn công đi nhặt. Cấp Huyền thoại chỉ ghép từ mảnh (xem FRAGMENTS).
+ * nên tự chế luôn lời hơn mua nhưng tốn công đi nhặt. Bậc Huyền thoại/Thần thoại chỉ ghép từ mảnh (xem FRAGMENTS). Bậc cao cần Xưởng vũ khí cấp tương ứng (GEAR.armoryTier).
  */
-const CRAFT_RATIO = 0.6;
+const COST_ORDER: ResourceId[] = ['scrap', 'wood', 'cloth', 'chemical'];
 
-const COMPOSITION: Record<WeaponType, Partial<Record<ResourceId, number>>> = {
-  knife: { scrap: 0.6, wood: 0.1, cloth: 0.3 },
-  club: { wood: 0.6, scrap: 0.25, cloth: 0.15 },
-  sword: { scrap: 0.75, wood: 0.1, cloth: 0.15 },
-  gun: { scrap: 0.7, wood: 0.15, cloth: 0.15 },
-};
-const CHEMICAL_SHARE = [0, 0.15, 0.3];
-
-function weaponCost(type: WeaponType, tierIndex: number, goldPrice: number): Partial<Record<ResourceId, number>> {
-  const chem = CHEMICAL_SHARE[tierIndex];
-  const budget = goldPrice * CRAFT_RATIO;
+function weaponCost(w: WeaponDef, tierIndex: number): Partial<Record<ResourceId, number>> {
+  const chem = GEAR.chemicalShare[tierIndex] ?? 0;
+  const budget = w.goldPrice * GEAR.craftRatio;
   const cost: Partial<Record<ResourceId, number>> = {};
-  for (const [id, w] of Object.entries(COMPOSITION[type]) as [ResourceId, number][]) {
-    cost[id] = Math.max(1, Math.round((budget * w * (1 - chem)) / RESOURCES[id].value));
+  for (const [id, share] of Object.entries(GEAR.comp[w.slot]) as [ResourceId, number][]) {
+    cost[id] = Math.max(1, Math.round((budget * share * (id === 'chemical' ? 1 : 1 - chem)) / RESOURCES[id].value));
   }
-  if (chem > 0) cost.chemical = Math.max(1, Math.round((budget * chem) / RESOURCES.chemical.value));
-  if (type === 'gun') cost.ammo = 5 * (tierIndex + 1);
-  return cost;
+  if (chem > 0 && !cost.chemical) cost.chemical = Math.max(1, Math.round((budget * chem) / RESOURCES.chemical.value));
+  if (w.usesAmmo) cost.ammo = 5 * (tierIndex + 1);
+  return Object.fromEntries(Object.entries(cost).sort((a, b) => COST_ORDER.indexOf(a[0] as ResourceId) - COST_ORDER.indexOf(b[0] as ResourceId))) as Partial<Record<ResourceId, number>>;
 }
 
 const SUPPLY: Recipe[] = [
@@ -42,12 +34,12 @@ const SUPPLY: Recipe[] = [
   },
 ];
 
-const WEAPON_RECIPES: Recipe[] = WEAPONS.filter((w) => w.tier !== 'rare').map((w) => ({
+const WEAPON_RECIPES: Recipe[] = WEAPONS.filter((w) => w.tier === 'basic' || w.tier === 'intermediate' || w.tier === 'advanced').map((w) => ({
   id: `craft_${w.id}`,
   name: w.name,
-  icon: TYPE_INFO[w.type].icon,
+  icon: w.icon,
   group: 'weapon' as const,
-  cost: weaponCost(w.type, ['basic', 'intermediate', 'advanced'].indexOf(w.tier), w.goldPrice),
+  cost: weaponCost(w, ['basic', 'intermediate', 'advanced'].indexOf(w.tier)),
   output: { kind: 'weapon' as const, weaponId: w.id },
 }));
 
@@ -56,7 +48,7 @@ const FRAGMENT_RECIPES: Recipe[] = WEAPONS.flatMap((w) => {
   const f = FRAGMENTS[w.tier];
   if (!f) return [];
   return [{
-    id: `assemble_${w.id}`, name: w.name, icon: TYPE_INFO[w.type].icon, group: 'fragment' as const,
+    id: `assemble_${w.id}`, name: w.name, icon: w.icon, group: 'fragment' as const,
     cost: { [f.resource]: f.assembleCost },
     output: { kind: 'weapon' as const, weaponId: w.id },
   }];

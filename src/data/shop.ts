@@ -1,7 +1,7 @@
 import { BALANCE, FRAGMENTS, TIER_ORDER, TIERS } from '@/core/balance';
 import type { AdPlacement, Resources, WeaponTier } from '@/core/types';
 import { RESOURCES } from './resources';
-import { TIER_INFO, WEAPONS } from './weapons';
+import { WEAPONS, gearBrief } from './weapons';
 
 export type ShopReward =
   | { kind: 'resources'; items: Partial<Resources> }
@@ -30,24 +30,24 @@ const bundle = (id: keyof Resources, amount: number): ShopOffer => ({
   reward: { kind: 'resources', items: { [id]: amount } },
 });
 
-/** Hàng bán bằng Vàng: nhu yếu phẩm + vũ khí cấp Sơ/Trung/Cao. */
+/** Hàng bán bằng Vàng: nhu yếu phẩm + trang bị bậc Thường/Hiếm (bậc cao hơn: cày hoặc Kim cương). */
 export const GOLD_OFFERS: ShopOffer[] = [
   bundle('food', 5),
   bundle('medicine', 2),
   bundle('ammo', 10),
   bundle('scrap', 10),
-  ...WEAPONS.filter((w) => w.tier !== 'rare').map<ShopOffer>((w) => ({
+  ...WEAPONS.filter((w) => w.tier === 'basic' || w.tier === 'intermediate').map<ShopOffer>((w) => ({
     id: `buy_${w.id}`,
     name: w.name,
     icon: w.icon,
-    desc: `${TIER_INFO[w.tier].label} · ATK ${w.atk} · Chí mạng ${Math.round(w.critRate * 100)}%`,
+    desc: gearBrief(w),
     currency: 'gold',
     price: w.goldPrice,
     reward: { kind: 'weapon', weaponId: w.id },
   })),
 ];
 
-/** Hàng bán bằng Kim cương: vũ khí Hiếm + tiện ích. */
+/** Hàng bán bằng Kim cương: trang bị Sử thi/Huyền thoại (đường tắt) + tiện ích. Thần thoại không bán. */
 export const GEM_OFFERS: ShopOffer[] = [
   { id: 'gem_energy', name: 'Hồi đầy thể lực', icon: '⚡', desc: 'Về đủ thể lực của ngày', currency: 'gems', price: 4, reward: { kind: 'energy', amount: 99 } },
   { id: 'gem_heal', name: 'Hồi đầy máu', icon: '❤️', desc: 'Hồi 100% HP', currency: 'gems', price: 2, reward: { kind: 'fullHeal' } },
@@ -62,11 +62,11 @@ export const GEM_OFFERS: ShopOffer[] = [
     desc: 'Đường tắt – mảnh này cũng nhận miễn phí khi chơi',
     currency: 'gems' as const, price: f.gemPrice, reward: { kind: 'resources' as const, items: { [f.resource]: f.gemBundle } },
   })),
-  ...WEAPONS.filter((w) => w.tier === 'rare').map<ShopOffer>((w) => ({
+  ...WEAPONS.filter((w) => w.tier === 'advanced' || w.tier === 'rare').map<ShopOffer>((w) => ({
     id: `gem_${w.id}`,
     name: w.name,
     icon: w.icon,
-    desc: `${TIER_INFO[w.tier].label} · ATK ${w.atk} · Chí mạng ${Math.round(w.critRate * 100)}%`,
+    desc: gearBrief(w),
     currency: 'gems',
     price: w.gemPrice,
     reward: { kind: 'weapon', weaponId: w.id },
@@ -90,7 +90,7 @@ export const AD_DEFS: Record<AdPlacement, AdDef> = {
   chest: { id: 'chest', title: 'Rương sinh tồn', desc: 'Ngẫu nhiên vũ khí hoặc vật phẩm', icon: '🎁' },
   heal: { id: 'heal', title: 'Băng bó khẩn cấp', desc: 'Hồi máu khi nguy kịch', icon: '❤️', dailyLimit: 3 },
   doubleLoot: { id: 'doubleLoot', title: 'Nhân đôi chiến lợi phẩm', desc: 'Nhân đôi thưởng chuyến đi', icon: '✨' },
-  speedUp: { id: 'speedUp', title: 'Rút ngắn nâng cấp', desc: 'Giảm thời gian nâng cấp máy', icon: '⏩', dailyLimit: 6 },
+  speedUp: { id: 'speedUp', title: 'Rút ngắn nâng cấp', desc: 'Giảm thời gian nâng cấp máy/công trình', icon: '⏩', dailyLimit: 6 },
   doubleRest: { id: 'doubleRest', title: 'Nhân đôi hồi phục', desc: 'Nhân đôi lượng máu hồi khi nghỉ đêm', icon: '✨' },
 };
 

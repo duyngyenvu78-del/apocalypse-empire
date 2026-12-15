@@ -1,67 +1,58 @@
-import { BALANCE, FRAGMENTS, QUESTS, TIERS, TIER_ORDER } from '@/core/balance';
-import type { WeaponDef, WeaponTier, WeaponType } from '@/core/types';
+import { BALANCE, FRAGMENTS, GEAR, QUESTS, TIERS, TIER_ORDER, type GearTemplate } from '@/core/balance';
+import type { GearSlot, WeaponDef, WeaponTier } from '@/core/types';
 
 /**
- * Vũ khí được SINH TỰ ĐỘNG từ (loại × cấp) để đảm bảo cân bằng:
- *   atk  = atkGốc(loại) × hệSốCấp
- *   giá  = atk × goldPerAtk × hệSốLoại × phụPhíCấp
- * Muốn chỉnh cân bằng: sửa các bảng bên dưới, không cần sửa từng món.
+ * Trang bị được SINH TỰ ĐỘNG từ bảng GEAR.templates (core/balance.ts) × 5 bậc = 75 món.
+ * Muốn chỉnh cân bằng/thêm mẫu: sửa bảng đó, không cần sửa từng món. (File giữ tên cũ để không đổi import.)
  */
-
-export const WEAPON_TYPES: WeaponType[] = ['knife', 'club', 'sword', 'gun'];
 export const WEAPON_TIERS: WeaponTier[] = TIER_ORDER;
-
 export const TIER_INFO: Record<WeaponTier, { label: string; color: string }> = TIERS;
 
-export const TYPE_INFO: Record<WeaponType, { label: string; icon: string; trait: string }> = {
-  knife: { label: 'Dao', icon: '🔪', trait: 'Chí mạng cao' },
-  club: { label: 'Gậy', icon: '🏏', trait: 'Có thể choáng quái' },
-  sword: { label: 'Kiếm', icon: '🗡️', trait: 'Sát thương cao, xuyên giáp nhẹ' },
-  gun: { label: 'Súng', icon: '🔫', trait: 'Xuyên giáp mạnh, tốn đạn' },
-};
+/** Thông tin hiển thị theo mẫu (tên, icon, ô). */
+export const GEAR_INFO: Record<string, GearTemplate> = Object.fromEntries(GEAR.templates.map((t) => [t.id, t]));
+export const SLOT_ORDER: GearSlot[] = ['melee', 'ranged', 'helmet', 'armor', 'boots', 'accessory', 'consumable'];
 
-const TYPE_BASE: Record<WeaponType, { atk: number; crit: number; stun: number; pierce: number; priceMult: number }> = {
-  knife: { atk: 8, crit: 0.25, stun: 0, pierce: 0, priceMult: 1.0 },
-  club: { atk: 10, crit: 0.08, stun: 0.15, pierce: 0, priceMult: 1.0 },
-  sword: { atk: 13, crit: 0.12, stun: 0, pierce: 0.1, priceMult: 1.15 },
-  gun: { atk: 18, crit: 0.1, stun: 0, pierce: 0.4, priceMult: 1.1 },
-};
+/** Bộ trang bị của một mẫu (nếu có). */
+export const setOf = (tpl: string): string | undefined => Object.entries(GEAR.sets).find(([, s]) => (s.pieces as readonly string[]).includes(tpl))?.[0];
 
-// Thứ tự: Thường, Hiếm, Sử thi, Huyền thoại
-const NAMES: Record<WeaponType, [string, string, string, string]> = {
-  knife: ['Dao Gỉ', 'Dao Quân Dụng', 'Dao Chiến Thuật', 'Huyết Nguyệt Đao'],
-  club: ['Gậy Gỗ', 'Gậy Bóng Chày Đinh', 'Gậy Sắt Gia Cố', 'Lôi Chùy'],
-  sword: ['Kiếm Sắt Cũ', 'Kiếm Thép', 'Katana Chiến Đấu', 'Thiên Hỏa Kiếm'],
-  gun: ['Súng Ngắn Cũ', 'Súng Lục', 'Súng Trường', 'Kẻ Hủy Diệt'],
-};
+const roundTo5 = (n: number): number => Math.max(5, Math.round(n / 5) * 5);
+const r2 = (n: number): number => +n.toFixed(2);
 
-const roundTo5 = (n: number): number => Math.round(n / 5) * 5;
-
-function build(type: WeaponType, tier: WeaponTier, i: number): WeaponDef {
-  const b = TYPE_BASE[type];
-  const t = TIERS[tier];
-  const atk = Math.round(b.atk * t.atkMult);
-  const goldPrice = roundTo5(atk * BALANCE.goldPerAtk * b.priceMult * t.pricePremium);
+function build(t: GearTemplate, tier: WeaponTier, i: number): WeaponDef {
+  const T = TIERS[tier];
+  const eff = (base = 0) => (base > 0 ? r2(Math.min(0.9, base + i * GEAR.effectPerTier)) : 0);
+  const atk = t.atk ? Math.round(t.atk * T.atkMult) : 0;
+  const goldPrice = roundTo5(t.price * T.atkMult * T.pricePremium);
   return {
-    id: `${type}_${tier}`,
-    type,
+    id: `${t.id}_${tier}`,
+    tpl: t.id,
+    slot: t.slot,
+    type: t.look,
     tier,
-    name: NAMES[type][i],
-    icon: TYPE_INFO[type].icon,
+    name: `${t.name} ${GEAR.tierSuffix[tier]}`,
+    icon: t.icon,
     atk,
-    critRate: +(b.crit + t.critBonus).toFixed(2),
-    stunRate: b.stun > 0 ? +(b.stun + i * 0.04).toFixed(2) : 0,
-    armorPierce: b.pierce > 0 ? Math.min(0.8, +(b.pierce + i * 0.05).toFixed(2)) : 0,
-    usesAmmo: type === 'gun',
+    critRate: t.crit ? r2(t.crit * (t.slot === 'accessory' ? T.gearMult : 1) + (t.slot === 'melee' || t.slot === 'ranged' ? T.critBonus : 0)) : 0,
+    stunRate: eff(t.stun),
+    armorPierce: t.pierce ? Math.min(0.8, r2(t.pierce + i * 0.05)) : 0,
+    usesAmmo: !!t.ammo,
+    speed: t.speed ?? 1,
+    range: t.range ?? 0,
+    durability: t.dur ? Math.round(t.dur * T.durMult) : 0,
+    def: r2((t.def ?? 0) * T.gearMult),
+    dodge: r2((t.dodge ?? 0) * T.gearMult),
+    regen: r2((t.regen ?? 0) * T.gearMult),
+    fire: t.slot === 'consumable' ? (t.fire ?? 0) : eff(t.fire),
+    bleed: eff(t.bleed),
+    heal: r2(Math.min(0.95, (t.heal ?? 0) * T.gearMult)),
+    set: setOf(t.id),
     goldPrice,
     gemPrice: Math.ceil(goldPrice / BALANCE.goldPerGem),
     sellPrice: Math.floor(goldPrice * BALANCE.sellRatio),
   };
 }
 
-export const WEAPONS: WeaponDef[] = WEAPON_TYPES.flatMap((type) =>
-  WEAPON_TIERS.map((tier, i) => build(type, tier, i)),
-);
+export const WEAPONS: WeaponDef[] = GEAR.templates.flatMap((t) => WEAPON_TIERS.map((tier, i) => build(t, tier, i)));
 
 const BY_ID: Record<string, WeaponDef> = Object.fromEntries(WEAPONS.map((w) => [w.id, w]));
 
@@ -72,12 +63,14 @@ export function getWeapon(id: string): WeaponDef {
 }
 
 export const STARTER_WEAPON_ID = 'knife_basic';
+export const isWeaponSlot = (s: GearSlot): boolean => s === 'melee' || s === 'ranged';
 
 /** Các nguồn MIỄN PHÍ để có được trang bị cấp `tier` (tính từ cấu hình thật trong balance.ts). */
 export function freeSourcesOf(tier: WeaponTier): string[] {
   const out: string[] = [];
   const t = TIERS[tier];
-  if (t.drop.weight > 0) out.push(`bản đồ (từ ngày ${t.drop.minDay})`);
+  if (t.drop.weight > 0) out.push(`công trình/bản đồ (từ ngày ${t.drop.minDay})`);
+  if (t.bossDrop.weight > 0) out.push(`trùm (từ ngày ${t.bossDrop.minDay})`);
   if (t.chestWeight > 0) out.push('rương miễn phí');
   const frag = FRAGMENTS[tier];
   if (frag) {
@@ -90,7 +83,7 @@ export function freeSourcesOf(tier: WeaponTier): string[] {
 /**
  * Kiểm tra lúc dev: trả về danh sách lỗi (rỗng = ổn).
  *  - mọi món Hiếm trở lên phải có ≥ 1 nguồn miễn phí;
- *  - giá vàng phải tăng dần theo cấp trong cùng loại vũ khí.
+ *  - giá vàng phải tăng dần theo bậc trong cùng mẫu.
  */
 export function validateFreeAccess(): string[] {
   const errors: string[] = [];
@@ -99,9 +92,31 @@ export function validateFreeAccess(): string[] {
       errors.push(`${w.id} (${TIERS[w.tier].label}) không có nguồn miễn phí – vi phạm nguyên tắc không pay-to-win.`);
     }
   }
-  for (const type of WEAPON_TYPES) {
-    const prices = WEAPON_TIERS.map((tier) => getWeapon(`${type}_${tier}`).goldPrice);
-    if (!prices.every((p, i) => i === 0 || p > prices[i - 1])) errors.push(`Giá ${type} không tăng dần theo cấp: ${prices.join(' < ')}`);
+  for (const t of GEAR.templates) {
+    const prices = WEAPON_TIERS.map((tier) => getWeapon(`${t.id}_${tier}`).goldPrice);
+    if (!prices.every((p, i) => i === 0 || p > prices[i - 1])) errors.push(`Giá ${t.id} không tăng dần theo bậc: ${prices.join(' < ')}`);
   }
   return errors;
 }
+
+/** Mô tả ngắn các chỉ số của món (dùng cho cửa hàng/xưởng/kho). */
+export function gearStatParts(w: WeaponDef): string[] {
+  const p: string[] = [];
+  const pc = (x: number) => `${Math.round(x * 100)}%`;
+  if (w.atk) p.push(w.slot === 'consumable' ? `Sát thương ${w.atk}` : `ATK ${w.atk}`);
+  if (w.heal) p.push(`Hồi ${pc(w.heal)} máu`);
+  if (w.def) p.push(`Giáp ${pc(w.def)}`);
+  if (w.dodge) p.push(`Né ${pc(w.dodge)}`);
+  if (w.regen) p.push(`Hồi ${pc(w.regen)}/kill`);
+  if (w.critRate) p.push(`Chí mạng ${pc(w.critRate)}`);
+  if (w.slot === 'melee' || w.slot === 'ranged') p.push(`Tốc ${w.speed}`, `Tầm ${w.range}`);
+  if (w.stunRate) p.push(`Choáng ${pc(w.stunRate)}`);
+  if (w.fire) p.push(`🔥 ${pc(w.fire)}`);
+  if (w.bleed) p.push(`🩸 ${pc(w.bleed)}`);
+  if (w.armorPierce) p.push(`Xuyên giáp ${pc(w.armorPierce)}`);
+  if (w.durability) p.push(`Bền ${w.durability}`);
+  if (w.usesAmmo) p.push('Tốn 1 đạn/phát');
+  if (w.set) p.push(`Bộ ${GEAR.sets[w.set].name}`);
+  return p;
+}
+export const gearBrief = (w: WeaponDef): string => `${TIER_INFO[w.tier].label} · ${gearStatParts(w).slice(0, 4).join(' · ')}`;

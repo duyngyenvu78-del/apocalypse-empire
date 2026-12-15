@@ -4,7 +4,8 @@ import { chance, randInt, type Rng, seededRng, weightedPick } from '@/core/rng';
 import { MONSTERS } from '@/data/monsters';
 import { addResources, addWeapon, maxHp } from '@/core/stateUtils';
 import type { GameState, WorldReport, WorldState } from '@/core/types';
-import { getWeapon } from '@/data/weapons';
+import { fxRadioTrip } from './buildings';
+import { combatOf } from './gear';
 import { ZONES } from '@/core/balance';
 import { POI_KIND, type Poi, WORLD, idx, zoneAt, zoneIndexAt } from '@/data/worldMap';
 import { rollWeaponDrop } from './expedition';
@@ -59,7 +60,7 @@ export const poiInMyTerritory = (s: GameState, p: Poi): boolean => inMyTerritory
 
 export const distanceOf = (p: Poi): number => Math.hypot(p.x - WORLD.home.x, p.y - WORLD.home.y);
 /** `mine`: điểm nằm trong lãnh thổ liên minh của bạn → đi nhanh hơn. */
-export const tripSec = (p: Poi, mine = false): number => Math.max(W.minSec, Math.round(distanceOf(p) * W.secPerCell * (mine ? 1 - TERRITORY.tripCut : 1)));
+export const tripSec = (p: Poi, mine = false, radio = 0): number => Math.max(W.minSec, Math.round(distanceOf(p) * W.secPerCell * (mine ? 1 - TERRITORY.tripCut : 1) * (1 - radio)));
 export const tripEnergy = (p: Poi): number => W.energyCost + Math.floor(distanceOf(p) / W.farDistance);
 export const dangerOf = (p: Poi, day: number): number => POI_KIND[p.kind].danger * zoneAt(p.x, p.y).danger * (1 + W.dangerPerDay * (day - 1));
 export const skullsOf = (danger: number): number => Math.max(1, Math.min(5, Math.round(danger * 1.3)));
@@ -82,15 +83,6 @@ export function guardiansOf(p: Poi, day: number): Guardian[] {
 export const isExplored = (w: WorldState, x: number, y: number): boolean => w.explored.includes(idx(x, y));
 export const isSeen = (w: WorldState, x: number, y: number): boolean => w.seen.includes(idx(x, y));
 
-export const towerCost = (w: WorldState): number | null => W.towerGold[w.tower] ?? null;
-export function upgradeTower(s: GameState): Result {
-  const c = towerCost(s.world);
-  if (c === null) return fail('Tháp quan sát đã tối đa.');
-  if (s.gold < c) return fail('Không đủ Xu.');
-  const tower = s.world.tower + 1;
-  const r = W.revealHome + tower * W.towerRadius;
-  return ok({ ...s, gold: s.gold - c, world: { ...s.world, tower, ...revealAll({ ...s.world, tower }, WORLD.home.x, WORLD.home.y, r) } }, `🗼 Tháp quan sát cấp ${tower}!`);
-}
 
 /** Trinh sát: tốn năng lượng, mở khám phá một vùng ngay rìa vùng đã biết theo hướng chọn (0–7, bắt đầu từ Bắc, xoay thuận). */
 export function scout(s: GameState, dir: number): Result {
@@ -123,7 +115,7 @@ export function startTrip(s: GameState, poi: Poi, now = Date.now(), squad: strin
   if (stockOf(s.world, poi, now).left <= 0) return fail('Điểm này đã cạn, hãy chờ hồi.');
   const cost = tripEnergy(poi);
   if (s.energy < cost) return fail(`Cần ${cost} ⚡ năng lượng.`);
-  const sec = tripSec(poi, poiInMyTerritory(s, poi));
+  const sec = tripSec(poi, poiInMyTerritory(s, poi), fxRadioTrip(s));
   return ok({ ...s, energy: s.energy - cost, stats: { ...s.stats, trips: s.stats.trips + 1 }, world: { ...s.world, report: null, march: { poiId: poi.id, startedAt: now, endsAt: now + sec * 1000, ...(squad.length ? { squad: squad.slice(0, 4) } : {}) } } });
 }
 
@@ -136,7 +128,7 @@ export function finishTrip(s: GameState, poi: Poi, now = Date.now(), rng: Rng = 
   const danger = dangerOf(poi, s.day);
   const fights = fightsOf(danger);
   const threat = W.threatBase * danger;
-  const winP = Math.max(0.1, Math.min(0.95, 0.5 + (getWeapon(s.equipped).atk - threat) / (2 * threat) + 0.07 * (m.squad?.length ?? 0)));
+  const winP = Math.max(0.1, Math.min(0.95, 0.5 + (combatOf(s).weapon.atk * (1 + combatOf(s).def) - threat) / (2 * threat) + 0.07 * (m.squad?.length ?? 0)));
 
   let wins = 0, hpLost = 0;
   for (let i = 0; i < fights; i++) {
