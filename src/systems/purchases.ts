@@ -20,6 +20,9 @@ export function applyPurchase(s: GameState, r: Extract<PurchaseResult, { status:
     const sp = STARTER_PACK;
     return ok({ ...s, gems: s.gems + sp.gems, gold: s.gold + sp.gold, resources: addResources(s.resources, sp.items), iap: { ...s.iap, starter: true } }, `🎁 ${sp.name}: +${sp.gems} 💎 +${sp.gold} 🪙${tag}`);
   }
-  const g = 'gems' in p && 'bonus' in p ? p.gems + p.bonus : 0;
-  return ok({ ...s, gems: s.gems + g }, `+${g} 💎${tag}`);
+  const base = 'gems' in p && 'bonus' in p ? p.gems + p.bonus : 0;
+  // Lần mua đầu tiên của mỗi gói kim cương: nhận thưởng gấp đôi.
+  const first = !(s.iap.firstBuy ?? []).includes(p.id);
+  const g = first ? base * 2 : base;
+  return ok({ ...s, gems: s.gems + g, iap: { ...s.iap, firstBuy: first ? [...(s.iap.firstBuy ?? []), p.id] : s.iap.firstBuy } }, `+${g} 💎${first ? ' (×2 lần đầu!)' : ''}${tag}`);
 }

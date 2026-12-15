@@ -1,3 +1,4 @@
+import { RESOURCES } from '@/data/resources';
 import { OUTFITS, getCharacter, outfitCost, outfitMinLevel } from '@/data/characters';
 import { featureLockError, playerLevel } from '@/systems/progress';
 import { GEAR, TIERS, TIER_ORDER } from '@/core/balance';
@@ -7,7 +8,17 @@ import { COSMETIC_PRICE } from '@/core/balance';
 import { byKind, priceOf, type Cosmetic } from '@/data/cosmetics';
 import { Avatar } from '../components/Avatar';
 import { Character3D } from '../components/Character3D';
-import { AD_DEFS, FREE_CHEST, GEAR_OFFERS, GEM_OFFERS, GOLD_OFFERS, type ShopOffer } from '@/data/shop';
+import { AD_DEFS, FEATURED_OFFERS, FREE_CHEST, GEAR_OFFERS, GEM_OFFERS, GOLD_OFFERS, type ShopOffer } from '@/data/shop';
+import { CHESTS, IDLE_BOOST } from '@/core/balance';
+import { GEM_PACKS } from '@/data/topup';
+import { RAIDS, type RaidKind } from '@/data/raids';
+import { POI_KIND } from '@/data/worldMap';
+import { chestOdds, pityLeft } from '@/systems/chests';
+import { idleBoostLeft } from '@/systems/idle';
+import { limitLeft } from '@/systems/economy';
+import { useUiStore } from '@/store/uiStore';
+import { Modal } from '../components/Modal';
+import { fmtDur } from '../format';
 import { useActions, useGame } from '@/store/gameStore';
 import { chestStatus } from '@/systems/ads';
 import { fmt } from '../format';
@@ -34,6 +45,93 @@ function OfferRow({ o }: { o: ShopOffer }) {
         {lock ? `🔒 Cấp ${lock}` : <Money kind={o.currency === 'gold' ? 'gold' : 'gem'} value={fmt(price)} />}
       </button>
     </div>
+  );
+}
+
+function OfferCard({ o, onPreview }: { o: ShopOffer; onPreview?: () => void }) {
+  const g = useGame((s) => s);
+  const act = useActions();
+  const price = o.currency === 'gems' ? gemOfferPrice(g, o) : o.price;
+  const left = limitLeft(g, o);
+  const can = left > 0 && (o.currency === 'gold' ? g.gold : g.gems) >= price;
+  const chest = o.reward.kind === 'chest' ? o.reward.chest : null;
+  const money = <Money kind={o.currency === 'gold' ? 'gold' : 'gem'} value={fmt(price)} />;
+  return (
+    <div className={`shop-card ${o.tag?.tone ?? ''}`} style={chest ? { borderColor: CHESTS[chest].color } : undefined}>
+      {o.tag && <span className={`shop-tag ${o.tag.tone}`}>{o.tag.text}</span>}
+      <div className="sc-ico" style={chest ? { filter: `drop-shadow(0 0 10px ${CHESTS[chest].color})` } : undefined}><Glyph g={o.icon} size={44} /></div>
+      <b className="sc-name">{o.name}</b>
+      <div className="muted small sc-desc">{o.desc}</div>
+      {chest && <div className="small" style={{ color: 'var(--accent)' }}>🛡️ Bảo hiểm: chắc chắn đồ hiếm trong {pityLeft(g, chest)} lần mở</div>}
+      {o.limit && <div className="muted small">{o.limit.per === 'once' ? (left > 0 ? 'Mua 1 lần duy nhất' : 'Đã mua') : `Còn ${left}/${o.limit.n} lượt hôm nay`}</div>}
+      <div className="sc-foot">
+        {onPreview && <button className="btn sm ghost" onClick={onPreview}>👁 Xem</button>}
+        <button className={`btn sm grow ${o.currency === 'gold' ? 'gold' : 'gem'}`} disabled={!can} onClick={() => act.buy(o)}>
+          {left <= 0 ? 'Hết lượt' : <>{o.was && <s className="was">{fmt(o.was)}</s>} {money}</>}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ChestPreview({ o, onClose }: { o: ShopOffer; onClose: () => void }) {
+  const g = useGame((s) => s);
+  if (o.reward.kind !== 'chest') return null;
+  const def = CHESTS[o.reward.chest];
+  const odds = chestOdds(def.id);
+  const bonus = [def.bonus.gold ? `🪙 ${def.bonus.gold}` : '', ...Object.entries(def.bonus.resources).map(([k, n]) => `${RESOURCES[k as keyof typeof RESOURCES].icon} ${n}`)].filter(Boolean).join('  ');
+  return (
+    <Modal title={`${def.icon} ${def.name}`} onClose={onClose}>
+      <p className="muted small">Mỗi lần mở nhận 1 trang bị theo tỉ lệ dưới đây + quà kèm theo.</p>
+      {odds.map((x) => (
+        <div key={x.tier} className="odds-row">
+          <span style={{ color: TIERS[x.tier].color, width: 92, fontWeight: 800 }}>{TIERS[x.tier].label}</span>
+          <div className="odds-bar"><i style={{ width: `${x.pct}%`, background: TIERS[x.tier].color }} /></div>
+          <b>{x.pct < 1 ? x.pct.toFixed(1) : Math.round(x.pct)}%</b>
+        </div>
+      ))}
+      <div className="card" style={{ marginTop: 10 }}>🎁 Quà kèm mỗi lần: <b>{bonus}</b></div>
+      {def.guarantee && <div className="card">🛡️ <b>Bảo hiểm mở rương:</b> sau {def.guarantee.every} lần mở không ra {TIERS[def.guarantee.tier].label} trở lên, lần thứ {def.guarantee.every} chắc chắn ra. Bạn còn <b>{pityLeft(g, def.id)}</b> lần mở tới mốc bảo hiểm.</div>}
+      <button className="btn ghost block" onClick={onClose}>Đóng</button>
+    </Modal>
+  );
+}
+
+/** Vé & Thẻ của bạn: dùng vé càn quét ngay trong cửa hàng. */
+function Inventory() {
+  const g = useGame((s) => s);
+  const act = useActions();
+  const boost = idleBoostLeft(g);
+  const cleared = (Object.keys(RAIDS) as RaidKind[]).filter((k) => (g.raidClears[k] ?? 0) > 0);
+  return (
+    <div className="card">
+      <div className="row between"><b>🎒 Kho vé & thẻ</b><span className="chip">🎟️ {g.shop.sweep}</span></div>
+      <div className="muted small" style={{ margin: '4px 0 8px' }}>⏱️ Thẻ Treo ×{IDLE_BOOST.mult}: {boost > 0 ? `đang chạy, còn ${fmtDur(boost)}` : 'chưa kích hoạt (mua là kích hoạt ngay)'}</div>
+      {cleared.length === 0 ? <div className="muted small">Chinh phục một công trình (Bản đồ → Tiêu diệt Zombie) để dùng Vé càn quét.</div> : (
+        <div className="chips">{cleared.map((k) => <button key={k} className="btn sm" disabled={g.shop.sweep < 1} onClick={() => act.sweep(k)}>{POI_KIND[k].icon} Càn quét {POI_KIND[k].label}</button>)}</div>
+      )}
+    </div>
+  );
+}
+
+function DealsTab() {
+  const g = useGame((s) => s);
+  const [prev, setPrev] = useState<ShopOffer | null>(null);
+  const setTopup = useUiStore((s) => s.setTopupOpen);
+  const chests = FEATURED_OFFERS.filter((o) => o.reward.kind === 'chest'), packs = FEATURED_OFFERS.filter((o) => o.reward.kind !== 'chest');
+  return (
+    <>
+      <div className="deal-banner" onClick={() => setTopup(true)}>
+        <div><b>💎 Nạp Kim cương – ×2 lần nạp đầu!</b><div className="small">Mỗi gói nhận gấp đôi ở lần mua đầu tiên{GEM_PACKS.every((p) => (g.iap.firstBuy ?? []).includes(p.id)) ? ' (đã nhận hết)' : ''}</div></div>
+        <span className="shop-tag hot">Chạm để xem</span>
+      </div>
+      <Inventory />
+      <h2 className="section">🎁 Rương trang bị</h2>
+      <div className="shop-grid">{chests.map((o) => <OfferCard key={o.id} o={o} onPreview={() => setPrev(o)} />)}</div>
+      <h2 className="section">🧰 Gói tiếp tế & tiện ích</h2>
+      <div className="shop-grid">{packs.map((o) => <OfferCard key={o.id} o={o} />)}</div>
+      {prev && <ChestPreview o={prev} onClose={() => setPrev(null)} />}
+    </>
   );
 }
 
@@ -175,17 +273,20 @@ function DecorTab() {
 }
 
 export function ShopScreen() {
-  const [tab, setTab] = useState<'gold' | 'gems' | 'gear' | 'decor' | 'ads'>('gold');
+  const [tab, setTab] = useState<'deals' | 'gold' | 'gems' | 'gear' | 'decor' | 'ads'>('deals');
   return (
     <>
       <div className="seg">
+        <button className={tab === 'deals' ? 'on' : ''} onClick={() => setTab('deals')}>🔥 Ưu đãi</button>
         <button className={tab === 'gold' ? 'on' : ''} onClick={() => setTab('gold')}><Icon name="gold" size={15} /> Vàng</button>
         <button className={tab === 'gems' ? 'on' : ''} onClick={() => setTab('gems')}><Icon name="gem" size={15} /> Kim cương</button>
         <button className={tab === 'gear' ? 'on' : ''} onClick={() => setTab('gear')}>⚔️ Trang bị</button>
         <button className={tab === 'decor' ? 'on' : ''} onClick={() => setTab('decor')}>🎨 Trang trí</button>
         <button className={tab === 'ads' ? 'on' : ''} onClick={() => setTab('ads')}>🎁 Rương</button>
       </div>
-      {tab === 'ads' ? (
+      {tab === 'deals' ? (
+        <DealsTab />
+      ) : tab === 'ads' ? (
         <AdsTab />
       ) : tab === 'gear' ? (
         <GearShop />

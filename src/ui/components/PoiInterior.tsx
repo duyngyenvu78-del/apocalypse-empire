@@ -36,7 +36,7 @@ export function PoiInterior({ poi, arrived, onEnter, onClose }: Props) {
   const skulls = skullsOf(dangerOf(poi, day));
 
   const invite = () => {
-    if (!allianceId) { toast('Bạn chưa có liên minh. Vào tab Xã hội để lập hoặc gia nhập.', 'error'); return; }
+    if (!allianceId) { toast('Bạn chưa có liên minh. Vào tab BXH để lập hoặc gia nhập.', 'error'); return; }
     const rewards = loot.map((r) => r.icon).join('') + (def.gold[1] > 0 ? '🪙' : '') + (def.weaponDropChance >= 0.08 ? '⚔️' : '');
     const text = `${CHAT.invitePrefix} ${poi.icon ?? def.icon} ${poi.name} Lv${poi.level} (${zone.name}) · ${total} quái · thưởng ${rewards}. Ai đi cùng?`;
     const me: ChatIdentity = { playerId: profile.playerId, name: profile.name, frameId: cos.frame, characterId: charId, level: bestDay, role: allianceId.startsWith('me_') ? 'Chỉ huy' : 'Thành viên' };

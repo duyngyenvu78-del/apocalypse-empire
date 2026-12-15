@@ -1,4 +1,4 @@
-import { BALANCE, FRAGMENT_DROP, IDLE, TIERS, bLv, levelOfXp, rewardScale } from '@/core/balance';
+import { BALANCE, FRAGMENT_DROP, IDLE, IDLE_BOOST, TIERS, bLv, levelOfXp, rewardScale } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { addResources } from '@/core/stateUtils';
 import type { GameState, ResourceId, Resources } from '@/core/types';
@@ -61,10 +61,14 @@ export function idleSync(s: GameState, now = Date.now()): { state: GameState; ga
   const i = s.idle;
   if (!i) return { state: s, gapMs: 0 };
   const gap = Math.max(0, now - i.lastSeen);
-  const banked = Math.min(idleCapMs(s), i.banked + gap);
+  // Thẻ tăng tốc: phần thời gian trùng với hiệu lực thẻ được nhân hệ số.
+  const boosted = Math.max(0, Math.min(now, s.shop.idleBoostUntil) - i.lastSeen);
+  const banked = Math.min(idleCapMs(s), i.banked + gap + boosted * (IDLE_BOOST.mult - 1));
   return { state: { ...s, idle: { ...i, banked, lastSeen: now } }, gapMs: gap };
 }
 
+/** Thời gian còn lại (ms) của thẻ tăng tốc Treo. */
+export const idleBoostLeft = (s: GameState, now = Date.now()): number => Math.max(0, s.shop.idleBoostUntil - now);
 export const idleBanked = (s: GameState): number => s.idle?.banked ?? 0;
 export const idleFull = (s: GameState): boolean => !!s.idle && s.idle.banked >= idleCapMs(s) - 1000;
 export const idlePending = (s: GameState): IdleReward | null => {

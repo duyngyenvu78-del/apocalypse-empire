@@ -23,8 +23,8 @@ export function craft(s: GameState, recipeId: string): Result {
   if (!hasResources(s.resources, cost)) return fail('Không đủ nguyên liệu.');
   const paid = addResources(s.resources, cost, -1);
   if (r.output.kind === 'weapon') {
-    return ok({ ...s, resources: paid, weapons: addWeapon(s.weapons, r.output.weaponId) }, `Đã chế tạo ${getWeapon(r.output.weaponId).name}!`);
+    return ok({ ...s, resources: paid, stats: { ...s.stats, crafts: s.stats.crafts + 1 }, weapons: addWeapon(s.weapons, r.output.weaponId) }, `Đã chế tạo ${getWeapon(r.output.weaponId).name}!`);
   }
   const { resourceId, amount } = r.output;
-  return ok({ ...s, resources: addResources(paid, { [resourceId]: amount }) }, `Chế tạo ${RESOURCES[resourceId].icon} ×${amount}`);
+  return ok({ ...s, stats: { ...s.stats, crafts: s.stats.crafts + 1 }, resources: addResources(paid, { [resourceId]: amount }) }, `Chế tạo ${RESOURCES[resourceId].icon} ×${amount}`);
 }

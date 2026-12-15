@@ -16,6 +16,7 @@ import { MapScreen } from '../screens/MapScreen';
 import { ShopScreen } from '../screens/ShopScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
 import { QuestsScreen, useClaimableQuests } from '../screens/QuestsScreen';
+import { ChestReveal } from '../components/ChestReveal';
 import { SocialScreen } from '../screens/SocialScreen';
 import { IdleScreen } from '../screens/IdleScreen';
 import { IdlePopup } from '../components/IdlePopup';
@@ -43,7 +44,7 @@ const TABS: { id: TabId; icon: IconName; label: string }[] = [
   { id: 'quests', icon: 'quest', label: 'Nhiệm vụ' },
   { id: 'inventory', icon: 'bag', label: 'Túi đồ' },
   { id: 'shop', icon: 'shop', label: 'Cửa hàng' },
-  { id: 'social', icon: 'trophy', label: 'Xã hội' },
+  { id: 'social', icon: 'trophy', label: 'BXH' },
 ];
 
 /** Áp dụng cài đặt ngay lên <html> (CSS đọc data-attr) – đồ họa, chuyển động, cỡ chữ, nút, tay trái, gợi ý. */
@@ -221,6 +222,7 @@ export function AppShell() {
       <IdlePopup />
       <EnergyModal />
       <TopupModal />
+      <ChestReveal />
       <NightReportModal />
       <DaySplash />
       <LevelUpOverlay />

@@ -19,7 +19,7 @@ export function SquadPicker({ poi, onGo, onCancel }: { poi: Poi; onGo: (squad: s
     <Modal title={`${poi.icon ?? def.icon} ${poi.name}: chọn đoàn`} onClose={onCancel}>
       <button className={`btn block ${ids.length === 0 ? 'primary' : ''}`} onClick={() => setIds([])}>🧍 Solo (1 người)</button>
       <p className="muted small">Hoặc rủ đồng đội liên minh đang online đi cùng:</p>
-      {!allianceId && <p className="small">Bạn chưa có liên minh. Vào tab Xã hội để lập hoặc gia nhập.</p>}
+      {!allianceId && <p className="small">Bạn chưa có liên minh. Vào tab BXH để lập hoặc gia nhập.</p>}
       <div className="col" style={{ gap: 6 }}>
         {roster.map((m) => (
           <button key={m.id} className={`btn block ${ids.includes(m.id) ? 'primary' : ''}`} disabled={!m.online} onClick={() => toggle(m.id)}

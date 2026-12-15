@@ -1,4 +1,4 @@
-import { BALANCE, WEAR_SLOTS } from '@/core/balance';
+import { BALANCE, CHESTS, WEAR_SLOTS, maxHpOf } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { addResources, addWeapon } from '@/core/stateUtils';
 import type { GameState, ResourceId, WearSlot } from '@/core/types';
@@ -7,12 +7,27 @@ import type { ShopOffer } from '@/data/shop';
 import { getWeapon, isWeaponSlot } from '@/data/weapons';
 import { buyGemRestore } from './energy';
 import { playerLevel } from './progress';
+import { dayKeyOf } from './clock';
+import { openChest, type Drop } from './chests';
+import type { ChestId } from '@/core/balance';
 
-export function buyOffer(s: GameState, offer: ShopOffer): Result {
+/** Kết quả mua; hàng mở rương kèm danh sách đồ rơi để UI hiện hiệu ứng. */
+export type BuyResult = Result & { drops?: Drop[]; chest?: ChestId };
+
+/** Số lượt đã mua hôm nay của một ưu đãi giới hạn ngày. */
+export const boughtToday = (s: GameState, id: string, now = Date.now()): number => (s.shop.date === dayKeyOf(now) ? s.shop.bought[id] ?? 0 : 0);
+/** Còn mua được không (theo giới hạn ngày / một lần). */
+export function limitLeft(s: GameState, o: ShopOffer, now = Date.now()): number {
+  if (!o.limit) return Infinity;
+  return o.limit.per === 'once' ? (s.shop.once.includes(o.id) ? 0 : 1) : Math.max(0, o.limit.n - boughtToday(s, o.id, now));
+}
+
+export function buyOffer(s: GameState, offer: ShopOffer, rng: () => number = Math.random, now = Date.now()): BuyResult {
   // Hồi năng lượng/máu bằng kim cương: một đường mua duy nhất (systems/energy.ts).
   if (offer.reward.kind === 'energy') return buyGemRestore(s, 'energy');
   if (offer.reward.kind === 'fullHeal') return buyGemRestore(s, 'heal');
   if (offer.gear && playerLevel(s) < offer.gear.minLevel) return fail(`🔒 Mở mua ở Cấp ${offer.gear.minLevel}.`);
+  if (limitLeft(s, offer, now) <= 0) return fail(offer.limit?.per === 'once' ? 'Chỉ mua được một lần.' : 'Hết lượt mua hôm nay. Quay lại vào ngày mai!');
   const balance = offer.currency === 'gold' ? s.gold : s.gems;
   if (balance < offer.price) return fail(offer.currency === 'gold' ? 'Không đủ Vàng.' : 'Không đủ Kim cương.');
   let next: GameState = {
@@ -20,6 +35,10 @@ export function buyOffer(s: GameState, offer: ShopOffer): Result {
     gold: offer.currency === 'gold' ? s.gold - offer.price : s.gold,
     gems: offer.currency === 'gems' ? s.gems - offer.price : s.gems,
   };
+  if (offer.limit) {
+    const date = dayKeyOf(now), bought = s.shop.date === date ? s.shop.bought : {};
+    next = { ...next, shop: { ...next.shop, date, bought: { ...bought, [offer.id]: (bought[offer.id] ?? 0) + 1 }, once: offer.limit.per === 'once' ? [...next.shop.once, offer.id] : next.shop.once } };
+  }
   const r = offer.reward;
   switch (r.kind) {
     case 'resources':
@@ -31,6 +50,22 @@ export function buyOffer(s: GameState, offer: ShopOffer): Result {
     case 'gold':
       next = { ...next, gold: next.gold + r.amount };
       break;
+    case 'chest': {
+      const drops: Drop[] = [];
+      for (let i = 0; i < (r.count ?? 1); i++) { const o = openChest(next, r.chest, rng); next = o.state; drops.push(...o.drops); }
+      return { ...ok(next, `Đã mở ${CHESTS[r.chest].name}${(r.count ?? 1) > 1 ? ` ×${r.count}` : ''}!`), drops, chest: r.chest };
+    }
+    case 'bundle': {
+      const b = r;
+      next = {
+        ...next,
+        gold: next.gold + (b.gold ?? 0),
+        resources: b.items ? addResources(next.resources, b.items) : next.resources,
+        hp: b.heal ? maxHpOf(next.day) : next.hp,
+        shop: { ...next.shop, sweep: next.shop.sweep + (b.sweep ?? 0), idleBoostUntil: b.boostH ? Math.max(now, next.shop.idleBoostUntil) + b.boostH * 3600_000 : next.shop.idleBoostUntil },
+      };
+      break;
+    }
   }
   return ok(next, `Đã mua ${offer.name}`);
 }

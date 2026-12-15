@@ -147,7 +147,7 @@ export function ChatPanel({ compact = false }: { compact?: boolean }) {
       {ch === 'friend' ? (
         <FriendChat me={me} />
       ) : !thread ? (
-        <p className="muted" style={{ textAlign: 'center', padding: 16 }}>Bạn chưa có liên minh. Vào tab Xã hội → Liên minh để lập hoặc gia nhập.</p>
+        <p className="muted" style={{ textAlign: 'center', padding: 16 }}>Bạn chưa có liên minh. Vào tab BXH → Liên minh để lập hoặc gia nhập.</p>
       ) : (
         <>
           <MessageList msgs={msgs} meId={playerId} />

@@ -413,22 +413,84 @@ export const FRAGMENT_DROP = {
   chestEpic: 1, // mỗi Rương miễn phí tặng thêm mảnh Sử thi
 };
 
-/* ============================ NHIỆM VỤ HẰNG NGÀY ============================ */
-export type QuestMetric = 'kills' | 'expeditions' | 'harvest' | 'days';
+/* ============================ RƯƠNG (thưởng nhiệm vụ & cửa hàng) ============================ */
+export type ChestId = 'daily' | 'epic' | 'legend';
+export interface ChestDef {
+  id: ChestId; name: string; icon: string; color: string;
+  /** Trọng số rớt bậc trang bị (chỉ bậc có mặt trong bảng mới rớt). */
+  tiers: Partial<Record<WeaponTier, number>>;
+  /** Bảo hiểm: sau `every` lần mở liên tiếp không ra bậc ≥ `tier` thì lần thứ `every` chắc chắn ra bậc đó trở lên. */
+  guarantee?: { tier: WeaponTier; every: number };
+  /** Quà kèm theo mỗi lần mở. */
+  bonus: { gold?: number; resources: Partial<Record<ResourceId, number>> };
+}
+export const CHESTS: Record<ChestId, ChestDef> = {
+  daily: { id: 'daily', name: 'Rương Tiếp Tế', icon: '📦', color: '#9aa39a', tiers: { basic: 50, intermediate: 35, advanced: 13, rare: 2 }, bonus: { gold: 120, resources: { ammo: 8, medicine: 1 } } },
+  epic: { id: 'epic', name: 'Rương Sử Thi', icon: '🎁', color: '#b569e0', tiers: { intermediate: 30, advanced: 55, rare: 14, mythic: 1 }, guarantee: { tier: 'rare', every: 10 }, bonus: { resources: { fragEpic: 3, ammo: 12, medicine: 2 } } },
+  legend: { id: 'legend', name: 'Rương Huyền Thoại', icon: '👑', color: '#e0a526', tiers: { advanced: 35, rare: 55, mythic: 10 }, guarantee: { tier: 'mythic', every: 8 }, bonus: { resources: { fragLegend: 3, fragEpic: 4, medicine: 3 } } },
+};
+
+/* ============================ NHIỆM VỤ: NGÀY / TUẦN / THÀNH TỰU ============================ */
+/** Chỉ số tăng dần theo thời gian (suy ra từ chênh lệch state): dùng cho nhiệm vụ ngày & tuần. */
+export type QuestMetric = 'kills' | 'expeditions' | 'harvest' | 'days' | 'raids' | 'upgrades' | 'spend' | 'crafts' | 'nights';
+export interface QuestReward { gold?: number; gems?: number; resources?: Partial<Record<ResourceId, number>>; chest?: ChestId }
 export interface QuestDef {
   id: string;
   title: string;
   icon: string;
   metric: QuestMetric;
   target: number;
-  reward: { gold?: number; gems?: number; resources?: Partial<Record<ResourceId, number>> };
+  reward: QuestReward;
 }
+/** Nhiệm vụ NGÀY (làm mới 0h). Giữ tên QUESTS vì shop/audit dùng. */
 export const QUESTS: QuestDef[] = [
-  { id: 'q_kills', title: 'Hạ gục 15 zombie', icon: '🧟', metric: 'kills', target: 15, reward: { gold: 120 } },
+  { id: 'q_kills', title: 'Hạ gục 20 zombie', icon: '🧟', metric: 'kills', target: 20, reward: { gold: 120 } },
   { id: 'q_expeditions', title: 'Hoàn thành 2 chuyến đi', icon: '🗺️', metric: 'expeditions', target: 2, reward: { gold: 80, resources: { fragEpic: 2 } } },
-  { id: 'q_harvest', title: 'Thu hoạch 2 ô đất', icon: '🌾', metric: 'harvest', target: 2, reward: { gems: 2 } },
+  { id: 'q_raids', title: 'Hạ Trùm công trình 1 lần', icon: '💀', metric: 'raids', target: 1, reward: { gold: 200, resources: { fragLegend: 1 } } },
+  { id: 'q_upgrade', title: 'Nâng cấp nhà / rào / công trình 1 lần', icon: '🏠', metric: 'upgrades', target: 1, reward: { gold: 100, resources: { wood: 6, scrap: 6 } } },
+  { id: 'q_harvest', title: 'Thu hoạch 3 ô đất', icon: '🌾', metric: 'harvest', target: 3, reward: { gems: 2 } },
+  { id: 'q_spend', title: 'Tiêu 600 Vàng', icon: '🪙', metric: 'spend', target: 600, reward: { resources: { medicine: 2, ammo: 10 } } },
+  { id: 'q_craft', title: 'Chế tạo 2 vật phẩm', icon: '🛠️', metric: 'crafts', target: 2, reward: { gold: 100, resources: { cloth: 4 } } },
   { id: 'q_survive', title: 'Sống sót thêm 1 ngày', icon: '🌙', metric: 'days', target: 1, reward: { resources: { fragLegend: 1, medicine: 1 } } },
 ];
+/** Mốc rương thưởng ngày: số nhiệm vụ ngày đã HOÀN THÀNH để mở. */
+export const DAILY_MILESTONES: { at: number; icon: string; reward: QuestReward }[] = [
+  { at: 2, icon: '🪙', reward: { gold: 200 } },
+  { at: 4, icon: '💎', reward: { gems: 3, resources: { medicine: 2 } } },
+  { at: 6, icon: '📦', reward: { chest: 'daily' } },
+  { at: 8, icon: '🎁', reward: { gems: 5, chest: 'daily' } },
+];
+/** Nhiệm vụ TUẦN (làm mới thứ Hai): mốc lớn, thưởng Kim cương & Rương. */
+export const WEEKLY_QUESTS: QuestDef[] = [
+  { id: 'w_kills', title: 'Hạ gục 250 zombie', icon: '🧟', metric: 'kills', target: 250, reward: { gems: 6, chest: 'daily' } },
+  { id: 'w_expeditions', title: 'Hoàn thành 12 chuyến đi', icon: '🗺️', metric: 'expeditions', target: 12, reward: { gems: 8, resources: { fragEpic: 6 } } },
+  { id: 'w_raids', title: 'Hạ Trùm công trình 6 lần', icon: '💀', metric: 'raids', target: 6, reward: { gems: 10, chest: 'epic' } },
+  { id: 'w_upgrades', title: 'Nâng cấp căn cứ 8 lần', icon: '🏗️', metric: 'upgrades', target: 8, reward: { gems: 6, chest: 'daily' } },
+  { id: 'w_harvest', title: 'Thu hoạch 30 ô đất', icon: '🌾', metric: 'harvest', target: 30, reward: { gems: 5, resources: { food: 20 } } },
+  { id: 'w_spend', title: 'Tiêu 8.000 Vàng', icon: '💰', metric: 'spend', target: 8000, reward: { gems: 8, resources: { fragLegend: 3 } } },
+  { id: 'w_craft', title: 'Chế tạo 12 vật phẩm', icon: '🛠️', metric: 'crafts', target: 12, reward: { gems: 6, chest: 'daily' } },
+  { id: 'w_nights', title: 'Sống sót 5 đêm', icon: '🌙', metric: 'nights', target: 5, reward: { gems: 10, chest: 'epic' } },
+];
+/** Chỉ số vĩnh viễn cho Thành tựu (đọc thẳng từ state, không cần theo dõi). */
+export type AchMetric = 'kills' | 'expeditions' | 'raids' | 'bestDay' | 'level' | 'crafts' | 'plants' | 'struct';
+export interface AchDef { id: string; title: string; icon: string; metric: AchMetric; target: number; reward: QuestReward }
+const ach = (metric: AchMetric, icon: string, label: (n: number) => string, steps: [number, QuestReward][]): AchDef[] =>
+  steps.map(([target, reward]) => ({ id: `a_${metric}_${target}`, title: label(target), icon, metric, target, reward }));
+export const ACHIEVEMENTS: AchDef[] = [
+  ...ach('kills', '🧟', (n) => `Hạ gục ${n.toLocaleString('vi-VN')} zombie`, [[100, { gold: 300 }], [500, { gems: 5, gold: 800 }], [2000, { gems: 12, chest: 'daily' }], [10000, { gems: 30, chest: 'epic' }]]),
+  ...ach('raids', '💀', (n) => `Chinh phục công trình ${n} lần`, [[1, { gold: 400 }], [5, { gems: 5 }], [20, { gems: 12, chest: 'daily' }], [50, { gems: 30, chest: 'epic' }]]),
+  ...ach('bestDay', '📅', (n) => `Sống sót tới Ngày ${n}`, [[5, { gold: 300 }], [15, { gems: 6 }], [30, { gems: 15, chest: 'daily' }], [60, { gems: 40, chest: 'legend' }]]),
+  ...ach('level', '⭐', (n) => `Đạt cấp người chơi ${n}`, [[5, { gold: 400 }], [10, { gems: 8 }], [20, { gems: 20, chest: 'daily' }], [30, { gems: 40, chest: 'epic' }]]),
+  ...ach('expeditions', '🗺️', (n) => `Hoàn thành ${n} chuyến đi`, [[10, { gold: 300 }], [50, { gems: 6 }], [200, { gems: 20, chest: 'daily' }]]),
+  ...ach('crafts', '🛠️', (n) => `Chế tạo ${n} vật phẩm`, [[5, { gold: 200 }], [25, { gems: 5 }], [100, { gems: 15, chest: 'daily' }]]),
+  ...ach('plants', '🌱', (n) => `Gieo ${n} cây trồng`, [[10, { gold: 200 }], [50, { gems: 4 }], [200, { gems: 12, chest: 'daily' }]]),
+  ...ach('struct', '🏰', (n) => `Tổng cấp nhà, rào & công trình đạt ${n}`, [[6, { gold: 300 }], [15, { gems: 6 }], [30, { gems: 15, chest: 'daily' }]]),
+];
+
+/** Vé càn quét công trình: dọn nhanh một công trình đã từng chinh phục (không tốn năng lượng, tính vào nhiệm vụ). */
+export const SWEEP = { rolls: 10, gold: 160, xp: 40, kills: 12 };
+/** Thẻ tăng tốc Treo: thời gian tích lũy nhân hệ số này trong lúc thẻ còn hiệu lực. */
+export const IDLE_BOOST = { mult: 2 };
 
 /* ============================ NÂNG CẤP TƯỜNG RÀO & NHÀ Ở (cấp 1-10, tức thì, vàng + vật liệu) ============================ */
 export const STRUCT = {

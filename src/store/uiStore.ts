@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { playSfx, type Sfx } from '@/audio/audio';
 import type { NightReport } from '@/systems/clock';
+import type { Reveal } from '@/systems/chests';
 import type { ChatChannel } from '@/services/remote/types';
 
 export type TabId = 'idle' | 'base' | 'map' | 'quests' | 'inventory' | 'shop' | 'social' | 'profile';
@@ -53,6 +54,9 @@ interface UiStore {
   showNightReport: (r: NightReport | null) => void;
   showDaySplash: (d: number | null) => void;
   /** Hiệu ứng lên cấp (level = cấp mới nhất, n = số cấp vừa lên). */
+  /** Hiệu ứng mở rương / nhận thưởng (null = đóng). */
+  reveal: Reveal | null;
+  showReveal: (r: Reveal | null) => void;
   levelUp: { level: number; n: number; seq: number } | null;
   showLevelUp: (level: number, n?: number) => void;
   closeLevelUp: () => void;
@@ -94,7 +98,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   sessionEnd: 0,
   endSession: () => set({
     tab: 'map', raid: null, baseSub: 'farm', toasts: [], nightReport: null, daySplash: null, idlePopup: false, topupOpen: false,
-    energyOpen: false, chatOpen: false, introOpen: false, storyOpen: false, tutorialOpen: false, levelUp: null, charOpen: false, sessionEnd: get().sessionEnd + 1,
+    energyOpen: false, chatOpen: false, introOpen: false, storyOpen: false, tutorialOpen: false, reveal: null, levelUp: null, charOpen: false, sessionEnd: get().sessionEnd + 1,
   }),
   setTab: (tab) => set({ tab }),
   setBaseSub: (baseSub) => set({ baseSub }),
@@ -107,6 +111,8 @@ export const useUiStore = create<UiStore>((set, get) => ({
   dismissToast: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
   showNightReport: (nightReport) => set({ nightReport }),
   showDaySplash: (daySplash) => set({ daySplash }),
+  reveal: null,
+  showReveal: (reveal) => set({ reveal }),
   levelUp: null,
   showLevelUp: (level, n = 1) => set({ levelUp: { level, n, seq: (get().levelUp?.seq ?? 0) + 1 } }),
   closeLevelUp: () => set({ levelUp: null }),

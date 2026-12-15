@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist, type PersistStorage } from 'zustand/middleware';
 import type { Result } from '@/core/result';
-import { BALANCE, IDLE, maxHpOf } from '@/core/balance';
+import { BALANCE, IDLE, maxHpOf, type ChestId } from '@/core/balance';
 import { addResources, createInitialState, migrateGame } from '@/core/stateUtils';
 import type { AdPlacement, BuildingId, CropId, GameState, LocationId, MachineKind, ResourceId, Settings, WearSlot } from '@/core/types';
 import type { ShopOffer } from '@/data/shop';
@@ -12,14 +12,15 @@ import { applyAdReward, adsLeft } from '@/systems/ads';
 import { craft } from '@/systems/crafting';
 import { buyAllianceItem } from '@/systems/allianceShop';
 import { buyCosmetic, equipCosmetic, renameProfile } from '@/systems/cosmetics';
-import { claimQuest, trackQuests } from '@/systems/quests';
+import { claimAllQuests, claimQuest, trackQuests } from '@/systems/quests';
+import type { Drop } from '@/systems/chests';
 import { buyOutfit, equipOutfit, gainXp, selectCharacter } from '@/systems/progress';
 import { claimObjective } from '@/systems/onboarding';
 import { buyOffer, equip, sellResource, sellWeapon, unequip } from '@/systems/economy';
 import { repairGear, upgradeGear } from '@/systems/gear';
 import * as bld from '@/systems/buildings';
 import * as exp from '@/systems/expedition';
-import { settleRaid, startRaid, type RaidResult } from '@/systems/raid';
+import { settleRaid, startRaid, sweepRaid, type RaidResult } from '@/systems/raid';
 import type { RaidKind } from '@/data/raids';
 import { buyPlot, harvest, plant } from '@/systems/farming';
 import * as mach from '@/systems/machines';
@@ -99,6 +100,8 @@ interface GameActions {
   equipCosmetic: (id: string) => void;
   buyAllianceItem: (id: string) => void;
   claimQuest: (id: string) => void;
+  claimAllQuests: () => void;
+  sweep: (kind: RaidKind) => void;
   claimObjective: () => void;
   dismissOnboarding: () => void;
   markPrologueSeen: () => void;
@@ -164,6 +167,16 @@ export const useGameStore = create<GameStore>()(
         return true;
       };
 
+      /** Như apply, nhưng nếu kết quả có đồ rơi từ rương thì mở hiệu ứng "mở rương". */
+      const applyDrops = (fn: (g: GameState) => Result & { drops?: Drop[]; chest?: ChestId }, title: string, sfx?: Sfx): boolean => {
+        let out: { drops?: Drop[]; chest?: ChestId } = {};
+        const done = apply((g) => { const r = fn(g); if (r.ok) out = r; return r; }, sfx);
+        if (done && out.drops && out.drops.length > 0 && (out.chest || out.drops.some((d) => d.kind === 'weapon'))) {
+          useUiStore.getState().showReveal({ chest: out.chest ?? null, title, drops: out.drops });
+        }
+        return done;
+      };
+
       /** Theo dõi nhiệm vụ + cộng KN (kèm thưởng/hiệu ứng khi lên cấp) cho mọi thay đổi state. */
       const track = (before: GameState, after: GameState): GameState => {
         const r = gainXp(before, trackQuests(before, after));
@@ -194,7 +207,7 @@ export const useGameStore = create<GameStore>()(
         buyPlot: () => void apply(buyPlot, 'buy'),
         craft: (id) => void apply((g) => craft(g, id), 'upgrade'),
         healAtBase: () => void apply(useMedicineAtBase, 'pickup'),
-        buy: (o) => void apply((g) => buyOffer(g, o), 'buy'),
+        buy: (o) => void applyDrops((g) => buyOffer(g, o), o.name, 'buy'),
         equip: (id) => void apply((g) => equip(g, id), 'equip'),
         sellWeapon: (id) => void apply((g) => sellWeapon(g, id)),
         sellResource: (id, n) => void apply((g) => sellResource(g, id, n)),
@@ -359,7 +372,9 @@ export const useGameStore = create<GameStore>()(
         buyCosmetic: (id) => void apply((g) => buyCosmetic(g, id), 'buy'),
         equipCosmetic: (id) => void apply((g) => equipCosmetic(g, id), 'equip'),
         buyAllianceItem: (id) => void apply((g) => buyAllianceItem(g, id), 'buy'),
-        claimQuest: (id) => void (apply((g) => claimQuest(g, id)) && playSfx('gold')),
+        claimQuest: (id) => void (applyDrops((g) => claimQuest(g, id), 'Phần thưởng') && playSfx('gold')),
+        claimAllQuests: () => void (applyDrops((g) => claimAllQuests(g), 'Nhận tất cả') && playSfx('gold')),
+        sweep: (k) => void apply((g) => sweepRaid(g, k), 'gold'),
         claimObjective: () => void (apply(claimObjective) && playSfx('gold')),
         markPrologueSeen: () => { if (!get().game.seenPrologue) set({ game: { ...get().game, seenPrologue: true } }); },
         finishTutorial: (completed) => {

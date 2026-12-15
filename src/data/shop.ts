@@ -1,4 +1,4 @@
-import { AD_GEM_REWARD, AD_LIMITS, QUESTS, COSMETIC_PRICE, BALANCE, FRAGMENTS, TIER_ORDER, TIERS, GEAR, gemPriceOf, ENERGY_SHOP, IDLE } from '@/core/balance';
+import { CHESTS, type ChestId, AD_GEM_REWARD, AD_LIMITS, QUESTS, COSMETIC_PRICE, BALANCE, FRAGMENTS, TIER_ORDER, TIERS, GEAR, gemPriceOf, ENERGY_SHOP, IDLE } from '@/core/balance';
 import type { AdPlacement, GearSlot, Resources, WeaponTier } from '@/core/types';
 import { RESOURCES } from './resources';
 import { WEAPONS, freeSourcesOf, gearBrief } from './weapons';
@@ -10,7 +10,14 @@ export type ShopReward =
   | { kind: 'weapon'; weaponId: string }
   | { kind: 'gold'; amount: number }
   | { kind: 'energy'; amount: number }
-  | { kind: 'fullHeal' };
+  | { kind: 'fullHeal' }
+  /** Mở rương ngay khi mua (có bảo hiểm). */
+  | { kind: 'chest'; chest: ChestId; count?: number }
+  /** Gói tổng hợp: vàng, vật phẩm, vé càn quét, giờ thẻ tăng tốc Treo, hồi đầy máu. */
+  | { kind: 'bundle'; gold?: number; items?: Partial<Resources>; sweep?: number; boostH?: number; heal?: boolean };
+
+/** Nhãn nổi bật trên thẻ hàng. */
+export interface ShopTag { text: string; tone: 'hot' | 'save' | 'limit' | 'new' }
 
 export interface ShopOffer {
   id: string;
@@ -22,6 +29,11 @@ export interface ShopOffer {
   reward: ShopReward;
   /** Chỉ với trang bị: bậc, ô và cấp người chơi tối thiểu để mua (dùng cho bộ lọc & khóa cấp). */
   gear?: { tier: WeaponTier; slot: GearSlot; minLevel: number };
+  tag?: ShopTag;
+  /** Giá gốc (gạch ngang) để hiện mức tiết kiệm. */
+  was?: number;
+  /** Giới hạn mua: mỗi ngày n lượt, hoặc một lần duy nhất. */
+  limit?: { per: 'day' | 'once'; n: number };
 }
 
 const bundle = (id: keyof Resources, amount: number): ShopOffer => ({
@@ -72,6 +84,63 @@ export const GEAR_OFFERS: ShopOffer[] = WEAPONS.map<ShopOffer>((w) => {
     gear: { tier: w.tier, slot: w.slot, minLevel: w.minLevel },
   };
 });
+
+const worth = (items: Partial<Resources>): number => Object.entries(items).reduce((a, [id, n]) => a + RESOURCES[id as keyof Resources].value * (n ?? 0), 0);
+const chestOffer = (id: ChestId, count: number, base: number, tag: ShopTag, extra: Partial<ShopOffer> = {}): ShopOffer => ({
+  id: `chest_${id}_${count}`, name: count > 1 ? `${CHESTS[id].name} ×${count}` : CHESTS[id].name, icon: CHESTS[id].icon,
+  desc: count > 1 ? `Mở ${count} rương liền · tính cả bảo hiểm` : 'Có bảo hiểm: chắc chắn ra đồ hiếm sau số lần mở nhất định',
+  currency: 'gems', price: gemPriceOf(base), reward: { kind: 'chest', chest: id, count }, tag, ...extra,
+});
+const DAY_PACK_ITEMS: Partial<Resources> = { food: 12, medicine: 3, ammo: 25, scrap: 15, wood: 15 };
+const NEWBIE_ITEMS: Partial<Resources> = { food: 20, medicine: 5, ammo: 40, fragEpic: 6 };
+
+/**
+ * Ưu đãi nổi bật (tab "Ưu đãi"): rương có bảo hiểm, gói tiếp tế, thẻ Treo, vé càn quét, mảnh nâng cấp, thuốc cao cấp.
+ * Mọi món đều có nguồn miễn phí (rương/mảnh/vật tư rơi khi chơi); đây là đường tắt tiện lợi.
+ */
+export const FEATURED_OFFERS: ShopOffer[] = [
+  chestOffer('epic', 1, 80, { text: '🔥 Hot', tone: 'hot' }),
+  chestOffer('legend', 1, 220, { text: '👑 Huyền thoại', tone: 'hot' }),
+  chestOffer('epic', 5, 360, { text: 'Tiết kiệm 10%', tone: 'save' }, { was: gemPriceOf(400) }),
+  {
+    id: 'pack_newbie', name: 'Gói Tiếp Tế Tân Thủ', icon: '🎒', desc: `3.000 Vàng · ${Object.entries(NEWBIE_ITEMS).map(([k, n]) => `${RESOURCES[k as keyof Resources].icon}${n}`).join(' ')} · 🎟️×2 · ⏱️ Thẻ Treo 2h`,
+    currency: 'gems', price: gemPriceOf(25), was: gemPriceOf(50), reward: { kind: 'bundle', gold: 3000, items: NEWBIE_ITEMS, sweep: 2, boostH: 2 },
+    tag: { text: 'Tiết kiệm 50%', tone: 'save' }, limit: { per: 'once', n: 1 },
+  },
+  {
+    id: 'pack_day', name: 'Gói Sinh Tồn Ngày', icon: '🧰', desc: `Nhu yếu phẩm đủ dùng cả ngày: ${Object.entries(DAY_PACK_ITEMS).map(([k, n]) => `${RESOURCES[k as keyof Resources].icon}${n}`).join(' ')}`,
+    currency: 'gold', price: Math.round(worth(DAY_PACK_ITEMS) * BALANCE.buyMult * 0.5), was: Math.round(worth(DAY_PACK_ITEMS) * BALANCE.buyMult), reward: { kind: 'bundle', items: DAY_PACK_ITEMS },
+    tag: { text: 'Tiết kiệm 50% · Giới hạn ngày', tone: 'limit' }, limit: { per: 'day', n: 1 },
+  },
+  {
+    id: 'boost_idle_4', name: 'Thẻ Tăng Tốc Treo ×2 (4 giờ)', icon: '⏱️', desc: 'Trong 4 giờ, thời gian Treo tích lũy nhân đôi',
+    currency: 'gems', price: gemPriceOf(12), reward: { kind: 'bundle', boostH: 4 }, tag: { text: '🔥 Hot', tone: 'hot' },
+  },
+  {
+    id: 'boost_idle_24', name: 'Thẻ Tăng Tốc Treo ×2 (24 giờ)', icon: '⏩', desc: 'Cả ngày Treo nhanh gấp đôi (cộng dồn với thẻ đang chạy)',
+    currency: 'gems', price: gemPriceOf(48), was: gemPriceOf(72), reward: { kind: 'bundle', boostH: 24 }, tag: { text: 'Tiết kiệm 33%', tone: 'save' },
+  },
+  {
+    id: 'sweep_3', name: 'Vé Càn Quét Công Trình ×3', icon: '🎟️', desc: 'Dọn nhanh công trình đã chinh phục: nhận vàng, vật liệu, tính vào nhiệm vụ',
+    currency: 'gold', price: 900, reward: { kind: 'bundle', sweep: 3 }, tag: { text: 'Giới hạn ngày', tone: 'limit' }, limit: { per: 'day', n: 3 },
+  },
+  {
+    id: 'sweep_10', name: 'Vé Càn Quét Công Trình ×10', icon: '🎫', desc: 'Gói vé lớn – rẻ hơn mua lẻ',
+    currency: 'gems', price: gemPriceOf(30), was: gemPriceOf(45), reward: { kind: 'bundle', sweep: 10 }, tag: { text: 'Tiết kiệm 33%', tone: 'save' },
+  },
+  {
+    id: 'shard_epic_10', name: 'Hộp Mảnh Nâng Cấp Sử Thi ×10', icon: '🟣', desc: 'Mảnh để nâng cấp / ráp vũ khí Sử thi',
+    currency: 'gems', price: gemPriceOf(30), reward: { kind: 'resources', items: { fragEpic: 10 } },
+  },
+  {
+    id: 'shard_legend_5', name: 'Hộp Mảnh Nâng Cấp Huyền Thoại ×5', icon: '🟡', desc: 'Mảnh để nâng cấp / ráp vũ khí Huyền thoại',
+    currency: 'gems', price: gemPriceOf(60), reward: { kind: 'resources', items: { fragLegend: 5 } }, tag: { text: 'Mới', tone: 'new' },
+  },
+  {
+    id: 'potion_pro', name: 'Thuốc Hồi Phục Cao Cấp', icon: '💉', desc: 'Hồi đầy máu ngay + 5 thuốc dự trữ',
+    currency: 'gems', price: gemPriceOf(10), reward: { kind: 'bundle', heal: true, items: { medicine: 5 } }, limit: { per: 'day', n: 5 }, tag: { text: 'Giới hạn ngày', tone: 'limit' },
+  },
+];
 
 /** Quảng cáo xem để nhận thưởng (mô phỏng). */
 export interface AdDef {
@@ -126,6 +195,7 @@ export function auditGemShop(): { rows: GemAuditRow[]; warnings: string[] } {
     else if (r.kind === 'energy') src = ['tự hồi theo thời gian', 'quảng cáo'];
     else if (r.kind === 'fullHeal') src = ['nghỉ đêm', 'thuốc', 'quảng cáo'];
     else if (r.kind === 'gold') src = ['quảng cáo Vàng', 'treo', 'bản đồ'];
+    else if (r.kind === 'chest' || r.kind === 'bundle') src = ['nhiệm vụ', 'treo', 'bản đồ'];
     else {
       const t = Object.keys(r.items).map(fragTier).find(Boolean);
       src = t ? freeSourcesOf(t) : ['treo', 'bản đồ', 'mua bằng Vàng'];

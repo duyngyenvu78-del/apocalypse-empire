@@ -323,7 +323,7 @@ export interface GameState {
   /** Treo: null = không treo. banked = ms đã tích lũy (≤ trần); lastSeen = mốc thật lần cuối cập nhật; eff = hiệu suất chụp theo trang bị. */
   idle: { poiId: string; banked: number; lastSeen: number; eff: number } | null;
   /** Mua bằng tiền thật (gói mua một lần). */
-  iap: { starter: boolean };
+  iap: { starter: boolean; /** Gói kim cương đã mua lần đầu (nhận ×2). */ firstBuy?: string[] };
   hp: number;
   gold: number;
   gems: number;
@@ -341,13 +341,19 @@ export interface GameState {
   adsDate: string;
   /** Rương sinh tồn miễn phí: theo ngày thực, có thời gian hồi. */
   freeChest: { date: string; count: number; readyAt: number };
-  stats: { kills: number; expeditions: number; deaths: number; /** Số lần gieo hạt / xuất phát từ bản đồ / đêm đã sống sót (dùng cho mục tiêu người mới). */ plants: number; trips: number; nights: number };
+  stats: { kills: number; expeditions: number; deaths: number; /** Số lần gieo hạt / xuất phát từ bản đồ / đêm đã sống sót (dùng cho mục tiêu người mới). */ plants: number; trips: number; nights: number; /** Số lần chế tạo. */ crafts: number };
   /** Số lần đã dọn sạch từng công trình ở chế độ Tiêu diệt Zombie. */
   raidClears: Partial<Record<string, number>>;
   /** Trang trí đã mua + đang mặc (thuần thẩm mỹ). */
   cosmetics: { owned: string[]; equipped: { character: string; base: string; frame: string } };
   /** Nhiệm vụ hằng ngày: `date` là ngày địa phương (YYYY-MM-DD), qua ngày thì làm mới. */
-  quests: { date: string; progress: Record<string, number>; claimed: string[] };
+  quests: { date: string; progress: Record<string, number>; claimed: string[]; /** Mốc rương ngày đã nhận (số nhiệm vụ cần xong). */ ms?: number[] };
+  /** Nhiệm vụ tuần: `week` = weekKey (thứ Hai) của tuần đang tính. */
+  questsWeek: { week: string; progress: Record<string, number>; claimed: string[] };
+  /** Thành tựu vĩnh viễn đã nhận thưởng. */
+  achv: string[];
+  /** Cửa hàng: giới hạn mua theo ngày/một lần, bộ đếm bảo hiểm rương, thẻ tăng tốc Treo (mốc ms), vé càn quét. */
+  shop: { date: string; bought: Record<string, number>; once: string[]; pity: Record<string, number>; idleBoostUntil: number; sweep: number };
   /** `open`: các ô đã mở (id 0-11, mỗi cạnh 3 ô: trên, phải, dưới, trái); `slots` = số ô đã mở. */
   machines: { slots: number; open: number[]; list: Machine[]; /** Máy đã tháo, chờ gắn lại (giữ nguyên cấp & nhiên liệu). */ stock: Machine[] };
   /** Dân sống sót: `workers` trồng trọt/nhặt đồ, `guards` canh Tháp súng, phần còn lại rảnh. */

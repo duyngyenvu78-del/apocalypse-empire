@@ -1,4 +1,4 @@
-import { BALANCE, DEFAULT_CHARACTER, DEFAULT_SKIN, ENERGY_SHOP, LIMITS, STRUCT, STRUCT_SKIN, fenceMaxOf, fenceSideMaxOf, maxHpOf } from './balance';
+import { BALANCE, DEFAULT_CHARACTER, DEFAULT_SKIN, ENERGY_SHOP, LIMITS, STRUCT, STRUCT_SKIN, fenceMaxOf, fenceSideMaxOf, maxHpOf, levelOfXp } from './balance';
 import type { GameState, Resources, ResourceId, Settings } from './types';
 import { DEFAULT_COSMETICS } from '@/data/cosmetics';
 import { getCharacter, getOutfit } from '@/data/characters';
@@ -29,10 +29,11 @@ import type { LeaderboardEntry } from '@/services/remote/types';
  * 14 – rào chia 4 cạnh (fenceSides thay fenceHp): save cũ chia đều máu hiện tại cho 4 cạnh.
  * 15 – fenceLv/houseLv (cấp Tường rào & Nhà ở), ownedSkins/equippedFenceSkin/equippedHouseSkin; save cũ lấy mặc định (cấp 1, skin mặc định).
  * 16 – cấp người chơi (KN từ nhiều nguồn), equippedCharacter/equippedOutfit/ownedOutfits; save cũ lấy mặc định (Người sống sót, không bộ đồ).
+ * 17 – questsWeek/achv/shop (nhiệm vụ tuần, thành tựu, giới hạn mua, bảo hiểm rương, thẻ Treo, vé càn quét), stats.crafts, iap.firstBuy; save cũ lấy mặc định.
  * Đổi cấu trúc save: tăng số này và bổ sung bước vào migrateGame().
  * Đây là MỘT nguồn phiên bản duy nhất: chỉ createInitialState/migrateGame ghi `game.version`; lớp lưu trữ đọc lại từ đó.
  */
-export const SAVE_VERSION = 16;
+export const SAVE_VERSION = 17;
 
 export const DEFAULT_SETTINGS: Settings = { quality: 'auto', reduceMotion: false, leftHand: false, btnSize: 'md', autoAim: true, fontSize: 'md', hints: true };
 
@@ -74,13 +75,16 @@ export function createInitialState(): GameState {
     adsToday: {},
     adsDate: dayKeyOf(),
     freeChest: { ...DEFAULT_FREE_CHEST },
-    stats: { kills: 0, expeditions: 0, deaths: 0, plants: 0, trips: 0, nights: 0 },
+    stats: { kills: 0, expeditions: 0, deaths: 0, plants: 0, trips: 0, nights: 0, crafts: 0 },
     raidClears: {},
     cosmetics: {
       owned: [DEFAULT_COSMETICS.character, DEFAULT_COSMETICS.base, DEFAULT_COSMETICS.frame],
       equipped: { ...DEFAULT_COSMETICS },
     },
     quests: { date: '', progress: {}, claimed: [] },
+    questsWeek: { week: '', progress: {}, claimed: [] },
+    achv: [],
+    shop: { date: '', bought: {}, once: [], pity: {}, idleBoostUntil: 0, sweep: 0 },
     machines: { slots: FREE_SLOTS.length, open: [...FREE_SLOTS], list: [], stock: [] },
     onboarding: { claimed: 0, dismissed: false },
     seenPrologue: false,
@@ -134,6 +138,9 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     },
     energyShop: { ...d.energyShop, ...old.energyShop },
     iap: { ...d.iap, ...old.iap },
+    questsWeek: { ...d.questsWeek, ...old.questsWeek },
+    achv: Array.isArray(old.achv) ? old.achv.filter((x) => typeof x === 'string') : [],
+    shop: { ...d.shop, ...old.shop, bought: { ...old.shop?.bought }, pity: { ...old.shop?.pity }, once: [...(old.shop?.once ?? [])] },
     resources: { ...d.resources, ...old.resources }, // tài nguyên mới (mảnh ghép) = 0
     // Save cũ chưa có bộ đếm: suy ra từ dữ liệu sẵn có để người chơi cũ không bị bắt làm lại từ đầu.
     stats: {
@@ -247,6 +254,7 @@ export const toLeaderboardEntry = (g: GameState, now = Date.now()): LeaderboardE
   frameId: g.cosmetics.equipped.frame,
   characterId: g.equippedCharacter,
   baseId: g.cosmetics.equipped.base,
+  level: levelOfXp(g.xp).level,
 });
 
 /** Cộng/trừ tài nguyên (sign = -1 để trừ). Không bao giờ âm. */

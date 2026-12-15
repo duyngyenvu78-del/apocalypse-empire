@@ -43,7 +43,7 @@ export function TopupModal() {
         {GEM_PACKS.map((p) => (
           <div className="item" key={p.id}>
             <div className="icon-lg"><Icon name="gem" size={30} /></div>
-            <div className="grow"><b>{p.name}</b><div className="muted small"><Money kind="gem" value={p.gems} size={14} />{p.bonus > 0 && <> <span style={{ color: 'var(--ok)' }}>+{p.bonus} tặng</span></>}</div></div>
+            <div className="grow"><b>{p.name}</b> {!(g.iap.firstBuy ?? []).includes(p.id) && <span className="shop-tag hot">×2 lần đầu</span>}<div className="muted small"><Money kind="gem" value={p.gems} size={14} />{p.bonus > 0 && <> <span style={{ color: 'var(--ok)' }}>+{p.bonus} tặng</span></>}</div></div>
             {btn(p.id, fmtVnd(p.vnd))}
           </div>
         ))}

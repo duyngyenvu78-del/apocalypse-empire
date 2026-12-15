@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { leaderboardEntryOf } from '@/systems/survivors';
+import { levelOfXp } from '@/core/balance';
+import { leaderboardEntryOf, powerOf } from '@/systems/survivors';
 import { allianceService, leaderboardService } from '@/services';
 import type { Alliance, LeaderboardEntry } from '@/services/remote/types';
 import { useGame, useGameStore } from '@/store/gameStore';
@@ -16,27 +17,57 @@ function Leaderboard() {
     const load = async () => {
       // Đẩy điểm hiện tại lên trước để hồ sơ/khung/skin luôn mới nhất.
       await leaderboardService.submitScore(leaderboardEntryOf(useGameStore.getState().game));
-      const top = await leaderboardService.getTop(20);
+      const top = await leaderboardService.getTop(50);
       if (alive) setRows(top);
     };
     void load();
     const t = setInterval(() => void load(), 30_000);
     return () => { alive = false; clearInterval(t); };
   }, []);
+  const g = useGame((s) => s);
+  const myIdx = rows.findIndex((e) => e.playerId === me);
+  const podium = [rows[1], rows[0], rows[2]]; // Bạc – Vàng – Đồng (Top 1 ở giữa)
+  const place = [2, 1, 3];
+  const medal = ['🥈', '🥇', '🥉'];
+  const lvOf = (e: LeaderboardEntry) => e.level ?? Math.max(1, Math.round(e.bestDay * 1.1));
   return (
-    <div className="card" style={{ padding: '4px 12px' }}>
-      {rows.map((e, i) => (
-        <div className={`item rank-row ${e.playerId === me ? 'me' : ''}`} key={e.playerId}>
-          <span className="rank-no">{i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</span>
-          <Avatar frameId={e.frameId} characterId={e.characterId} size={42} />
-          <div className="grow">
-            <b>{e.name}</b> <span className="power">💪 {fmt(e.power ?? 0)}</span>{e.playerId === me && <span className="muted"> · bạn</span>}
-            <div className="muted">⚔️ {fmt(e.kills)} hạ gục</div>
+    <>
+      <div className="podium">
+        {podium.map((e, i) => e && (
+          <div key={e.playerId} className={`pod p${place[i]} ${e.playerId === me ? 'me' : ''}`}>
+            <span className="pod-medal">{medal[i]}</span>
+            <Avatar frameId={e.frameId} characterId={e.characterId} size={place[i] === 1 ? 72 : 56} />
+            <b className="pod-name">{e.name}</b>
+            <span className="muted">⭐ Cấp {lvOf(e)}</span>
+            <span className="power">💪 {fmt(e.power ?? 0)}</span>
+            <span className="muted">📅 {e.bestDay} ngày</span>
+            <div className="pod-base">{place[i]}</div>
           </div>
-          <b style={{ color: 'var(--accent)' }}>Ngày {e.bestDay}</b>
+        ))}
+      </div>
+      <div className="card" style={{ padding: '4px 12px' }}>
+        {rows.slice(3).map((e, i) => (
+          <div className={`item rank-row ${e.playerId === me ? 'me' : ''}`} key={e.playerId}>
+            <span className="rank-no">{i + 4}</span>
+            <Avatar frameId={e.frameId} characterId={e.characterId} size={42} />
+            <div className="grow">
+              <b>{e.name}</b>{e.playerId === me && <span className="muted"> · bạn</span>}
+              <div className="muted">⭐ Cấp {lvOf(e)} · <span className="power">💪 {fmt(e.power ?? 0)}</span></div>
+            </div>
+            <b style={{ color: 'var(--accent)' }}>Ngày {e.bestDay}</b>
+          </div>
+        ))}
+        {rows.length === 0 && <div className="empty">Đang tải bảng xếp hạng…</div>}
+      </div>
+      {rows.length > 0 && (
+        <div className="rank-pin">
+          <span className="rank-no">{myIdx >= 0 ? `#${myIdx + 1}` : '50+'}</span>
+          <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} size={38} />
+          <div className="grow"><b>{g.profile.name}</b> <span className="muted">· Bạn</span><div className="muted">⭐ Cấp {levelOfXp(g.xp).level} · 💪 {fmt(powerOf(g))}</div></div>
+          <b style={{ color: 'var(--accent)' }}>Ngày {g.bestDay}</b>
         </div>
-      ))}
-    </div>
+      )}
+    </>
   );
 }
 
@@ -101,7 +132,7 @@ export function SocialScreen() {
   return (
     <>
       <div className="seg">
-        <button className={tab === 'rank' ? 'on' : ''} onClick={() => setTab('rank')}>🏆 Xếp hạng</button>
+        <button className={tab === 'rank' ? 'on' : ''} onClick={() => setTab('rank')}>🏆 Cá nhân</button>
         <button className={tab === 'alliance' ? 'on' : ''} onClick={() => setTab('alliance')}>🏴 Liên minh</button>
         <button className={tab === 'chat' ? 'on' : ''} onClick={() => setTab('chat')}>💬 Chat</button>
         <button className={tab === 'market' ? 'on' : ''} onClick={() => setTab('market')}>🛍️ Chợ</button>

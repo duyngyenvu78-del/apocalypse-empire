@@ -14,6 +14,8 @@ export interface LeaderboardEntry {
   kills: number;
   /** Sức mạnh (xếp hạng). */
   power?: number;
+  /** Cấp người chơi. */
+  level?: number;
   updatedAt: number;
   /** Trang trí đang mặc (để hiển thị khung avatar/skin ở BXH). Cột Supabase: frame_id, character_id, base_id. */
   frameId?: string;

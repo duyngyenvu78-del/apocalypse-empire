@@ -8,10 +8,18 @@ const KEY = 'apocalypse-empire.leaderboard';
 const botEntries = (): LeaderboardEntry[] => {
   const h = mockHoursElapsed();
   const now = Date.now();
-  return MOCK.bots.map((b) => {
+  type Bot = { id: string; name: string; baseDay: number; dayPerHour: number; killsPerDay: number; frame: string; character: string; base: string; basePower: number; powerPerHour: number };
+  const mk = (b: Bot): LeaderboardEntry => {
     const bestDay = Math.floor(b.baseDay + b.dayPerHour * h);
-    return { playerId: b.id, name: b.name, bestDay, kills: bestDay * b.killsPerDay, power: Math.round(b.basePower + b.powerPerHour * h), updatedAt: now, frameId: b.frame, characterId: b.character, baseId: b.base };
-  });
+    return { playerId: b.id, name: b.name, bestDay, kills: bestDay * b.killsPerDay, power: Math.round(b.basePower + b.powerPerHour * h), level: Math.max(1, Math.round(bestDay * 1.1)), updatedAt: now, frameId: b.frame, characterId: b.character, baseId: b.base };
+  };
+  // Bot phụ sinh theo công thức để BXH đủ Top 50 (xác định, không ngẫu nhiên).
+  const NAMES = ['Sói Đơn Độc', 'Bóng Đêm', 'Thợ Săn Zombie', 'Mũi Tên Đỏ', 'Pháo Đài', 'Lính Đánh Thuê', 'Cú Đêm', 'Rắn Độc', 'Đại Bàng', 'Sắt Vụn', 'Hỏa Long', 'Gấu Xám', 'Kỳ Lân', 'Báo Đen'];
+  const extra = Array.from({ length: 44 }, (_, i): Bot => ({
+    id: `bx${i}`, name: `${NAMES[i % NAMES.length]} ${10 + ((i * 7) % 89)}`, baseDay: 3 + ((43 - i) * 0.5), dayPerHour: 0.03 + (43 - i) * 0.002, killsPerDay: 10 + (i % 9),
+    frame: 'frame_none', character: i % 3 === 0 ? 'char_hunter' : i % 3 === 1 ? 'char_medic' : 'char_default', base: 'base_bunker', basePower: 120 + (43 - i) * 22, powerPerHour: 1 + (43 - i) * 0.15,
+  }));
+  return [...(MOCK.bots as readonly Bot[]), ...extra].map(mk);
 };
 
 /**

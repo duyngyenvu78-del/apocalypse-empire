@@ -1,10 +1,11 @@
-import { BALANCE, RAID, maxHpOf } from '@/core/balance';
+import { BALANCE, RAID, SWEEP, maxHpOf, rewardScale } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import { addResources, emptyResources } from '@/core/stateUtils';
 import type { GameState, Resources } from '@/core/types';
 import { RAIDS, type RaidKind } from '@/data/raids';
 import { POI_KIND } from '@/data/worldMap';
 import { getWeapon } from '@/data/weapons';
+import { RESOURCES } from '@/data/resources';
 import { wearGear } from './gear';
 
 /** Kết quả một lượt vào công trình do RaidScene báo về. */
@@ -64,3 +65,28 @@ export function settleRaid(s: GameState, id: RaidKind, r: RaidResult): Result {
 /** Vật tiêu hao đang có (tối đa RAID.maxItems loại được chọn ở màn chuẩn bị). */
 export const raidItemsOf = (s: GameState): string[] =>
   Object.keys(s.weapons).filter((id) => s.weapons[id]! > 0 && getWeapon(id).slot === 'consumable');
+
+/** Vé càn quét: dọn nhanh công trình đã từng chinh phục. Tính là 1 lần hạ Trùm & 1 chuyến đi (cho nhiệm vụ), không tốn năng lượng. */
+export function sweepRaid(s: GameState, id: RaidKind, rng: () => number = Math.random): Result {
+  if (!RAIDS[id]) return fail('Công trình không hợp lệ.');
+  if (s.run) return fail('Bạn đang trong một chuyến đi.');
+  if ((s.raidClears[id] ?? 0) < 1) return fail('Cần chinh phục công trình này ít nhất một lần.');
+  if (s.shop.sweep < 1) return fail('Hết Vé càn quét. Mua thêm ở Cửa hàng → Ưu đãi.');
+  const kind = POI_KIND[id], mult = rewardScale(s.day) * kind.rewardMult;
+  const total = kind.loot.reduce((a, l) => a + l.weight, 0);
+  const got: Partial<Resources> = {};
+  for (let i = 0; i < SWEEP.rolls; i++) {
+    let roll = rng() * total;
+    const l = kind.loot.find((x) => (roll -= x.weight) < 0) ?? kind.loot[0]!;
+    got[l.resource] = (got[l.resource] ?? 0) + Math.max(1, Math.round((l.min + rng() * (l.max - l.min)) * mult));
+  }
+  const gold = Math.round(SWEEP.gold * mult), xp = SWEEP.xp;
+  const next: GameState = {
+    ...s, gold: s.gold + gold, xp: s.xp + xp, resources: addResources(s.resources, got),
+    shop: { ...s.shop, sweep: s.shop.sweep - 1 },
+    raidClears: { ...s.raidClears, [id]: (s.raidClears[id] ?? 0) + 1 },
+    stats: { ...s.stats, kills: s.stats.kills + SWEEP.kills, expeditions: s.stats.expeditions + 1 },
+  };
+  const parts = Object.entries(got).map(([k, n]) => `${RESOURCES[k as keyof Resources].icon}${n}`).join(' ');
+  return ok(next, `🎟️ Càn quét ${kind.label}: +${gold} 🪙 +${xp} KN · ${parts}`);
+}
