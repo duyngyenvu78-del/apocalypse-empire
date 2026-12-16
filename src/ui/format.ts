@@ -66,16 +66,12 @@ export function subscribeFullscreen(cb: () => void): () => void {
 }
 /** Điện thoại đang cầm dọc: cạnh ngắn < 600px và cao hơn rộng. */
 
-/** Khung game đang bị xoay CSS 90° (điện thoại cầm dọc) — phải khớp media query của .app-landscape-root. */
-export const ROT_QUERY = '(orientation: portrait) and (max-width: 900px)';
-export const isRotatedStage = (): boolean => typeof window !== 'undefined' && !!window.matchMedia?.(ROT_QUERY).matches;
-/** Đổi toạ độ chạm (clientX/Y) sang toạ độ cục bộ của phần tử (chưa xoay), kể cả khi khung bị xoay 90°. `rect` = getBoundingClientRect() của phần tử. */
+/** Đổi toạ độ chạm (clientX/Y) sang toạ độ cục bộ của phần tử. `rect` = getBoundingClientRect() của phần tử. */
 export function mapClientPoint(clientX: number, clientY: number, rect: DOMRect): { x: number; y: number } {
-  if (isRotatedStage()) return { x: clientY - rect.top, y: rect.width - (clientX - rect.left) };
   return { x: clientX - rect.left, y: clientY - rect.top };
 }
-/** Kích thước cục bộ (chưa xoay) của phần tử: hoán đổi rộng/cao khi khung bị xoay 90°. */
+/** Kích thước hiển thị (CSS px) của phần tử. */
 export function localSize(el: Element): { width: number; height: number } {
   const r = el.getBoundingClientRect();
-  return isRotatedStage() ? { width: r.height, height: r.width } : { width: r.width, height: r.height };
+  return { width: r.width, height: r.height };
 }

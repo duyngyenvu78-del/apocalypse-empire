@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useActions } from '@/store/gameStore';
-import { isRotatedStage } from '../format';
 
 interface Step { targets: string[]; text: string }
 interface R { x: number; y: number; w: number; h: number }
@@ -15,15 +14,14 @@ const STEPS: Step[] = [
   { targets: ['avatar'], text: 'Avatar: mở Hồ sơ để xem lại Cốt truyện/Hướng dẫn và Đăng xuất.' },
 ];
 
-const vpW = () => (isRotatedStage() ? window.innerHeight : window.innerWidth);
-const vpH = () => (isRotatedStage() ? window.innerWidth : window.innerHeight);
+const vpW = () => window.innerWidth;
+const vpH = () => window.innerHeight;
 const PAD = 5;
 const measure = (s: Step): R[] => s.targets.flatMap((t) => {
   const el = document.querySelector(`[data-tour="${t}"]`);
   if (!el) return [];
   const b = el.getBoundingClientRect();
   if (!(b.width > 0 && b.height > 0)) return [];
-  if (isRotatedStage()) return [{ x: b.top - PAD, y: window.innerWidth - b.right - PAD, w: b.height + PAD * 2, h: b.width + PAD * 2 }];
   return [{ x: b.left - PAD, y: b.top - PAD, w: b.width + PAD * 2, h: b.height + PAD * 2 }];
 });
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));

@@ -576,13 +576,20 @@ function MapScreenInner() {
     /* ---------- Chuột + cảm ứng (Pointer Events) ---------- */
     const ptr = new Map<number, { x: number; y: number }>();
     let pendingUnfollow = false;
-    let moved = 0, pinch = 0, lastMove = 0, lastTap = { t: 0, x: 0, y: 0 };
+    /** start: điểm chạm đầu (px canvas); anchor: toạ độ thế giới dưới ngón khi bắt đầu kéo; hist: mẫu vị trí tâm camera ~100ms cuối để tính quán tính. */
+    let dragging = false, pinch = 0, start = { x: 0, y: 0 }, anchor = { x: 0, y: 0 }, lastTap = { t: 0, x: 0, y: 0 };
+    let hist: { t: number; x: number; y: number }[] = [];
     const zoomAt = (sx: number, sy: number, k: number) => {
       const [wx, wy] = toWorld(sx, sy);
       v.zoom *= k; clamp(); playSfx('zoom');
       v.cx = wx - (sx - w / 2) / v.zoom; v.cy = wy - (sy - h / 2) / v.zoom; clamp(); need = true;
     };
-    const pos = (e: PointerEvent) => mapClientPoint(e.clientX, e.clientY, canvas.getBoundingClientRect());
+    /** Toạ độ con trỏ → px canvas (không phụ thuộc DPR: nhân tỷ lệ canvas/hiển thị). */
+    const pos = (e: PointerEvent) => {
+      const r = canvas.getBoundingClientRect(), q = mapClientPoint(e.clientX, e.clientY, r);
+      return { x: q.x * (w / (r.width || w)), y: q.y * (h / (r.height || h)) };
+    };
+    const beginDrag = (p: { x: number; y: number }, t: number) => { const [ax, ay] = toWorld(p.x, p.y); anchor = { x: ax, y: ay }; hist = [{ t, x: v.cx, y: v.cy }]; };
     const spread = () => { const [a, b] = [...ptr.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
     /** Thứ nằm dưới điểm (wx,wy): nhà / điểm đã thấy / ô đã khám phá đi được. */
     const hit = (wx: number, wy: number) => {
@@ -610,25 +617,27 @@ function MapScreenInner() {
       tip.style.display = txt ? 'block' : 'none'; tip.textContent = txt; tip.style.transform = `translate(${p.x + 14}px, ${p.y + 14}px)`;
     };
     const down = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
       canvas.setPointerCapture(e.pointerId); ptr.set(e.pointerId, pos(e));
       v.vx = v.vy = 0; goal = null; tip.style.display = 'none';
-      if (ptr.size === 1) { moved = 0; canvas.style.cursor = 'grabbing'; }
+      if (ptr.size === 1) { dragging = false; start = pos(e); canvas.style.cursor = 'grabbing'; }
       if (live.current.follow) pendingUnfollow = true;
-      if (ptr.size === 2) { pinch = spread(); moved = 99; }
+      if (ptr.size === 2) { pinch = spread(); dragging = true; hist = []; }
     };
     const move = (e: PointerEvent) => {
       const prev = ptr.get(e.pointerId);
       if (!prev) return hover(e);
       const cur = pos(e); ptr.set(e.pointerId, cur);
       if (ptr.size === 1) {
-        moved += Math.abs(cur.x - prev.x) + Math.abs(cur.y - prev.y);
-        if (moved > FX.dragPx) {
+        if (!dragging) {
+          if (Math.hypot(cur.x - start.x, cur.y - start.y) <= FX.dragPx) return;
+          dragging = true; beginDrag(cur, e.timeStamp);
           if (pendingUnfollow) { pendingUnfollow = false; live.current.onUnfollow(); }
-          const dx = -(cur.x - prev.x) / v.zoom, dy = -(cur.y - prev.y) / v.zoom;
-          v.cx += dx; v.cy += dy; clamp(); playSfx('drag');
-          const dt = Math.max(1, e.timeStamp - lastMove); lastMove = e.timeStamp;
-          v.vx = v.vx * 0.5 + (dx / dt) * 0.5; v.vy = v.vy * 0.5 + (dy / dt) * 0.5;
         }
+        // 1:1: điểm thế giới lúc bắt đầu kéo luôn nằm dưới ngón tay
+        v.cx = anchor.x - (cur.x - w / 2) / v.zoom; v.cy = anchor.y - (cur.y - h / 2) / v.zoom; clamp(); playSfx('drag');
+        hist.push({ t: e.timeStamp, x: v.cx, y: v.cy });
+        while (hist.length > 2 && e.timeStamp - hist[0].t > 100) hist.shift();
       } else if (ptr.size === 2) {
         const [a, b] = [...ptr.values()], s = spread();
         if (pinch > 0) zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, s / pinch);
@@ -638,8 +647,18 @@ function MapScreenInner() {
     const up = (e: PointerEvent) => {
       const was = ptr.size, p = ptr.get(e.pointerId); ptr.delete(e.pointerId); pendingUnfollow = false;
       if (e.pointerType === 'mouse') hover(e);
+      if (was === 2) { // còn 1 ngón: tiếp tục kéo từ vị trí hiện tại, không tính là chạm
+        const rest = [...ptr.values()][0]; pinch = 0;
+        if (rest) { start = rest; beginDrag(rest, e.timeStamp); }
+        return;
+      }
       if (was !== 1 || !p) return;
-      if (moved > FX.dragPx) { if (e.timeStamp - lastMove > 80) v.vx = v.vy = 0; return; }
+      if (dragging) {
+        // quán tính từ vận tốc ~100ms cuối (đặt thay, không cộng dồn)
+        const f = hist[0], l = hist[hist.length - 1];
+        if (f && l && l !== f && e.timeStamp - l.t < 60 && l.t - f.t > 8) { v.vx = (l.x - f.x) / (l.t - f.t); v.vy = (l.y - f.y) / (l.t - f.t); } else v.vx = v.vy = 0;
+        dragging = false; hist = []; return;
+      }
       const L = live.current, [wx, wy] = toWorld(p.x, p.y);
       ripples.push({ x: wx, y: wy, t0: Date.now() }); need = true;
       if (e.timeStamp - lastTap.t < FX.dblMs && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 24) { goal = { x: wx, y: wy }; lastTap.t = 0; return; }
@@ -652,7 +671,7 @@ function MapScreenInner() {
     };
     const leave = () => { tip.style.display = 'none'; };
     const wheel = (e: WheelEvent) => { e.preventDefault(); const q = mapClientPoint(e.clientX, e.clientY, canvas.getBoundingClientRect()); goal = null; zoomAt(q.x, q.y, Math.exp(-e.deltaY * 0.0015)); };
-    const cancel = (e: PointerEvent) => { ptr.delete(e.pointerId); };
+    const cancel = (e: PointerEvent) => { ptr.delete(e.pointerId); pendingUnfollow = false; dragging = ptr.size > 0; pinch = 0; hist = []; v.vx = v.vy = 0; need = true; };
     canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move);
     canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', cancel); canvas.addEventListener('pointerleave', leave);
     canvas.addEventListener('wheel', wheel, { passive: false });
