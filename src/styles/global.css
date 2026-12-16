@@ -1019,3 +1019,108 @@ html, body { overflow: hidden; position: fixed; inset: 0; width: 100%; overscrol
   .content { padding-bottom: 60px; }
   .content.map { padding-bottom: 0; }
 }
+
+/* =====================================================================
+   LANDSCAPE-ONLY CLEAN HUD  (luôn để cuối file – thắng mọi quy tắc cũ)
+   - Điện thoại cầm dọc: xoay khung game 90° bằng CSS (tọa độ chạm đổi trong format.ts → mapClientPoint/localSize)
+   - Top HUD 36px · cột trái 60px · màn chơi chiếm phần còn lại
+   ===================================================================== */
+.app-landscape-root { position: fixed; inset: 0; width: 100vw; height: 100dvh; }
+@media (orientation: portrait) and (max-width: 900px) {
+  :root { --sw: 100dvh; --sh: 100dvw; --safe-t: env(safe-area-inset-right); --safe-l: env(safe-area-inset-top); --safe-r: env(safe-area-inset-bottom); }
+  .app-landscape-root { inset: auto; top: 0; left: 0; width: 100dvh; height: 100dvw; transform-origin: 0 0; transform: translateX(100dvw) rotate(90deg); }
+}
+#root .app { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; border: 0; border-radius: 0;
+  display: grid; grid-template-columns: 60px minmax(0, 1fr); grid-template-rows: 36px minmax(0, 1fr); }
+#root .app:has(.arena) { grid-template-columns: 0 minmax(0, 1fr); }
+#root .app > .arena { grid-column: 2; grid-row: 2; min-height: 0; overflow: auto; }
+
+/* Top HUD */
+#root .app > .topbar { grid-column: 1 / -1; grid-row: 1; height: 36px; min-height: 0; display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; overflow: hidden; position: relative;
+  padding: 0 calc(6px + var(--safe-r)) 0 calc(6px + var(--safe-l)); background: linear-gradient(#141b15, #0f140f); }
+#root .avatar-btn { position: relative; flex: 0 0 auto; width: 28px; height: 28px; min-width: 0; min-height: 0; padding: 0; margin: 0; transform: none; border: 0; background: none; }
+#root .lv-badge { right: -5px; bottom: -4px; min-width: 14px; height: 14px; font-size: 9px; padding: 0 3px; }
+#root .hp-wrap { flex: 0 1 112px; width: auto; min-width: 70px; max-width: 120px; display: flex; flex-direction: column; justify-content: center; }
+#root .hp-num { margin: 0; font-size: 11px; gap: 3px; line-height: 1; }
+#root .hp-num b { font-size: 12px; } #root .hp-num span { font-size: 10px; }
+#root .hp-wrap .bar { height: 6px; margin-top: 2px; }
+#root .hp-num svg, #root .cur svg, #root .clock-chip svg { width: 16px; height: 16px; }
+#root .clock-chip { margin: 0; min-height: 26px; padding: 0 8px; gap: 4px; border-radius: var(--r-pill); font-size: 12px; font-weight: 700; }
+#root .clock-chip span { flex-direction: row; gap: 3px; align-items: center; font-size: 12px; }
+#root .clock-chip b { font-size: 12px; }
+#root .tb-alert { animation: pulse 1s infinite alternate; font-size: 14px; }
+#root .tb-gap { flex: 1 1 0; min-width: 0; }
+#root .cur { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 3px; min-height: 26px; min-width: 0; padding: 0 8px 0 6px; font: inherit; color: inherit; }
+#root .cur b { flex: none; font-size: 12px; }
+#root .tb-ico, #root .gear-btn { flex: 0 0 auto; width: 28px; height: 28px; min-height: 0; padding: 0; display: inline-grid; place-items: center; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 14px; line-height: 1; }
+#root .gear-btn::after { display: none; }
+#root .cycle-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; margin: 0; }
+#root .tb-more, #root .more-btn, #root .alert-line, #root .fs-exit { display: none; }
+
+/* Left sidebar 60px */
+#root .app > .tabbar { grid-column: 1; grid-row: 2; width: 60px; height: auto; flex-direction: column; justify-content: flex-start; gap: 2px; padding: 4px 0 4px var(--safe-l); overflow-y: auto;
+  border: 0; border-right: 1px solid var(--line); background: rgba(15, 20, 15, .92); }
+#root .app > .tabbar::-webkit-scrollbar { width: 0; }
+#root .tabbar button { position: relative; flex: 1 1 0; min-height: 44px; max-height: 64px; min-width: 0; width: 100%; padding: 0; gap: 1px; font-size: 10px; font-weight: 700; line-height: 1; white-space: nowrap;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; }
+#root .tabbar button .ico, #root .tabbar button .ico svg { width: 22px; height: 22px; font-size: 22px; }
+#root .tabbar button .dot { position: absolute; top: 4px; right: 8px; margin: 0; }
+
+/* Vùng chơi */
+#root .app > .content { grid-column: 2; grid-row: 2; min-height: 0; padding: 6px 8px; padding-right: calc(8px + var(--safe-t)); padding-bottom: 56px; max-width: none; }
+#root .app > .content.map { padding: 0; overflow: hidden; }
+#root .content > :not(.base-layout):not(.objective) { max-width: 1100px; margin-left: auto; margin-right: auto; }
+#root .card { padding: 8px 10px; margin-bottom: 8px; }
+#root .btn, #root .btn.sm { min-height: 36px; }
+#root .seg { margin-bottom: 8px; } #root .seg button { min-height: 36px; font-size: 12px; }
+#root h2.section { margin: 4px 2px 6px; font-size: 13px; }
+.chat-fab { display: none; }
+#root .quick-menu { right: calc(8px + var(--safe-t)); bottom: 8px; max-width: 190px; }
+#root .qm-fab { width: 40px; height: 40px; font-size: 20px; opacity: .92; }
+#root .qm-item { min-height: 40px; }
+#root .qm-list { max-height: calc(var(--sh) - 96px); }
+#root .overlay { overflow-y: auto; align-items: flex-start; padding: 8px calc(12px + var(--safe-r)) 8px calc(12px + var(--safe-l)); }
+#root .modal { max-height: none; margin: auto; max-width: min(640px, 92%); }
+.gate { max-width: none; }
+
+/* Mục tiêu: 1 dòng */
+#root .objective { padding: 3px 8px; gap: 6px; margin-bottom: 6px; min-height: 0; flex-wrap: nowrap; }
+#root .objective .obj-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; line-height: 1.3; }
+#root .objective .obj-reward { font-size: 11px; }
+#root .objective .btn { min-height: 28px; padding: 0 10px; font-size: 12px; }
+
+/* Căn cứ: sân 65% | bảng 35% */
+#root .content:has(.base-layout) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 6px; }
+#root .base-layout { flex: 1 1 auto; min-height: 0; width: 100%; flex-direction: row; align-items: stretch; gap: 8px; height: auto; }
+#root .base-canvas { flex: 0 0 65%; width: 65%; min-width: 0; height: auto; min-height: 0; }
+#root .base-panel { flex: 1 1 0; min-width: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+#root .base-panel::-webkit-scrollbar { width: 0; }
+#root .base-stat { padding: 6px 8px; }
+#root .bs-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+#root .bs-chips .chip { font-size: 11px; min-height: 22px; padding: 1px 7px; }
+#root .bs-btns { gap: 4px; flex-wrap: nowrap; }
+#root .bs-btns .btn { padding: 0 6px; font-size: 12px; white-space: nowrap; }
+#root .machine-card { font-size: 11px; }
+
+/* Bản đồ: cột công cụ 36px bên phải, minimap bên trái */
+#root .wm-tools { top: 6px; right: calc(6px + var(--safe-t)); left: auto; flex-direction: column; gap: 4px; width: 36px; }
+#root .wm-tools .btn { width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; font-size: 16px; position: relative; display: grid; place-items: center; }
+#root .wm-tools .btn .dot { position: absolute; top: 2px; right: 2px; margin: 0; }
+#root .wm-mini { top: 6px; left: 6px; right: auto; width: 84px; height: 84px; opacity: .9; }
+#root .wm-contrib { top: 94px; left: 6px; right: auto; font-size: 11px; }
+#root .wm-march { top: 6px; left: 100px; right: 56px; }
+#root .wm-sheet { left: 100px; right: 56px; bottom: 6px; max-height: 80%; padding: 8px 10px; font-size: 13px; }
+#root .wm-sheet p { margin: 3px 0; }
+
+/* Nhiệm vụ / Cửa hàng / BXH: lưới thẻ ngang 2–3 cột */
+#root .quest-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+#root .quest-card { padding: 8px; gap: 8px; }
+#root .quest-card .icon-lg { font-size: 30px; }
+@media (min-width: 900px) { #root .quest-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+#root .shop-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+#root .show-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+#root .grid-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+#root .shop-card { padding: 16px 6px 8px; }
+#root .sc-ico { font-size: 36px; }
+#root .sc-desc { display: none; }
+@media (max-height: 420px) { #root .sc-ico { font-size: 30px; min-height: 36px; } }

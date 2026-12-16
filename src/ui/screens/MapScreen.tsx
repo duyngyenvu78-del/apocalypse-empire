@@ -589,7 +589,7 @@ function MapScreenInner() {
     };
     /** Toạ độ con trỏ → px canvas (không phụ thuộc DPR: nhân tỷ lệ canvas/hiển thị). */
     const pos = (e: PointerEvent) => {
-      const r = canvas.getBoundingClientRect(), q = mapClientPoint(e.clientX, e.clientY, r);
+      const r = localSize(canvas), q = mapClientPoint(e.clientX, e.clientY, canvas.getBoundingClientRect());
       return { x: q.x * (w / (r.width || w)), y: q.y * (h / (r.height || h)) };
     };
     const beginDrag = (p: { x: number; y: number }, t: number) => { const [ax, ay] = toWorld(p.x, p.y); anchor = { x: ax, y: ay }; hist = [{ t, x: v.cx, y: v.cy }]; };
@@ -717,11 +717,10 @@ function MapScreenInner() {
       <canvas ref={cv} className="wm-canvas" />
       <div className="wm-tip" ref={tipEl} />
       <div className="wm-tools">
-        <button className="btn primary" onClick={() => setTab('base')}>🏠 Về nhà</button>
-        {!isAtHome(world) && !march && <button className="btn" onClick={act.callHome}>🚩 Gọi đội về nhà</button>}
-        <button className="btn" onClick={() => setTab('idle')}>🕰️ Treo</button>
-        <button className="btn" onClick={() => setExpOpen(true)}>🧭 Thám hiểm{expReadyCount(heroA, now) > 0 && <i className="dot" />}</button>
-        <span className="grow" />
+        <button className="btn primary" aria-label="Về căn cứ" title="Về căn cứ" onClick={() => setTab('base')}>🏠</button>
+        {!isAtHome(world) && !march && <button className="btn" aria-label="Gọi đội về nhà" title="Gọi đội về nhà" onClick={act.callHome}>🚩</button>}
+        <button className="btn" aria-label="Treo máy" title="Treo máy" onClick={() => setTab('idle')}>🕰️</button>
+        <button className="btn" aria-label="Thám hiểm" title="Thám hiểm" onClick={() => setExpOpen(true)}>🧭{expReadyCount(heroA, now) > 0 && <i className="dot" />}</button>
         <button className="btn" aria-label="Trinh sát" onClick={() => setScoutOpen((v) => !v)}>🔭</button>
         <button className="btn" aria-label="Lãnh thổ liên minh" onClick={() => { setPanel((v) => !v); setSelId(null); setCell(null); }}>🏛️</button>
         <button className="btn" aria-label="Phóng to" onClick={() => zoomBy(1.3)}>＋</button>
@@ -734,7 +733,7 @@ function MapScreenInner() {
       {scoutOpen && !march && (
         <div className="wm-sheet">
           <div className="row between"><b>🔭 Trinh sát · ⚡{BALANCE.world.scoutEnergy}</b><button className="btn" aria-label="Đóng" onClick={() => setScoutOpen(false)}>✕</button></div>
-          <p className="muted small">Chọn hướng để mở thêm vùng sương mù ở rìa khu đã biết.</p>
+          
           <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
             {['⬆️ Bắc', '↗️ Đông Bắc', '➡️ Đông', '↘️ Đông Nam', '⬇️ Nam', '↙️ Tây Nam', '⬅️ Tây', '↖️ Tây Bắc'].map((l, i) => (
               <button key={l} className="btn sm" disabled={energy < BALANCE.world.scoutEnergy} onClick={() => act.scout(i)}>{l}</button>
@@ -809,11 +808,11 @@ function HouseSheet({ h, explored, rel, from, energy, onKnock, onGo, onClose }: 
   return (
     <div className="wm-sheet">
       <div className="row between"><b>{explored ? `${h.icon} ${h.name}` : '❓ Ngôi nhà lạ'}</b><button className="btn" aria-label="Đóng" onClick={onClose}>✕</button></div>
-      {explored ? <p className="muted">{h.kind === 'player' ? '🌐 Người chơi' : '🧍 Người sống sót'} · {h.owner} · {h.role}</p> : <p className="muted">Cần tới gần để biết ai sống ở đây.</p>}
+      {explored ? <p className="muted">{h.kind === 'player' ? '🌐 Người chơi' : '🧍 Người sống sót'} · {h.owner} · {h.role}</p> : <p className="muted">❓ Chưa rõ</p>}
       <p>Khoảng cách: <b>{Math.round(dist)} ô</b> · Quan hệ: <b>{RELATION_LABEL[rel]}</b></p>
       {explored && near && <button className="btn primary block" onClick={onKnock}>🚪 Gõ cửa / Ghé thăm</button>}
       {explored && !near && <button className="btn primary block" disabled={energy < cost} onClick={onGo}>{energy < cost ? 'Hết năng lượng' : `🚶 Đi tới nhà · ${mmss(tripSec({ x: h.x, y: h.y }, boost, radio, from))}  ⚡−${cost}`}</button>}
-      {!explored && <p className="small" style={{ color: 'var(--warn)' }}>Hãy khám phá khu vực này trước.</p>}
+      {!explored && <p className="small" style={{ color: 'var(--warn)' }}>🔒 Chưa khám phá</p>}
     </div>
   );
 }
@@ -834,9 +833,9 @@ function UnknownSheet({ poi, energy, boost, onGo, onClose }: { poi: Poi; energy:
   return (
     <div className="wm-sheet">
       <div className="row between"><b>❓ Tín hiệu chưa rõ</b><button className="btn" aria-label="Đóng" onClick={onClose}>✕</button></div>
-      <p className="muted">Cấp và phần thưởng chỉ hiện sau khi bạn đến khám phá.</p>
+      
       <p>Khoảng cách: <b>{Math.round(distanceOf(poi))} ô</b>{go && <> · Thời gian đi: <b>{mmss(tripSec(poi, boost, radio, from))}</b> · Tốn <b>⚡{cost}</b></>}</p>
-      {go ? <button className="btn primary block" disabled={energy < cost} onClick={onGo}>{energy < cost ? 'Hết năng lượng' : `Đi · chọn đoàn  ⚡−${cost}`}</button> : <p className="small" style={{ color: 'var(--warn)' }}>Cần đến gần để khám phá.</p>}
+      {go ? <button className="btn primary block" disabled={energy < cost} onClick={onGo}>{energy < cost ? 'Hết năng lượng' : `Đi · chọn đoàn  ⚡−${cost}`}</button> : <p className="small" style={{ color: 'var(--warn)' }}>🔒 Cần đến gần</p>}
     </div>
   );
 }
@@ -857,8 +856,7 @@ function PoiSheet({ poi, day, energy, world, now, boost, onGo, onPeek, onRaid, o
         <b>{def.icon} {poi.name}{def.attackable && <span className="muted"> · Lv{poi.level}</span>}</b>
         <button className="btn" aria-label="Đóng" onClick={onClose}>✕</button>
       </div>
-      <p className="muted">{def.desc}</p>
-      {boost && <p className="small">🛡️ Lãnh thổ liên minh: đi nhanh hơn {Math.round(TERRITORY.tripCut * 100)}%, điểm hồi nhanh hơn {Math.round(TERRITORY.respawnCut * 100)}%.</p>}
+      {boost && <p className="small">🛡️ Lãnh thổ: nhanh hơn {Math.round(TERRITORY.tripCut * 100)}%</p>}
       <p><span style={{ color: zone.color }}>■</span> {zone.name} · Cấp khu {zone.level}</p>
       {def.attackable ? (
         <>

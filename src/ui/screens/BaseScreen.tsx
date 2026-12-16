@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BALANCE, BUILDING, BUILDINGS, GEAR, STRUCT, STRUCT_SKINS, fenceArmorOf, fenceMaxOf, houseCapOf, houseEnergyOf, houseHealOf, structCost, bLv, buildingCost, foodNeedOf, maxHpOf, nightPlan, sideNeed, slotSide } from '@/core/balance';
 import type { GearSlot } from '@/core/types';
-import { adsUsedToday, fenceMax, fenceTotal, isNightAt, repairCost } from '@/systems/clock';
+import { adsUsedToday, fenceMax, fenceTotal, repairCost } from '@/systems/clock';
 import { MACHINES, MACHINE_LIST, machineUpgradeCost, machineUpgradeGold } from '@/data/machines';
 import { STATUS_LABEL, isSlotOpen, machineViews, nextSlotCost, sidePower } from '@/systems/machines';
 import { AD_DEFS } from '@/data/shop';
@@ -128,7 +128,7 @@ function BuildModal({ slot, onClose }: { slot: number; onClose: () => void }) {
       {state.machines.stock.map((m) => (
         <div className="item" key={m.id}>
           <div className="icon-lg">{MACHINES[m.kind].icon}</div>
-          <div className="grow"><b>{MACHINES[m.kind].name}</b> <span className="badge" style={{ color: 'var(--gold)' }}>Cấp {m.level}</span><div className="muted">Máy trong kho · gắn miễn phí</div></div>
+          <div className="grow"><b>{MACHINES[m.kind].name}</b> <span className="badge" style={{ color: 'var(--gold)' }}>Cấp {m.level}</span><div className="muted">Trong kho</div></div>
           <button className="btn primary sm" onClick={() => { act.placeStock(m.id, slot); onClose(); }}>Gắn</button>
         </div>
       ))}
@@ -182,7 +182,6 @@ function Machines({ onBuild }: { onBuild: (slot: number) => void }) {
             })}
           </div>
         )}
-        <div className="muted" style={{ marginTop: 4 }}>Máy chỉ bắn quái đến từ cạnh của nó. ⚠️ = hướng đó sức máy thấp: đặt thêm máy hoặc nâng cấp. Máy cần đạn/nhiên liệu/điện!</div>
         <div className="row" style={{ marginTop: 8 }}>
           <button className={`btn primary grow ${guideTarget === 'slot' ? 'guide-pulse' : ''}`} disabled={free === undefined} onClick={() => free !== undefined && onBuild(free)}>➕ Đặt máy ({g.machines.list.length}/{g.machines.slots})</button>
           {slotCost !== null && <span className="small muted grow" style={{ alignSelf: 'center' }}>🔓 Ô 🔒 mở thêm 🪙 {fmt(slotCost)}</span>}
@@ -207,7 +206,7 @@ function Machines({ onBuild }: { onBuild: (slot: number) => void }) {
               })}
             </div>
           ))}
-          <div className="small muted">✅ = ô đã mở, sẵn sàng đặt máy ({openEmpty} ô trống). Cả 3 ô miễn phí đã mở sẵn cho bạn.</div>
+          <div className="small muted">Ô trống: {openEmpty}</div>
         </div>
       </div>
       <div className="card" style={{ padding: '4px 12px', marginTop: 10 }}>
@@ -249,7 +248,6 @@ function Machines({ onBuild }: { onBuild: (slot: number) => void }) {
           );
         })}
       </div>
-      <p className="muted" style={{ marginTop: 8 }}>Máy dừng khi hết đạn/nhiên liệu/điện. Nhặt ⛽ và 🟡 ở Bản đồ. Bẫy gai cần Máy phát điện.</p>
     </>
   );
 }
@@ -296,7 +294,6 @@ function Workshop() {
       {mode === 'craft' ? (
         <div className="card" style={{ padding: '4px 12px' }}>
           {RECIPES.filter((r) => r.group !== 'supply' && inSlot(r)).map(row)}
-          <div className="small muted" style={{ padding: '6px 0' }}>Bậc Hiếm trở lên cần nâng Xưởng vũ khí (ở tab 🏗️ Công trình). Mọi món đều kiếm được miễn phí từ công trình, trùm và mảnh ghép.</div>
         </div>
       ) : (
         <div className="card" style={{ padding: '4px 12px' }}>
@@ -352,7 +349,7 @@ function Structures() {
           </div>
         );
       })}
-      <b style={{ display: 'block', marginTop: 8 }}>🎨 Skin (thuần thẩm mỹ, không có chỉ số)</b>
+      <b style={{ display: 'block', marginTop: 8 }}>🎨 Skin</b>
       {STRUCT_SKINS.map((s) => {
         const owned = g.ownedSkins.includes(s.id), on = (s.kind === 'fence' ? g.equippedFenceSkin : g.equippedHouseSkin) === s.id;
         return (
@@ -383,7 +380,7 @@ function Buildings() {
     <>
       <Structures />
       <div className="card">
-        <b>🏗️ Hàng đợi xây dựng (1 việc một lúc)</b>
+        <b>🏗️ Đang xây</b>
         {q ? (
           <>
             <div className="small" style={{ marginTop: 4 }}>{BUILDING[q.id].icon} {BUILDING[q.id].name} → cấp {q.to} · còn {mmss(q.endsAt - now)}</div>
@@ -392,7 +389,7 @@ function Buildings() {
               📺 Xem quảng cáo rút ngắn ({Math.max(0, speedLeft)}/{AD_DEFS.speedUp.dailyLimit})
             </button>
           </>
-        ) : <div className="muted">Đang rảnh. Chọn công trình để xây hoặc nâng cấp. Công trình hiện trên căn cứ ở hai bên rào.</div>}
+        ) : <div className="muted">Đang rảnh</div>}
       </div>
       <div className="card" style={{ padding: '4px 12px', marginTop: 10 }}>
         {BUILDINGS.map((b) => {
@@ -435,12 +432,11 @@ function Survivors() {
   return (
     <div style={{ marginTop: 10, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
       <div className="row between">
-        <b>👥 Dân sống sót {sv.count}/{cap}</b>
-        <span className="small muted">Rảnh: {idle} · ăn {S.foodPerNight}🥫/người/đêm</span>
+        <b>👥 Dân {sv.count}/{cap}</b>
+        <span className="small muted">Rảnh: {idle}</span>
       </div>
-      {row('workers', `🧑‍🌾 Trồng trọt/nhặt đồ (+${S.workerFood}🥫 +${S.workerScrap}🔩 mỗi đêm)`, -1)}
-      {row('guards', `🛡️ Lính canh Tháp súng (+${Math.round(S.guardBonus * 100)}% sát thương)`, towers)}
-      <div className="small muted" style={{ marginTop: 4 }}>Mở thêm ô máy & nâng Tháp quan sát để tăng chỗ ở.</div>
+      {row('workers', `🧑‍🌾 Thợ (+${S.workerFood}🥫 +${S.workerScrap}🔩)`, -1)}
+      {row('guards', `🛡️ Lính (+${Math.round(S.guardBonus * 100)}% dmg)`, towers)}
     </div>
   );
 }
@@ -455,7 +451,6 @@ export function BaseScreen() {
   const [buildSlot, setBuildSlot] = useState<number | null>(null);
   const need = foodNeedOf(g.day);
   const short = g.resources.food < need;
-  const weapon = getWeapon(g.equipped);
 
   return (
     <>
@@ -464,35 +459,22 @@ export function BaseScreen() {
       <BaseCanvas guideSlot={guideTarget === 'slot'} onSlot={(i) => { setBuildSlot(i); }} />
       {buildSlot !== null && <BuildModal slot={buildSlot} onClose={() => setBuildSlot(null)} />}
       <div className="base-panel">
-      <div className="row" style={{ marginBottom: 10 }}>
-        <button className="btn grow" onClick={() => useUiStore.getState().setTab('map')}>🗺️ Quay lại bản đồ</button>
-        <button className="btn grow" onClick={() => useUiStore.getState().setTab('idle')}>🕰️ Treo</button>
-      </div>
-      <div className="card">
-        <div className="row between">
-          <div>
-            <b>Sinh tồn · Kỷ lục Ngày {g.bestDay}</b>
-            <div className="muted">
-              Hết mỗi đêm cần ăn <b>{need}</b> 🥫 (có {g.resources.food}). Trang bị: {weapon.icon} {weapon.name}
-            </div>
-            <div className="small" style={{ marginTop: 4, color: fenceTotal(g) < fenceMax(g) * 0.4 ? 'var(--warn)' : undefined }}>
-              🧱 Rào {Math.round(fenceTotal(g))}/{fenceMax(g)} · {isNightAt(g.cycle.t) ? '🌙 đang đêm' : '☀️ ban ngày (rào tự sửa chậm)'}
-            </div>
-            {short && <div className="small" style={{ color: 'var(--warn)' }}>⚠️ Thiếu thực phẩm – bạn sẽ bị đói!</div>}
-          </div>
+      <div className="card base-stat">
+        <div className="bs-chips">
+          <span className={`chip ${short ? 'warn' : ''}`} title="Lương thực mỗi đêm">🥫 {g.resources.food}/{need}</span>
+          <span className={`chip ${fenceTotal(g) < fenceMax(g) * 0.4 ? 'warn' : ''}`} title="Tường rào">🧱 Rào: {Math.round(fenceTotal(g))}/{fenceMax(g)}</span>
+          <span className="chip" title="Dân sống sót">👥 Dân: {g.survivors.count}/{survivorCap(g)}</span>
+          <span className="chip" title="Kỷ lục ngày">🏆 N{g.bestDay}</span>
         </div>
-        <div className="row" style={{ marginTop: 10 }}>
-          <button className="btn grow" disabled={g.resources.medicine < 1 || g.hp >= maxHpOf(g.day)} onClick={act.healAtBase}>
-            💊 Dùng thuốc ({g.resources.medicine})
-          </button>
-          <button className="btn primary grow" disabled={fenceTotal(g) >= fenceMax(g) - 1 || g.gold < 1} onClick={() => act.repairFence()}>
-            🧱 Sửa rào (🪙 {fmt(Math.min(repairCost(g), g.gold))})
-          </button>
+        <div className="row bs-btns">
+          <button className="btn grow" disabled={g.resources.medicine < 1 || g.hp >= maxHpOf(g.day)} onClick={act.healAtBase}>💊 Thuốc ({g.resources.medicine})</button>
+          <button className="btn primary grow" disabled={fenceTotal(g) >= fenceMax(g) - 1 || g.gold < 1} onClick={() => act.repairFence()}>🧱 Sửa rào ({fmt(Math.min(repairCost(g), g.gold))})</button>
+          <button className="btn grow" onClick={() => useUiStore.getState().setTab('idle')}>🕰️ Treo</button>
         </div>
         <Survivors />
         {isCritical(g) && (
-          <button className="btn ad block" style={{ marginTop: 8 }} disabled={adsLeft(g, 'heal') <= 0} onClick={() => void act.watchAd('heal')}>
-            📺 Máu nguy kịch – xem quảng cáo hồi đầy máu ({adsLeft(g, 'heal')}/{AD_DEFS.heal.dailyLimit})
+          <button className="btn ad block" style={{ marginTop: 6 }} disabled={adsLeft(g, 'heal') <= 0} onClick={() => void act.watchAd('heal')}>
+            📺 Hồi máu ({adsLeft(g, 'heal')}/{AD_DEFS.heal.dailyLimit})
           </button>
         )}
       </div>

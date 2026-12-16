@@ -88,7 +88,7 @@ function OddsModal({ title, icon, odds, bonus, guarantee, pityNow, extra, onClos
   return (
     <Modal title={title} onClose={onClose}>
       <div className="row" style={{ justifyContent: 'center', margin: '4px 0 8px' }}>{icon}</div>
-      <p className="muted small">Mỗi lần mở nhận 1 trang bị theo tỉ lệ dưới đây{bonus ? ' + quà kèm theo' : ''}.</p>
+      
       {odds.map((x) => (
         <div key={x.tier} className="odds-row">
           <span style={{ color: TIERS[x.tier].color, width: 92, fontWeight: 800 }}>{TIERS[x.tier].label}</span>
@@ -130,8 +130,8 @@ function Inventory() {
   return (
     <div className="card">
       <div className="row between"><b>🎒 Kho vé & thẻ</b><span className="chip">🎟️ {g.shop.sweep}</span></div>
-      <div className="muted small" style={{ margin: '4px 0 8px' }}>⏱️ Thẻ Treo ×{IDLE_BOOST.mult}: {boost > 0 ? `đang chạy, còn ${fmtDur(boost)}` : 'chưa kích hoạt (mua là kích hoạt ngay)'}</div>
-      {cleared.length === 0 ? <div className="muted small">Chinh phục một công trình (Bản đồ → Tiêu diệt Zombie) để dùng Vé càn quét.</div> : (
+      <div className="muted small" style={{ margin: '4px 0 8px' }}>⏱️ Thẻ Treo ×{IDLE_BOOST.mult}: {boost > 0 ? `còn ${fmtDur(boost)}` : 'chưa bật'}</div>
+      {cleared.length === 0 ? <div className="muted small">Chưa có công trình để càn quét</div> : (
         <div className="chips">{cleared.map((k) => <button key={k} className="btn sm" disabled={g.shop.sweep < 1} onClick={() => act.sweep(k)}>{POI_KIND[k].icon} Càn quét {POI_KIND[k].label}</button>)}</div>
       )}
     </div>
@@ -146,7 +146,7 @@ function DealsTab() {
   return (
     <>
       <div className="deal-banner" onClick={() => setTopup(true)}>
-        <div><b>💎 Nạp Kim cương – ×2 lần nạp đầu!</b><div className="small">Mỗi gói nhận gấp đôi ở lần mua đầu tiên{GEM_PACKS.every((p) => (g.iap.firstBuy ?? []).includes(p.id)) ? ' (đã nhận hết)' : ''}</div></div>
+        <div><b>💎 Nạp Kim cương – ×2 lần nạp đầu!</b><div className="small">{GEM_PACKS.every((p) => (g.iap.firstBuy ?? []).includes(p.id)) ? 'Đã nhận hết' : 'Gấp đôi lần nạp đầu'}</div></div>
         <span className="shop-tag hot">Chạm để xem</span>
       </div>
       <Inventory />
@@ -204,7 +204,7 @@ function ChestsTab() {
   return (
     <>
       <div className="card row between" style={{ alignItems: 'center' }}>
-        <div><b>🎁 Khu mở rương</b><div className="muted small">Quảng cáo đang ở chế độ mô phỏng (xem đủ 3 giây mới nhận thưởng).</div></div>
+        <div><b>🎁 Khu mở rương</b><div className="muted small">Xem quảng cáo nhận thưởng</div></div>
         <span className="chip" title="Chìa khóa mở Rương Quân Nhu">🗝️ {g.shop.keys}</span>
       </div>
       <div className="chest-grid">
@@ -267,7 +267,7 @@ function GearShop() {
   });
   return (
     <>
-      <p className="muted small">Bậc Thường/Hiếm mua bằng Vàng, bậc cao mua bằng Kim cương (đường tắt – mọi món đều cày miễn phí được). Giá ×{GEAR.shopPriceMult} mỗi bậc; súng hạng nặng cần cấp cao hơn 3 cấp.</p>
+      
       <div className="card gear-panel">
         <div className="gp-label">Bậc trang bị</div>
         <TierBar value={tier} onChange={setTier} />
@@ -313,7 +313,7 @@ function OutfitShelf() {
   return (
     <>
       <h2 className="section">✨ Thời trang</h2>
-      <p className="muted small">Chỉ thẩm mỹ: hào quang, dấu chân, hiệu ứng hạ gục & đòn đánh. Không tăng chỉ số. Giá ×3 mỗi bậc; bậc thấp mua bằng Vàng, bậc cao bằng Kim cương.</p>
+      
       <div className="card gear-panel">
         <div className="gp-label">Bậc</div>
         <TierBar value={tier} onChange={setTier} />
@@ -383,7 +383,7 @@ function DecorTab() {
   };
   return (
     <>
-      <p className="muted">Thuần thẩm mỹ – không tăng sức mạnh. Hiển thị ở căn cứ, hồ sơ và bảng xếp hạng.</p>
+      
       <OutfitShelf />
       {([['base', 'Skin căn cứ'], ['frame', 'Khung avatar']] as const).map(([k, title]) => (
         <div key={k}>

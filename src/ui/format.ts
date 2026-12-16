@@ -66,12 +66,16 @@ export function subscribeFullscreen(cb: () => void): () => void {
 }
 /** Điện thoại đang cầm dọc: cạnh ngắn < 600px và cao hơn rộng. */
 
-/** Đổi toạ độ chạm (clientX/Y) sang toạ độ cục bộ của phần tử. `rect` = getBoundingClientRect() của phần tử. */
+/** Khung game đang bị xoay 90° (điện thoại cầm dọc, CSS rotate) – khớp media query trong global.css. */
+export const isRotatedStage = (): boolean => typeof window !== 'undefined' && !!window.matchMedia?.('(orientation: portrait) and (max-width: 900px)').matches;
+/** Đổi toạ độ chạm (clientX/Y) sang toạ độ cục bộ của phần tử, kể cả khi khung bị xoay 90° theo chiều kim đồng hồ.
+ *  `rect` = getBoundingClientRect() của phần tử (hộp bao sau xoay). */
 export function mapClientPoint(clientX: number, clientY: number, rect: DOMRect): { x: number; y: number } {
+  if (isRotatedStage()) return { x: clientY - rect.top, y: rect.right - clientX };
   return { x: clientX - rect.left, y: clientY - rect.top };
 }
-/** Kích thước hiển thị (CSS px) của phần tử. */
+/** Kích thước hiển thị (CSS px) của phần tử trong hệ toạ độ cục bộ (đã hoán đổi khi khung xoay). */
 export function localSize(el: Element): { width: number; height: number } {
   const r = el.getBoundingClientRect();
-  return { width: r.width, height: r.height };
+  return isRotatedStage() ? { width: r.height, height: r.width } : { width: r.width, height: r.height };
 }

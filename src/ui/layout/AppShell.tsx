@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { getAudioSettings, isMuted, setAudioSettings, setMusicContext, setMuted, subscribeMuted } from '@/audio/audio';
-import { BALANCE, IDLE, foodNeedOf, levelOfXp, maxHpOf } from '@/core/balance';
+import { BALANCE, IDLE, levelOfXp, maxHpOf } from '@/core/balance';
 import { crateCount, expReadyCount } from '@/systems/camp';
 import { isNightAt } from '@/systems/clock';
 import { useActions, useGame, useGameStore } from '@/store/gameStore';
@@ -9,7 +9,7 @@ import { type TabId, useUiStore } from '@/store/uiStore';
 import { AdOverlay } from '../components/AdOverlay';
 import { ProgressBar } from '../components/ProgressBar';
 import { Toasts } from '../components/Toasts';
-import { canFullscreen, fmt, isIOS, isStandalone, isWeakDevice, toggleFullscreen, exitFullscreen, isFullscreenNow, subscribeFullscreen } from '../format';
+import { canFullscreen, fmt, isIOS, isStandalone, isWeakDevice, toggleFullscreen, isFullscreenNow, subscribeFullscreen } from '../format';
 import { Modal } from '../components/Modal';
 import { BaseScreen } from '../screens/BaseScreen';
 import { ExpeditionScreen } from '../screens/ExpeditionScreen';
@@ -31,12 +31,10 @@ import { NightReportModal } from '../components/NightReportModal';
 import { ProfileModal } from '../components/ProfileModal';
 import { SettingsModal } from '../components/SettingsModal';
 import { DaySplash } from '../components/DaySplash';
-import { LevelUpOverlay, XpBar } from '../components/Level';
+import { LevelUpOverlay } from '../components/Level';
 import { CharacterModal } from '../components/CharacterModal';
 import { currentObjective, guideOf } from '@/systems/onboarding';
 import { chestStatus } from '@/systems/ads';
-import { getWeapon } from '@/data/weapons';
-import { survivorCap } from '@/systems/survivors';
 
 const TABS: { id: TabId; icon: IconName; label: string }[] = [
   { id: 'base', icon: 'home', label: 'Căn cứ' },
@@ -63,7 +61,7 @@ const useIsFullscreen = () => useSyncExternalStore(subscribeFullscreen, isFullsc
 function TopBar() {
   const [open, setOpen] = useState(false);
   const [setOpenS, setSetOpenS] = useState(false);
-  const [more, setMore] = useState(false);
+  const fsOk = canFullscreen();
   const g = useGame((s) => s);
   const muted = useSyncExternalStore(subscribeMuted, isMuted);
   const musicOn = useSyncExternalStore(subscribeMuted, () => getAudioSettings().musicOn);
@@ -71,8 +69,6 @@ function TopBar() {
   const setTopupOpen = useUiStore((s) => s.setTopupOpen);
   const isFs = useIsFullscreen();
   const max = maxHpOf(g.day);
-  const need = foodNeedOf(g.day);
-  const weapon = getWeapon(g.equipped);
   const C = BALANCE.cycle, t = g.cycle.t, night = isNightAt(t);
   const phaseLeft = Math.max(0, Math.ceil((night ? C.daySec + C.nightSec - t : C.daySec - t)));
   const dusk = !night && C.daySec - t <= C.duskWarnSec;
@@ -81,51 +77,29 @@ function TopBar() {
   return (
     <>
     <header className="topbar" data-tour="topbar">
-      <div className="tb-row tb-1">
-        <button className="avatar-btn" data-tour="avatar" aria-label={`Hồ sơ, cấp ${level}`} onClick={() => setOpen(true)}>
-          <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} female={g.profile.gender === 'female'} own size={40} />
-          <span className="lv-badge">{level}</span>
-        </button>
-        <div className="hp-wrap" aria-label={`Máu ${g.hp}/${max}`}>
-          <div className="hp-num"><Icon name="heart" size={16} /> <b>{g.hp}</b><span>/{max}</span></div>
-          <ProgressBar value={g.hp} max={max} kind="hp" />
-        </div>
-        <div className={`clock-chip ${night ? 'night' : ''} ${dusk ? 'warn' : ''}`} title={night ? 'Ban đêm' : 'Ban ngày'}>
-          <Icon name="clock" size={18} />
-          <span><small>NGÀY {g.day}</small><b>{mm}</b></span>
-        </div>
-        {isFs && <button className="fs-exit" aria-label="Thoát toàn màn hình" title="Thoát toàn màn hình" onClick={exitFullscreen}>⤡ <span>Thoát toàn màn hình</span></button>}
-        <button className="gear-btn" aria-label="Cài đặt" title="Cài đặt" onClick={() => setSetOpenS(true)}><Icon name="gear" size={26} /></button>
+      <button className="avatar-btn" data-tour="avatar" aria-label={`Hồ sơ, cấp ${level}`} onClick={() => setOpen(true)}>
+        <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} female={g.profile.gender === 'female'} own size={28} />
+        <span className="lv-badge">{level}</span>
+      </button>
+      <div className="hp-wrap" aria-label={`Máu ${g.hp}/${max}`}>
+        <div className="hp-num"><Icon name="heart" size={16} /> <b>{g.hp}</b><span>/{max}</span></div>
+        <ProgressBar value={g.hp} max={max} kind="hp" />
       </div>
-      <div className="tb-row tb-2">
-        <span className="cur cur-gold"><Icon name="gold" size={22} /><b>{fmt(g.gold)}</b><button className="chip-plus" aria-label="Nạp vàng" onClick={() => setTopupOpen(true)}><Icon name="plus" size={18} /></button></span>
-        <span className="cur cur-gem"><Icon name="gem" size={22} /><b>{fmt(g.gems)}</b><button className="chip-plus" aria-label="Nạp kim cương" onClick={() => setTopupOpen(true)}><Icon name="plus" size={18} /></button></span>
-        <span className="cur cur-energy"><Icon name="energy" size={22} /><b>{g.energy}</b><button className="chip-plus" aria-label="Thêm năng lượng" onClick={() => setEnergyOpen(true)}><Icon name="plus" size={18} /></button></span>
-        <button className="more-btn" aria-label={more ? 'Thu gọn' : 'Thông tin thêm'} aria-expanded={more} onClick={() => setMore(!more)}>{more ? '▴' : '▾'}</button>
+      <div className={`clock-chip ${night ? 'night' : ''} ${dusk ? 'warn' : ''}`} title={night ? 'Ban đêm' : 'Ban ngày'}>
+        <Icon name={night ? 'clock' : 'clock'} size={16} />
+        <span>N{g.day} · <b>{mm}</b></span>
       </div>
-      {more && (
-        <div className="tb-more">
-          <div className="chips">
-            <span className={`chip ${g.resources.food < need ? 'warn' : ''}`} title="Lương thực"><Icon name="food" size={16} /> {g.resources.food}/{need}</span>
-            <span className="chip" title="Dân sống sót">👥 {g.survivors.count}/{survivorCap(g)}</span>
-            <span className="chip" title="Lính canh tháp"><Icon name="shield" size={16} /> {g.survivors.guards}</span>
-            <span className="chip" title="Trang bị">{weapon.icon} {weapon.name}</span>
-            <span className="chip" title="Quái đã hạ">🧟 {fmt(g.stats.kills)}</span>
-            <button className="chip" style={{ marginLeft: 'auto', cursor: 'pointer' }} aria-label="Bật/tắt âm thanh" onClick={() => setMuted(!muted)}>
-              {muted ? '🔇' : '🔊'}
-            </button>
-            <button className="chip" style={{ cursor: 'pointer' }} aria-label="Bật/tắt nhạc nền" aria-pressed={musicOn} onClick={() => setAudioSettings({ musicOn: !musicOn })}>
-              {musicOn ? '🎵 Nhạc' : '🔕 Nhạc'}
-            </button>
-          </div>
-          <XpBar />
-        </div>
-      )}
+      {(dusk || g.cycle.night?.attacking) && <span className="tb-alert" title={g.cycle.night?.attacking ? 'Rào đang bị tấn công' : 'Đêm đang đến'}>🚨</span>}
+      <span className="tb-gap" />
+      <button className="cur cur-gold" aria-label="Nạp vàng" onClick={() => setTopupOpen(true)}><Icon name="gold" size={16} /><b>{fmt(g.gold)}</b></button>
+      <button className="cur cur-gem" aria-label="Nạp kim cương" onClick={() => setTopupOpen(true)}><Icon name="gem" size={16} /><b>{fmt(g.gems)}</b></button>
+      <button className="cur cur-energy" aria-label="Thêm năng lượng" onClick={() => setEnergyOpen(true)}><Icon name="energy" size={16} /><b>{g.energy}</b></button>
+      <button className="tb-ico" aria-label="Bật/tắt nhạc nền" aria-pressed={musicOn && !muted} onClick={() => { if (muted) setMuted(false); setAudioSettings({ musicOn: !musicOn || muted }); }}>{musicOn && !muted ? '🎵' : '🔕'}</button>
+      {fsOk && <button className="tb-ico fs-btn" aria-label={isFs ? 'Thoát toàn màn hình' : 'Toàn màn hình'} onClick={toggleFullscreen}>{isFs ? '⤡' : '⛶'}</button>}
+      <button className="gear-btn" aria-label="Cài đặt" title="Cài đặt" onClick={() => setSetOpenS(true)}><Icon name="gear" size={20} /></button>
       <div className={`cycle-bar ${night ? 'night' : ''}`}>
         <i style={{ width: `${(night ? (t - C.daySec) / C.nightSec : t / C.daySec) * 100}%` }} />
       </div>
-      {dusk && <div className="alert-line">🚨 Đêm đang đến!</div>}
-      {g.cycle.night?.attacking && <div className="alert-line">🧱 Rào đang bị tấn công!</div>}
     </header>
     {open && <ProfileModal onClose={() => setOpen(false)} />}
     {setOpenS && <SettingsModal onClose={() => setSetOpenS(false)} />}
@@ -256,7 +230,7 @@ export function AppShell() {
           <nav className="tabbar">
             {TABS.map((t) => (
               <button key={t.id} data-tour={`tab-${t.id}`} className={`${tab === t.id ? 'on' : ''} ${!raid && guideTab === t.id && tab !== t.id ? 'guide-pulse' : ''}`} aria-current={tab === t.id ? 'page' : undefined} disabled={!!raid && t.id !== 'map'} onClick={() => setTab(t.id)}>
-                <span className="ico"><Icon name={t.icon} size={26} /></span>
+                <span className="ico"><Icon name={t.icon} size={22} /></span>
                 {t.label}
                 {((t.id === 'quests' && (claimable > 0 || crates > 0)) || (t.id === 'map' && expDone > 0) || (t.id === 'idle' && idleReady)) && <i className="dot" />}
               </button>

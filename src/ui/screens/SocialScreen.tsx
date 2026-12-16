@@ -141,7 +141,6 @@ export function SocialScreen() {
         <button className={tab === 'chat' ? 'on' : ''} onClick={() => setTab('chat')}>💬 Chat</button>
         <button className={tab === 'market' ? 'on' : ''} onClick={() => setTab('market')}>🛍️ Chợ</button>
       </div>
-      <p className="muted" style={{ marginTop: -4 }}>Dữ liệu mô phỏng offline (bot tăng điểm theo thời gian); sau này nối máy chủ Supabase.</p>
       {tab === 'rank' && <Leaderboard />}
       {tab === 'alliance' && <Alliances />}
       {tab === 'chat' && <ChatPanel />}
