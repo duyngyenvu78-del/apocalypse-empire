@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { isMuted, setMusicContext, setMuted, subscribeMuted } from '@/audio/audio';
 import { BALANCE, foodNeedOf, levelOfXp, maxHpOf } from '@/core/balance';
 import { isNightAt } from '@/systems/clock';
@@ -8,7 +8,7 @@ import { type TabId, useUiStore } from '@/store/uiStore';
 import { AdOverlay } from '../components/AdOverlay';
 import { ProgressBar } from '../components/ProgressBar';
 import { Toasts } from '../components/Toasts';
-import { canFullscreen, fmt, isIOS, isStandalone, isPortraitPhone, isWeakDevice, enterFullscreenLandscape, toggleFullscreen } from '../format';
+import { canFullscreen, fmt, isIOS, isStandalone, isPortraitPhone, isWeakDevice, enterFullscreenLandscape, toggleFullscreen, exitFullscreen, isFullscreenNow, subscribeFullscreen } from '../format';
 import { Modal } from '../components/Modal';
 import { BaseScreen } from '../screens/BaseScreen';
 import { ExpeditionScreen } from '../screens/ExpeditionScreen';
@@ -56,6 +56,9 @@ function useApplySettings() {
   }, [s]);
 }
 
+/** Trạng thái toàn màn hình thời gian thực (fullscreenchange/webkitfullscreenchange). */
+const useIsFullscreen = () => useSyncExternalStore(subscribeFullscreen, isFullscreenNow, () => false);
+
 /** Điện thoại cầm dọc: nhắc xoay ngang (không chặn khi đã ngang). */
 function RotatePrompt() {
   const [portrait, setPortrait] = useState(isPortraitPhone);
@@ -84,6 +87,7 @@ function TopBar() {
   const muted = useSyncExternalStore(subscribeMuted, isMuted);
   const setEnergyOpen = useUiStore((s) => s.setEnergyOpen);
   const setTopupOpen = useUiStore((s) => s.setTopupOpen);
+  const isFs = useIsFullscreen();
   const max = maxHpOf(g.day);
   const need = foodNeedOf(g.day);
   const weapon = getWeapon(g.equipped);
@@ -108,6 +112,7 @@ function TopBar() {
           <Icon name="clock" size={18} />
           <span><small>NGÀY {g.day}</small><b>{mm}</b></span>
         </div>
+        {isFs && <button className="fs-exit" aria-label="Thoát toàn màn hình" title="Thoát toàn màn hình" onClick={exitFullscreen}>⤡ <span>Thoát toàn màn hình</span></button>}
         <button className="gear-btn" aria-label="Cài đặt" title="Cài đặt" onClick={() => setSetOpenS(true)}><Icon name="gear" size={26} /></button>
       </div>
       <div className="tb-row tb-2">
@@ -152,6 +157,14 @@ function QuickMenu() {
   const quests = useClaimableQuests();
   const gift = useGame((g) => (chestStatus(g).left > 0 && chestStatus(g).waitMs <= 0) || !!currentObjective(g)?.done);
   const fs = canFullscreen();
+  const isFs = useIsFullscreen();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('pointerdown', away, true);
+    return () => document.removeEventListener('pointerdown', away, true);
+  }, [open]);
   const needInstall = !fs && !isStandalone();
   const items: { icon: ReactNode; label: string; dot: boolean; go: () => void }[] = [
     { icon: <Icon name="quest" size={26} />, label: 'Nhiệm vụ', dot: quests > 0, go: () => setTab('quests') },
@@ -159,12 +172,12 @@ function QuickMenu() {
     { icon: '✉️', label: 'Thư', dot: false, go: () => setChatOpen(true) },
     { icon: <Icon name="bag" size={26} />, label: 'Túi đồ', dot: false, go: () => setTab('inventory') },
   ];
-  if (fs) items.push({ icon: '⛶', label: 'Toàn màn hình', dot: false, go: toggleFullscreen });
+  if (fs) items.push({ icon: isFs ? '⤡' : '⛶', label: isFs ? 'Thoát toàn màn hình' : 'Toàn màn hình', dot: false, go: toggleFullscreen });
   else if (needInstall) items.push({ icon: '📲', label: 'Cài app', dot: false, go: () => setHelp(true) });
   const anyDot = quests > 0 || gift;
   return (
     <>
-      <div className="quick-menu">
+      <div className="quick-menu" ref={ref}>
         {open && (
           <div className="qm-list">
             {items.map((i) => (
@@ -201,6 +214,11 @@ export function AppShell() {
     setMusicContext(inRun ? (bossRun ? 'boss' : 'battle') : tab === 'map' ? 'map' : night ? 'base-night' : 'base-day');
   }, [inRun, bossRun, tab, night]);
   useApplySettings();
+  const isFs = useIsFullscreen();
+  useEffect(() => {
+    document.documentElement.dataset.fullscreen = isFs ? 'true' : 'false';
+    return () => { delete document.documentElement.dataset.fullscreen; };
+  }, [isFs]);
   const claimable = useClaimableQuests();
   const guideTab = useGame((g) => guideOf(g).tab);
   const act = useActions();
@@ -231,6 +249,7 @@ export function AppShell() {
   return (
     <div
       className="app"
+      data-fullscreen={isFs ? 'true' : 'false'}
     >
       <RotatePrompt />
       <TopBar />

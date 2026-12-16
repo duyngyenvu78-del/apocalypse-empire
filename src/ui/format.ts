@@ -30,7 +30,7 @@ export function getDpr(): number {
 }
 
 /** Toàn màn hình: chỉ dùng khi trình duyệt hỗ trợ; luôn gọi từ thao tác người dùng, bắt lỗi cả Promise. */
-export const canFullscreen = (): boolean => typeof document !== 'undefined' && !!document.fullscreenEnabled;
+export const canFullscreen = (): boolean => typeof document !== 'undefined' && !!(document.fullscreenEnabled || (document as Document & { webkitFullscreenEnabled?: boolean }).webkitFullscreenEnabled);
 export const isStandalone = (): boolean =>
   window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 export const isIOS = (): boolean => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -40,13 +40,29 @@ export function enterFullscreenLandscape(): void {
     try { void (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })?.lock?.('landscape')?.catch(() => {}); } catch { /* không hỗ trợ khóa hướng */ }
   };
   try {
-    if (document.fullscreenElement || !document.documentElement.requestFullscreen) { lock(); return; }
+    if (isFullscreenNow() || !document.documentElement.requestFullscreen) { lock(); return; }
     document.documentElement.requestFullscreen().then(lock).catch(() => {});
   } catch { /* trình duyệt chặn: bỏ qua */ }
 }
+type FsDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> | void };
+export const isFullscreenNow = (): boolean => typeof document !== 'undefined' && !!(document.fullscreenElement || (document as FsDoc).webkitFullscreenElement);
+/** Thoát toàn màn hình + mở khóa hướng màn hình (mọi lỗi đều bỏ qua an toàn). */
+export function exitFullscreen(): void {
+  try { screen.orientation?.unlock?.(); } catch { /* không hỗ trợ mở khóa */ }
+  try {
+    const d = document as FsDoc;
+    const r = d.exitFullscreen ? d.exitFullscreen() : d.webkitExitFullscreen?.();
+    void Promise.resolve(r).catch(() => {});
+  } catch { /* bỏ qua */ }
+}
 export function toggleFullscreen(): void {
-  if (document.fullscreenElement) { document.exitFullscreen?.().catch(() => {}); return; }
+  if (isFullscreenNow()) { exitFullscreen(); return; }
   enterFullscreenLandscape();
+}
+/** Đăng ký sự kiện fullscreenchange (kèm webkit) cho useSyncExternalStore. */
+export function subscribeFullscreen(cb: () => void): () => void {
+  document.addEventListener('fullscreenchange', cb); document.addEventListener('webkitfullscreenchange', cb);
+  return () => { document.removeEventListener('fullscreenchange', cb); document.removeEventListener('webkitfullscreenchange', cb); };
 }
 /** Điện thoại đang cầm dọc: cạnh ngắn < 600px và cao hơn rộng. */
 export const isPortraitPhone = (): boolean => window.innerHeight > window.innerWidth && Math.min(window.innerWidth, window.innerHeight) < 600;
