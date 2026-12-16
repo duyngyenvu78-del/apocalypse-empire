@@ -35,7 +35,7 @@ export function countAd(s: GameState, placement: AdPlacement, now = Date.now()):
 }
 
 /** Nhận thưởng sau khi người chơi xem xong quảng cáo (không gồm doubleLoot – xem expedition.doubleReward). */
-export function applyAdReward(s: GameState, placement: Exclude<AdPlacement, 'doubleLoot' | 'doubleRest' | 'speedUp' | 'energy' | 'idleDouble'>, rng: Rng = Math.random, now = Date.now()): Result {
+export function applyAdReward(s: GameState, placement: Exclude<AdPlacement, 'doubleLoot' | 'doubleRest' | 'speedUp' | 'energy' | 'idleDouble' | 'crateDouble' | 'expDouble'>, rng: Rng = Math.random, now = Date.now()): Result {
   if (adsLeft(s, placement) <= 0) return fail('Hết lượt xem hôm nay. Quay lại vào ngày mai!');
   if (placement === 'heal' && !isCritical(s)) return fail('Chỉ dùng được khi máu nguy kịch.');
   if (placement === 'chest') {

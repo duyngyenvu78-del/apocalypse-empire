@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { getAudioSettings, isMuted, setAudioSettings, setMusicContext, setMuted, subscribeMuted } from '@/audio/audio';
-import { BALANCE, foodNeedOf, levelOfXp, maxHpOf } from '@/core/balance';
+import { BALANCE, IDLE, foodNeedOf, levelOfXp, maxHpOf } from '@/core/balance';
+import { crateCount, expReadyCount } from '@/systems/camp';
 import { isNightAt } from '@/systems/clock';
 import { useActions, useGame, useGameStore } from '@/store/gameStore';
 import { Tutorial } from '../components/Tutorial';
@@ -139,6 +140,7 @@ function QuickMenu() {
   const setTab = useUiStore((s) => s.setTab);
   const setChatOpen = useUiStore((s) => s.setChatOpen);
   const quests = useClaimableQuests();
+  const crates = useGame((g) => crateCount(g));
   const gift = useGame((g) => (chestStatus(g).left > 0 && chestStatus(g).waitMs <= 0) || !!currentObjective(g)?.done);
   const fs = canFullscreen();
   const isFs = useIsFullscreen();
@@ -151,14 +153,14 @@ function QuickMenu() {
   }, [open]);
   const needInstall = !fs && !isStandalone();
   const items: { icon: ReactNode; label: string; dot: boolean; go: () => void }[] = [
-    { icon: <Icon name="quest" size={26} />, label: 'Nhiệm vụ', dot: quests > 0, go: () => setTab('quests') },
+    { icon: <Icon name="quest" size={26} />, label: 'Nhiệm vụ', dot: quests > 0 || crates > 0, go: () => setTab('quests') },
     { icon: <Icon name="gift" size={26} />, label: 'Quà', dot: gift, go: () => setTab('shop') },
     { icon: '✉️', label: 'Thư', dot: false, go: () => setChatOpen(true) },
     { icon: <Icon name="bag" size={26} />, label: 'Túi đồ', dot: false, go: () => setTab('inventory') },
   ];
   if (fs) items.push({ icon: isFs ? '⤡' : '⛶', label: isFs ? 'Thoát toàn màn hình' : 'Toàn màn hình', dot: false, go: toggleFullscreen });
   else if (needInstall) items.push({ icon: '📲', label: 'Cài app', dot: false, go: () => setHelp(true) });
-  const anyDot = quests > 0 || gift;
+  const anyDot = quests > 0 || crates > 0 || gift;
   return (
     <>
       <div className="quick-menu" ref={ref}>
@@ -204,6 +206,7 @@ export function AppShell() {
     return () => { delete document.documentElement.dataset.fullscreen; };
   }, [isFs]);
   const claimable = useClaimableQuests();
+  const crates = useGame((g) => crateCount(g)), expDone = useGame((g) => expReadyCount(g)), idleReady = useGame((g) => (g.idle?.banked ?? 0) >= IDLE.claimMinSec * 1000);
   const guideTab = useGame((g) => guideOf(g).tab);
   const act = useActions();
   const chatOpen = useUiStore((s) => s.chatOpen);
@@ -255,7 +258,7 @@ export function AppShell() {
               <button key={t.id} data-tour={`tab-${t.id}`} className={`${tab === t.id ? 'on' : ''} ${!raid && guideTab === t.id && tab !== t.id ? 'guide-pulse' : ''}`} aria-current={tab === t.id ? 'page' : undefined} disabled={!!raid && t.id !== 'map'} onClick={() => setTab(t.id)}>
                 <span className="ico"><Icon name={t.icon} size={26} /></span>
                 {t.label}
-                {t.id === 'quests' && claimable > 0 && <i className="dot" />}
+                {((t.id === 'quests' && (claimable > 0 || crates > 0)) || (t.id === 'map' && expDone > 0) || (t.id === 'idle' && idleReady)) && <i className="dot" />}
               </button>
             ))}
           </nav>

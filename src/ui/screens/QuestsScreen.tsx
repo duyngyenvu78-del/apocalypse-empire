@@ -8,6 +8,7 @@ import { weekStartOf } from '@/systems/clock';
 import { fmt } from '../format';
 import { Glyph, Money } from '../components/Icon';
 import { ProgressBar } from '../components/ProgressBar';
+import { CrateCard } from '../components/CampPanel';
 
 /** Hook: số mục đã xong chưa nhận (chấm đỏ trên tab). */
 export function useClaimableQuests(): number {
@@ -79,6 +80,7 @@ export function QuestsScreen() {
 
       {tab === 'day' && (
         <>
+          <CrateCard />
           <div className="card q-head">
             <div className="row between">
               <h2 className="section" style={{ margin: 0 }}>Nhiệm vụ Ngày</h2>

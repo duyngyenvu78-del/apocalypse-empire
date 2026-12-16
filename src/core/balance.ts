@@ -656,6 +656,10 @@ export const AD_LIMITS = { chest: 5, doubleLoot: 5, doubleRest: 3 } as const;
 export const IDLE = {
   baseCapHours: 8, // trần tích lũy mặc định
   capPerStorageLv: 1, // mỗi cấp Kho +1 giờ
+  maxCapHours: 12, // trần cứng
+  houseBonusPerLv: 0.05, // hệ số thưởng mỗi cấp Nhà ở (từ cấp 2)
+  survivorBonus: 0.01, // hệ số thưởng mỗi dân sống sót…
+  survivorBonusMax: 0.3, // …tối đa
   popupGapSec: 60, // vắng mặt ≥ ngần này giây thì hiện popup khi quay lại
   claimMinSec: 60, // dưới ngưỡng này (ví dụ khi đổi điểm treo) coi như chưa có gì
   rollsPerHour: 6, // số lần nhặt đồ mỗi giờ ở hiệu suất 100%
@@ -669,6 +673,26 @@ export const IDLE = {
   /** Điểm treo: chỉ loại này, không tổ quái / điểm chiến lược / điểm người chơi. */
   kinds: ['supermarket', 'store', 'hospital', 'gas', 'factory'] as const,
 };
+/* ============================ TRẠI: HỘP TIẾP TẾ + THÁM HIỂM HẸN GIỜ ============================
+ * Khác Treo: Treo thu thụ động một điểm; thám hiểm là chuyến rời rạc, kết thúc để lại rương đến khi nhận.
+ * Thưởng thám hiểm dùng công thức idleReward (systems/idle.ts) × mult của chuyến. Kim cương chỉ có ở rương chuyến dài, trần theo ngày.
+ */
+export const CAMP = {
+  crate: { intervalMs: 2 * 3600_000, max: 3, gold: 45, res: { scrap: 4, wood: 3, food: 2 } as const, fragEpic: 1, doubleAdsPerDay: 3 },
+  exp: {
+    tiers: [
+      { label: '15 phút', ms: 15 * 60_000, energy: 1, mult: 1.3, gems: 0 },
+      { label: '1 giờ', ms: 3600_000, energy: 2, mult: 1.8, gems: 1 },
+      { label: '4 giờ', ms: 4 * 3600_000, energy: 3, mult: 2.5, gems: 2 },
+    ],
+    maxConcurrent: 2, // số chuyến đồng thời (gồm rương chưa nhận)
+    crewMax: 3, // dân rảnh có thể cử đi
+    crewBonus: 0.08, // thưởng mỗi người đi cùng
+    gemDailyCap: 4, // trần kim cương miễn phí/ngày từ thám hiểm
+    doubleAdsPerDay: 3,
+  },
+};
+
 /** Cấp kinh nghiệm: lên cấp L → L+1 cần 100 × L KN. */
 export const levelOfXp = (xp: number): { level: number; into: number; need: number } => {
   let l = 1, rest = Math.max(0, xp);

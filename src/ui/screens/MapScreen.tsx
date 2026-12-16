@@ -18,6 +18,8 @@ import { SquadPicker } from '@/ui/components/SquadPicker';
 import type { Friend } from '@/services/remote/types';
 import { HOUSE_RADIUS, playerHouses, survivorHouses, type HouseDef } from '@/data/survivorHouses';
 import { HouseVisitModal } from '@/ui/components/HouseVisitModal';
+import { ExpeditionModal } from '@/ui/components/CampPanel';
+import { expReadyCount } from '@/systems/camp';
 import { RELATION_LABEL, relationOf, type Relation } from '@/systems/houses';
 import { StrategicSheet, TerritoryPanel } from '@/ui/components/TerritoryPanel';
 import { inMyTerritory, myAllianceName } from '@/systems/territory';
@@ -60,6 +62,7 @@ function MapScreenInner() {
   const terr = useGame((g) => g.territory);
   const [panel, setPanel] = useState(false);
   const [scoutOpen, setScoutOpen] = useState(false);
+  const [expOpen, setExpOpen] = useState(false);
   const setTab = useUiStore((s) => s.setTab);
   const [pois, setPois] = useState<readonly Poi[]>([]);
   const [selId, setSelId] = useState<string | null>(null);
@@ -717,6 +720,7 @@ function MapScreenInner() {
         <button className="btn primary" onClick={() => setTab('base')}>🏠 Về nhà</button>
         {!isAtHome(world) && !march && <button className="btn" onClick={act.callHome}>🚩 Gọi đội về nhà</button>}
         <button className="btn" onClick={() => setTab('idle')}>🕰️ Treo</button>
+        <button className="btn" onClick={() => setExpOpen(true)}>🧭 Thám hiểm{expReadyCount(heroA, now) > 0 && <i className="dot" />}</button>
         <span className="grow" />
         <button className="btn" aria-label="Trinh sát" onClick={() => setScoutOpen((v) => !v)}>🔭</button>
         <button className="btn" aria-label="Lãnh thổ liên minh" onClick={() => { setPanel((v) => !v); setSelId(null); setCell(null); }}>🏛️</button>
@@ -765,6 +769,7 @@ function MapScreenInner() {
         <HouseSheet h={selHouseDef} explored={isExplored(world, selHouseDef.x, selHouseDef.y)} rel={relationOf(heroA, selHouseDef)} from={partyOf(world)} energy={energy}
           onKnock={() => { setVisit(selHouseDef); setSelHouse(null); }} onGo={() => { act.walkTo(selHouseDef.x, selHouseDef.y); setSelHouse(null); setFollow(true); }} onClose={() => setSelHouse(null)} />
       )}
+      {expOpen && <ExpeditionModal onClose={() => setExpOpen(false)} />}
       {visit && <HouseVisitModal house={visit} onClose={() => setVisit(null)} />}
       {cell && !sel && !report && !march && <CellSheet x={cell.x} y={cell.y} energy={energy} onGo={() => { act.walkTo(cell.x, cell.y); setCell(null); }} onClose={() => setCell(null)} />}
       {sel && !report && !march && !isExplored(world, sel.x, sel.y) && (

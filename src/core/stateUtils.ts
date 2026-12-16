@@ -1,4 +1,4 @@
-import { BALANCE, DEFAULT_CHARACTER, DEFAULT_SKIN, ENERGY_SHOP, LIMITS, STRUCT, STRUCT_SKIN, fenceMaxOf, fenceSideMaxOf, maxHpOf, levelOfXp } from './balance';
+import { BALANCE, CAMP, DEFAULT_CHARACTER, DEFAULT_SKIN, ENERGY_SHOP, LIMITS, STRUCT, STRUCT_SKIN, fenceMaxOf, fenceSideMaxOf, maxHpOf, levelOfXp } from './balance';
 import type { GameState, Gender, Resources, ResourceId, Settings } from './types';
 import { DEFAULT_COSMETICS } from '@/data/cosmetics';
 import { getCharacter, getOutfit } from '@/data/characters';
@@ -32,10 +32,11 @@ import type { LeaderboardEntry } from '@/services/remote/types';
  * 17 – questsWeek/achv/shop (nhiệm vụ tuần, thành tựu, giới hạn mua, bảo hiểm rương, thẻ Treo, vé càn quét), stats.crafts, iap.firstBuy; save cũ lấy mặc định.
  * 18 – profile.gender/hairStyle (giới tính + kiểu tóc); equipped có thể rỗng (tay không); save cũ mặc định Nam, tóc 0.
  * 19 – thêm houses (thiện cảm, quyền vào nhà, lịch sử tin nhắn từng ngôi nhà người sống sót); save cũ lấy mặc định {}.
+ * 20 – thêm camp (hộp tiếp tế + thám hiểm hẹn giờ); save cũ có sẵn 1 hộp.
  * Đổi cấu trúc save: tăng số này và bổ sung bước vào migrateGame().
  * Đây là MỘT nguồn phiên bản duy nhất: chỉ createInitialState/migrateGame ghi `game.version`; lớp lưu trữ đọc lại từ đó.
  */
-export const SAVE_VERSION = 19;
+export const SAVE_VERSION = 20;
 
 export const DEFAULT_SETTINGS: Settings = { quality: 'auto', reduceMotion: false, leftHand: false, btnSize: 'md', autoAim: true, fontSize: 'md', hints: true };
 
@@ -64,6 +65,7 @@ export function createInitialState(): GameState {
     energyShop: { date: '', gold: 0, gems: 0, adReadyAt: 0 },
     xp: 0,
     idle: null,
+    camp: { crateSince: Date.now() - CAMP.crate.intervalMs, exps: [], gemDate: '', gemToday: 0 },
     iap: { starter: false },
     hp: maxHpOf(1),
     gold: s.gold,
@@ -179,6 +181,7 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     territory: { ...d.territory, ...old.territory },
     world: migrateWorld(old, d.world),
     houses: migrateHouses(old.houses),
+    camp: migrateCamp(old.camp, d.camp),
   };
   return sanitize(merged, d);
 }
@@ -255,6 +258,11 @@ function migrateBuildings(old: Partial<GameState>): GameState['buildings'] {
   return { levels, queue: old.buildings?.queue ?? null };
 }
 
+function migrateCamp(o: Partial<GameState['camp']> | undefined, d: GameState['camp']): GameState['camp'] {
+  if (!isObj(o)) return d;
+  const exps = (Array.isArray(o.exps) ? o.exps : []).filter((e) => isObj(e) && typeof e.id === 'string' && typeof e.poiId === 'string' && CAMP.exp.tiers[e.tier] && Number.isFinite(e.endsAt) && Number.isFinite(e.startedAt) && isObj(e.reward));
+  return { crateSince: Number.isFinite(o.crateSince) ? o.crateSince! : d.crateSince, exps: exps.slice(0, CAMP.exp.maxConcurrent), gemDate: typeof o.gemDate === 'string' ? o.gemDate : '', gemToday: Number.isFinite(o.gemToday) ? Math.max(0, o.gemToday!) : 0 };
+}
 function migrateSurvivors(o: Partial<GameState['survivors']> | undefined, d: GameState['survivors']): GameState['survivors'] {
   const count = Math.max(0, Math.floor(o?.count ?? d.count));
   const workers = Math.min(count, Math.max(0, Math.floor(o?.workers ?? 0)));

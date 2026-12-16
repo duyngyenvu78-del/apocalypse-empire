@@ -1,4 +1,4 @@
-import { CHESTS, RENAME_GEM_COST, type ChestId, AD_GEM_REWARD, AD_LIMITS, QUESTS, COSMETIC_PRICE, BALANCE, FRAGMENTS, TIER_ORDER, TIERS, GEAR, gemPriceOf, ENERGY_SHOP, IDLE } from '@/core/balance';
+import { CHESTS, RENAME_GEM_COST, type ChestId, AD_GEM_REWARD, AD_LIMITS, QUESTS, COSMETIC_PRICE, BALANCE, FRAGMENTS, TIER_ORDER, TIERS, GEAR, gemPriceOf, ENERGY_SHOP, IDLE, CAMP } from '@/core/balance';
 import type { AdPlacement, GearSlot, Resources, WeaponTier } from '@/core/types';
 import { RESOURCES } from './resources';
 import { WEAPONS, freeSourcesOf, gearBrief } from './weapons';
@@ -209,6 +209,8 @@ export const AD_DEFS: Record<AdPlacement, AdDef> = {
   gems: { id: 'gems', title: 'Nhận Kim cương', desc: `+${AD_GEM_REWARD} 💎`, icon: '💎', dailyLimit: 3 },
   energy: { id: 'energy', title: 'Thêm năng lượng', desc: `+${ENERGY_SHOP.ad.amount} ⚡ năng lượng`, icon: '⚡', dailyLimit: ENERGY_SHOP.ad.dailyLimit },
   idleDouble: { id: 'idleDouble', title: 'Nhân đôi thu hoạch treo', desc: 'Nhân đôi thưởng khi vắng mặt', icon: '✨', dailyLimit: IDLE.doubleAdsPerDay },
+  crateDouble: { id: 'crateDouble', title: 'Nhân đôi hộp tiếp tế', desc: 'Nhân đôi thưởng hộp tiếp tế', icon: '📦', dailyLimit: CAMP.crate.doubleAdsPerDay },
+  expDouble: { id: 'expDouble', title: 'Nhân đôi rương thám hiểm', desc: 'Nhân đôi chiến lợi phẩm thám hiểm', icon: '🧭', dailyLimit: CAMP.exp.doubleAdsPerDay },
   chest: { id: 'chest', title: 'Rương sinh tồn', desc: 'Ngẫu nhiên vũ khí hoặc vật phẩm', icon: '🎁', dailyLimit: AD_LIMITS.chest },
   heal: { id: 'heal', title: 'Băng bó khẩn cấp', desc: 'Hồi máu khi nguy kịch', icon: '❤️', dailyLimit: 3 },
   doubleLoot: { id: 'doubleLoot', title: 'Nhân đôi chiến lợi phẩm', desc: 'Nhân đôi thưởng chuyến đi', icon: '✨', dailyLimit: AD_LIMITS.doubleLoot },

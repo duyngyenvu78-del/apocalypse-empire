@@ -12,7 +12,7 @@ import { featureLockError } from './progress';
 /** Thưởng treo: vàng, kinh nghiệm, vật liệu (gồm lương thực & mảnh trang bị). KHÔNG có kim cương. */
 export interface IdleReward { gold: number; xp: number; res: Partial<Resources> }
 
-export const idleCapMs = (s: GameState): number => (IDLE.baseCapHours + IDLE.capPerStorageLv * bLv(s, 'storage')) * 3600_000;
+export const idleCapMs = (s: GameState): number => Math.min(IDLE.maxCapHours, IDLE.baseCapHours + IDLE.capPerStorageLv * bLv(s, 'storage')) * 3600_000;
 export const idlePoiOf = (id: string): Poi | undefined => OFFLINE_POIS.find((p) => p.id === id);
 
 /** Điểm có thể treo: loại thường (không tổ quái/chiến lược/liên minh), đã khám phá và đã mở khóa theo ngày. */
@@ -32,7 +32,8 @@ export function efficiencyOf(s: GameState, poi: Poi): number {
 /** Kỳ vọng mỗi giờ (số thực). Công thức duy nhất cho cả hiển thị lẫn trao thưởng; không mô phỏng trận. */
 export function idleRatePerHour(s: GameState, poi: Poi, eff: number): IdleReward {
   const kind = POI_KIND[poi.kind], zone = zoneAt(poi.x, poi.y);
-  const mult = rewardScale(s.day) * kind.rewardMult * zone.reward * (1 + BALANCE.world.levelReward * (poi.level - 1)) * eff;
+  const mult = rewardScale(s.day) * kind.rewardMult * zone.reward * (1 + BALANCE.world.levelReward * (poi.level - 1)) * eff
+    * (1 + IDLE.houseBonusPerLv * ((s.houseLv ?? 1) - 1) + Math.min(IDLE.survivorBonusMax, IDLE.survivorBonus * s.survivors.count));
   const res: Partial<Record<ResourceId, number>> = {};
   const total = kind.loot.reduce((a, l) => a + l.weight, 0);
   for (const l of kind.loot) res[l.resource] = (res[l.resource] ?? 0) + (IDLE.rollsPerHour * (l.weight / total) * ((l.min + l.max) / 2) * mult);

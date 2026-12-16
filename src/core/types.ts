@@ -13,7 +13,7 @@ export type BuildingId = 'storage' | 'housing' | 'armory' | 'kitchen' | 'clinic'
 export type LocationId = 'supermarket' | 'store' | 'hospital';
 export type CropId = 'potato' | 'corn' | 'tomato' | 'herb';
 export type MonsterSpecial = 'swift' | 'armored' | 'regen' | 'toxic';
-export type AdPlacement = 'gold' | 'gems' | 'energy' | 'chest' | 'heal' | 'doubleLoot' | 'doubleRest' | 'speedUp' | 'idleDouble';
+export type AdPlacement = 'gold' | 'gems' | 'energy' | 'chest' | 'heal' | 'doubleLoot' | 'doubleRest' | 'speedUp' | 'idleDouble' | 'crateDouble' | 'expDouble';
 export type MachineKind = 'tower' | 'spikes' | 'flamer' | 'generator';
 
 /* ---------- Định nghĩa tĩnh (data/) ---------- */
@@ -240,6 +240,11 @@ export interface Run {
   doubled?: boolean;
 }
 
+export interface CampExp {
+  id: string; poiId: string; tier: number; crew: number; startedAt: number; endsAt: number;
+  /** Thưởng chụp lúc xuất phát (theo trang bị/dân lúc đó). */
+  reward: { gold: number; xp: number; res: Partial<Resources> };
+}
 export interface WorldReport {
   poiName: string;
   icon: string;
@@ -338,6 +343,8 @@ export interface GameState {
   xp: number;
   /** Treo: null = không treo. banked = ms đã tích lũy (≤ trần); lastSeen = mốc thật lần cuối cập nhật; eff = hiệu suất chụp theo trang bị. */
   idle: { poiId: string; banked: number; lastSeen: number; eff: number } | null;
+  /** Trại: hộp tiếp tế (mốc tích lũy, mỗi 2 giờ 1 hộp, tối đa 3) + thám hiểm hẹn giờ (rương nằm lại tới khi nhận) + kim cương thám hiểm đã nhận hôm nay. */
+  camp: { crateSince: number; exps: CampExp[]; gemDate: string; gemToday: number };
   /** Mua bằng tiền thật (gói mua một lần). */
   iap: { starter: boolean; /** Gói kim cương đã mua lần đầu (nhận ×2). */ firstBuy?: string[] };
   hp: number;

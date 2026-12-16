@@ -34,6 +34,7 @@ import { checkDailyReset, checkWeeklyReset, hitNight, repairFence, settleOpenedG
 import type { Poi } from '@/data/worldMap';
 import { doubleRest, useMedicineAtBase } from '@/systems/survival';
 import { buyEnergy, energyAdError, settleEnergy, type EnergyHow } from '@/systems/energy';
+import { claimCrate, claimExp, crateDoubleLeft, expDoubleLeft, settleCamp, startExp } from '@/systems/camp';
 import { claimIdle, idleDoubleLeft, idleSync, startIdle, stopIdle } from '@/systems/idle';
 import { applyPurchase } from '@/systems/purchases';
 import { useUiStore } from './uiStore';
@@ -135,6 +136,9 @@ interface GameActions {
   startIdle: (poiId: string) => void;
   stopIdle: () => void;
   claimIdle: (double: boolean) => Promise<void>;
+  claimCrate: (double: boolean) => Promise<void>;
+  startExp: (poiId: string, tier: number, crew: number) => void;
+  claimExp: (id: string, double: boolean) => Promise<void>;
   buyEnergy: (how: EnergyHow) => Promise<void>;
   /** Nạp qua lớp thanh toán trừu tượng (bản chính: "Sắp ra mắt"). */
   purchase: (productId: string) => Promise<void>;
@@ -283,7 +287,7 @@ export const useGameStore = create<GameStore>()(
         syncTime: () => {
           const now = Date.now(), g0 = get().game;
           const e = settleEnergy(g0, now);
-          const { state, gapMs } = idleSync(e, now);
+          const { state, gapMs } = idleSync(settleCamp(e, now), now);
           if (state !== g0) setQuiet({ game: state });
           if (gapMs >= IDLE.popupGapSec * 1000 && (state.idle?.banked ?? 0) >= IDLE.claimMinSec * 1000) useUiStore.getState().setIdlePopup(true);
         },
@@ -298,6 +302,25 @@ export const useGameStore = create<GameStore>()(
             if (!(await showRewardedAd('idleDouble'))) return ui.toast('Bạn cần xem đủ quảng cáo để nhận thưởng.', 'error');
           }
           if (apply((g) => claimIdle(g, double))) { playSfx('gold'); ui.setIdlePopup(false); }
+        },
+        claimCrate: async (double) => {
+          const ui = useUiStore.getState();
+          if (double) {
+            if (crateDoubleLeft(get().game) <= 0) return ui.toast('Hết lượt nhân đôi hôm nay.', 'error');
+            if (claimCrate(get().game, false).ok === false) return void apply((g) => claimCrate(g, false));
+            if (!(await showRewardedAd('crateDouble'))) return ui.toast('Bạn cần xem đủ quảng cáo để nhận thưởng.', 'error');
+          }
+          if (apply((g) => claimCrate(g, double))) playSfx('gold');
+        },
+        startExp: (poiId, tier, crew) => void apply((g) => startExp(g, poiId, tier, crew)),
+        claimExp: async (id, double) => {
+          const ui = useUiStore.getState();
+          if (double) {
+            if (expDoubleLeft(get().game) <= 0) return ui.toast('Hết lượt nhân đôi hôm nay.', 'error');
+            if (claimExp(get().game, id, false).ok === false) return void apply((g) => claimExp(g, id, false));
+            if (!(await showRewardedAd('expDouble'))) return ui.toast('Bạn cần xem đủ quảng cáo để nhận thưởng.', 'error');
+          }
+          if (apply((g) => claimExp(g, id, double))) playSfx('gold');
         },
         buyEnergy: async (how) => {
           const ui = useUiStore.getState();
@@ -366,7 +389,7 @@ export const useGameStore = create<GameStore>()(
             return void apply(exp.doubleReward);
           }
           if (placement === 'energy') return actions.buyEnergy('ad');
-          if (placement === 'doubleRest' || placement === 'speedUp' || placement === 'idleDouble') return;
+          if (placement === 'doubleRest' || placement === 'speedUp' || placement === 'idleDouble' || placement === 'crateDouble' || placement === 'expDouble') return;
           if (adsLeft(g, placement) <= 0) return ui.toast('Hết lượt xem hôm nay. Quay lại vào ngày mai!', 'error');
           // Kiểm tra điều kiện TRƯỚC khi chiếu quảng cáo, tránh bắt người chơi xem rồi không nhận được gì.
           if (applyAdReward(g, placement).ok === false) return void apply((s) => applyAdReward(s, placement));

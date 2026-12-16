@@ -16,8 +16,8 @@ export function IdlePopup() {
   if (!open || !g.idle || !pending || !poi) return null;
   const left = idleDoubleLeft(g);
   return (
-    <Modal title="🕰️ Thu hoạch khi vắng mặt" onClose={() => close(false)}>
-      <p className="muted small">Đội của bạn đã treo ở <b>{poi.name}</b> {fmtDur(g.idle.banked)}. Căn cứ không bị tấn công khi bạn vắng mặt.</p>
+    <Modal title="🏕️ Mừng bạn trở lại trại!" onClose={() => close(false)}>
+      <p className="muted small">Trong lúc vắng mặt, đội của bạn đã treo ở <b>{poi.name}</b> {fmtDur(g.idle.banked)}. Căn cứ không bị tấn công khi bạn vắng mặt.</p>
       <IdleRewardChips r={pending} />
       <div className="col" style={{ gap: 8, marginTop: 12 }}>
         <button className="btn primary block" onClick={() => void act.claimIdle(false)}>🎁 Nhận</button>
