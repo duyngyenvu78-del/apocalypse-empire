@@ -256,9 +256,6 @@ button.plot { color: inherit; }
 .content.map { padding: 0; overflow: hidden; display: flex; }
 .wm { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #05070a; }
 .wm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
-.wm-planet { position: absolute; inset: 0; background: #02040a; transition: opacity .6s ease; }
-.wm-planet.fade { opacity: 0; pointer-events: none; }
-.wm-mini.hide { display: none; }
 .wm-tools { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 6px; pointer-events: none; }
 .wm-tools .btn { pointer-events: auto; min-width: 40px; padding: 6px 12px; background: rgba(15,20,15,.85); }
 .wm-tools .btn.primary { background: linear-gradient(#7d9b2a, #55701a); }
