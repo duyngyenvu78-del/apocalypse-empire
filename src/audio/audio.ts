@@ -132,15 +132,15 @@ export const roarOf = (sp: string): Sfx => (SPECIES[sp] ?? SPECIES.walker!).roar
 export const rateOf = (sp: string): number => (SPECIES[sp] ?? SPECIES.walker!).rate;
 
 // ───────────── Cài đặt (lưu localStorage) ─────────────
-export interface AudioSettings { master: number; music: number; sfx: number; vibrate: boolean }
+export interface AudioSettings { master: number; music: number; sfx: number; vibrate: boolean; musicOn: boolean }
 const MUTE_KEY = 'apocalypse-empire:muted';
 const SET_KEY = 'apocalypse-empire:audio';
-const DEFAULTS: AudioSettings = { master: 0.8, music: 0.6, sfx: 0.8, vibrate: true };
+const DEFAULTS: AudioSettings = { master: 0.8, music: 0.6, sfx: 0.5, vibrate: true, musicOn: true };
 const clamp01 = (n: unknown, d: number) => (typeof n === 'number' && isFinite(n) ? Math.min(1, Math.max(0, n)) : d);
 let settings: AudioSettings = (() => {
   try {
     const j = JSON.parse(localStorage.getItem(SET_KEY) ?? '{}') as Partial<AudioSettings>;
-    return { master: clamp01(j.master, DEFAULTS.master), music: clamp01(j.music, DEFAULTS.music), sfx: clamp01(j.sfx, DEFAULTS.sfx), vibrate: j.vibrate ?? DEFAULTS.vibrate };
+    return { master: clamp01(j.master, DEFAULTS.master), music: clamp01(j.music, DEFAULTS.music), sfx: clamp01(j.sfx, DEFAULTS.sfx), vibrate: j.vibrate ?? DEFAULTS.vibrate, musicOn: j.musicOn ?? true };
   } catch { return { ...DEFAULTS }; }
 })();
 let muted = (() => { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; } })();
@@ -158,11 +158,11 @@ export function setMuted(m: boolean): void {
 export function setAudioSettings(p: Partial<AudioSettings>): void {
   settings = { ...settings, ...p };
   try { localStorage.setItem(SET_KEY, JSON.stringify(settings)); } catch { /* bỏ qua */ }
-  applyVolumes(); emit();
+  applyVolumes(); syncMusic(); emit();
 }
 
 // ───────────── Đồ thị âm thanh ─────────────
-interface Graph { master: GainNode; sfx: GainNode; music: GainNode; duck: GainNode; lp: BiquadFilterNode }
+interface Graph { master: GainNode; sfx: GainNode; music: GainNode; gen: GainNode; duck: GainNode; lp: BiquadFilterNode }
 let ctx: AudioContext | null = null;
 let graph: Graph | null = null;
 
@@ -173,13 +173,17 @@ function ensureCtx(): AudioContext | null {
     try { (navigator as unknown as { audioSession?: { type: string } }).audioSession && ((navigator as unknown as { audioSession: { type: string } }).audioSession.type = 'playback'); } catch { /* bỏ qua */ }
     ctx = new AC();
     const master = ctx.createGain(), sfx = ctx.createGain(), music = ctx.createGain(), duck = ctx.createGain(), lp = ctx.createBiquadFilter();
+    const gen = ctx.createGain(), hp = ctx.createBiquadFilter(), glp = ctx.createBiquadFilter(), gc = ctx.createDynamicsCompressor(), lim = ctx.createGain();
+    hp.type = 'highpass'; hp.frequency.value = 130; glp.type = 'lowpass'; glp.frequency.value = 5000;
+    gc.threshold.value = -20; gc.knee.value = 12; gc.ratio.value = 10; gc.attack.value = 0.01; gc.release.value = 0.25; lim.gain.value = 0.8;
+    gen.connect(hp).connect(glp).connect(gc).connect(lim).connect(duck);
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -18; comp.knee.value = 20; comp.ratio.value = 6; comp.attack.value = 0.005; comp.release.value = 0.2;
     lp.type = 'lowpass'; lp.frequency.value = 20000;
     music.connect(duck).connect(lp).connect(master);
     sfx.connect(master);
     master.connect(comp).connect(ctx.destination);
-    graph = { master, sfx, music, duck, lp };
+    graph = { master, sfx, music, gen, duck, lp };
     applyVolumes();
   }
   if (ctx.state === 'suspended' && !document.hidden) void ctx.resume();
@@ -190,7 +194,8 @@ function applyVolumes() {
   const t = ctx.currentTime;
   graph.master.gain.setTargetAtTime(muted ? 0 : settings.master, t, 0.03);
   graph.sfx.gain.setTargetAtTime(settings.sfx, t, 0.03);
-  graph.music.gain.setTargetAtTime(settings.music * 0.7, t, 0.05);
+  graph.music.gain.setTargetAtTime(settings.musicOn ? settings.music * 0.7 : 0, t, 0.05);
+  graph.gen.gain.setTargetAtTime(settings.musicOn && settings.music > 0 ? 0.04 + 0.04 * settings.music : 0, t, 0.05); // 0.04–0.08
 }
 
 // ───────────── SFX ─────────────
@@ -285,17 +290,9 @@ function muffle(on: boolean) {
 }
 
 // ───────────── Nhạc nền theo ngữ cảnh ─────────────
-interface Ambient { root: number; third: number; cut: number; wave: OscillatorType; arp?: number[]; step?: number; pulse?: number; pulseVol?: number }
-const AMBIENT: Record<MusicCtx, Ambient> = {
-  'menu':       { root: 55, third: 1.2, cut: 500, wave: 'sawtooth', arp: [4, 7, 12, 7], step: 0.6 },
-  'base-day':   { root: 98, third: 1.25, cut: 900, wave: 'triangle', arp: [0, 4, 7, 12, 7, 4], step: 0.9 },
-  'base-night': { root: 49, third: 1.2, cut: 380, wave: 'sawtooth', pulse: 1.1, pulseVol: 0.35 },
-  'map':        { root: 73.4, third: 1.2, cut: 700, wave: 'triangle', arp: [0, 7, 3, 10, 5, 12], step: 0.75 },
-  'battle':     { root: 65.4, third: 1.2, cut: 1100, wave: 'sawtooth', pulse: 0.43, pulseVol: 0.6, arp: [0, 0, 3, 0, 7, 0, 5, 3], step: 0.215 },
-  'boss':       { root: 41.2, third: 1.19, cut: 1400, wave: 'sawtooth', pulse: 0.3, pulseVol: 0.8, arp: [0, 1, 0, 3, 0, 1, 6, 5], step: 0.15 },
-};
+// Bộ phát nhạc theo thang âm: chỉ sine/triangle mềm, lên lịch theo audioContext.currentTime (đồng hồ âm thanh), tự dọn node.
 const FILES: Record<MusicCtx, string> = { 'menu': 'menu', 'base-day': 'base-day', 'base-night': 'base-night', 'map': 'map', 'battle': 'battle', 'boss': 'boss' };
-const buffers = new Map<MusicCtx, AudioBuffer | null>(); // null = không có file → dùng ambient
+const buffers = new Map<MusicCtx, AudioBuffer | null>(); // null = không có file → dùng nhạc tạo bằng code
 const loading = new Map<MusicCtx, Promise<AudioBuffer | null>>();
 
 function loadTrack(k: MusicCtx): Promise<AudioBuffer | null> {
@@ -315,14 +312,153 @@ function loadTrack(k: MusicCtx): Promise<AudioBuffer | null> {
   return p;
 }
 
-// ───────────── Âm môi trường: gió nền (nhiễu lọc) + âm rời rạc ngẫu nhiên ─────────────
+const MINOR = [0, 2, 3, 5, 7, 8, 10], DORIAN = [0, 2, 3, 5, 7, 9, 10], PENT = [0, 2, 4, 7, 9], MPENT = [0, 3, 5, 7, 10];
+const hz = (root: number, semi: number) => root * 2 ** (semi / 12);
+const MAX_GEN = 12; // số oscillator nhạc nền đồng thời tối đa
+let genActive = 0;
+const rnd = Math.random;
+const pick = <T,>(a: readonly T[]): T => a[Math.floor(rnd() * a.length)]!;
+
+interface GenApi {
+  n(type: 'sine' | 'triangle', f: number, t: number, dur: number, vol: number, atk?: number, rel?: number): void;
+  bell(f: number, t: number, vol: number): void;
+  thump(f: number, t: number, vol: number): void;
+}
+interface GenDef {
+  bpm: number; root: number; scale: readonly number[]; lvl: number;
+  prog: number[][];                       // hợp âm (bán cung so với root), đổi theo vòng lặp
+  pad: { type: 'sine' | 'triangle'; vol: number; oct?: number; rise?: boolean };
+  step(i: number, t: number, a: GenApi, x: { chord: number[]; phase: number; sd: number }): void; // mỗi nốt móc đơn
+}
+const GEN: Record<MusicCtx, GenDef> = {
+  // Mở đầu: pad u ám La thứ, chuông thưa, ~60 bpm
+  'menu': {
+    bpm: 60, root: 220, scale: MINOR, lvl: 1,
+    prog: [[0, 3, 7], [-4, 0, 3], [-7, -4, 0], [-5, -2, 2]], pad: { type: 'sine', vol: 0.3 },
+    step: (i, t, a, x) => { if (i % 4 === 0 && rnd() < 0.3) a.bell(hz(440, pick(MINOR)), t, 0.25); void x; },
+  },
+  // Căn cứ ban ngày: Dorian, nốt gảy mềm, ~70 bpm
+  'base-day': {
+    bpm: 70, root: 146.8, scale: DORIAN, lvl: 1,
+    prog: [[0, 3, 7], [5, 9, 12], [0, 3, 7], [-2, 2, 5]], pad: { type: 'triangle', vol: 0.22 },
+    step: (i, t, a) => { if (rnd() < 0.5) a.n('triangle', hz(293.6, pick(DORIAN) + (rnd() < 0.3 ? 12 : 0)), t, 0.8, 0.3, 0.012, 0.75); void i; },
+  },
+  // Căn cứ ban đêm: nhị thứ kéo dài, tim đập chậm (>=150Hz), chuông cao thưa
+  'base-night': {
+    bpm: 52, root: 220, scale: MINOR, lvl: 1,
+    prog: [[0, 1, 7], [-7, -6, 0], [0, 1, 7], [-5, -4, 2]], pad: { type: 'triangle', vol: 0.3 },
+    step: (i, t, a, x) => {
+      if (i % 2 === 0) { a.thump(190, t, 0.7); a.thump(170, t + x.sd * 0.55, 0.45); }
+      if (i % 8 === 4 && rnd() < 0.4) a.bell(hz(880, pick([0, 1, 7, 12])), t, 0.2);
+    },
+  },
+  // Bản đồ: khám phá, rải nốt, quãng năm, trống nhẹ, ~88 bpm
+  'map': {
+    bpm: 88, root: 146.8, scale: PENT, lvl: 1,
+    prog: [[0, 7], [-5, 2], [0, 7], [-2, 5]], pad: { type: 'triangle', vol: 0.2 },
+    step: (i, t, a) => {
+      if (i % 2 === 0 && rnd() < 0.65) { const s = pick(PENT) + pick([0, 0, 12]); a.n('triangle', hz(293.6, s), t, 0.6, 0.3, 0.012, 0.55); if (rnd() < 0.3) a.n('triangle', hz(293.6, s + 7), t + 0.03, 0.5, 0.15, 0.012, 0.45); }
+      if (i % 4 === 0) a.thump(160, t, 0.3);
+    },
+  },
+  // Chiến đấu: dồn dập ~125, bass triangle (>=110Hz) có nhịp, nốt ngắn
+  'battle': {
+    bpm: 125, root: 110, scale: MINOR, lvl: 1.1,
+    prog: [[0, 3, 7], [-4, 0, 3], [-2, 2, 5], [-5, -2, 2]], pad: { type: 'triangle', vol: 0.12, oct: 2 },
+    step: (i, t, a, x) => {
+      const b = [0, 0, 12, 0, 3, 0, 7, 5][i % 8]!;
+      a.n('triangle', hz(110, b), t, x.sd * 0.85, 0.55, 0.01, 0.06);
+      if (i % 2 === 0) a.thump(170, t, 0.55);
+      if (rnd() < 0.45) a.n('triangle', hz(440, pick(MPENT)), t, 0.12, 0.25, 0.01, 0.08);
+    },
+  },
+  // Boss: nặng nề, drone + tritone dâng dần, biên độ lớn hơn nhưng vẫn qua bộ giới hạn
+  'boss': {
+    bpm: 96, root: 130.8, scale: MINOR, lvl: 1.5,
+    prog: [[0, 6], [0, 6], [-2, 4], [0, 6], [1, 7], [0, 6]], pad: { type: 'triangle', vol: 0.4, rise: true },
+    step: (i, t, a, x) => {
+      if (i % 4 === 0) a.n('triangle', 130.8, t, x.sd * 3.5, 0.45, 0.02, 0.5);
+      if (i % 2 === 0) a.thump(160, t, 0.7);
+      if (i % 8 === 6 && rnd() < 0.5) a.n('sine', hz(130.8 * 2, pick([0, 1, 6, 7])), t, 0.9, 0.2, 0.02, 0.8);
+    },
+  },
+};
+
+/** Gọi `fn` đúng thời điểm audio `t` (không dùng setTimeout): dao động im lặng kết thúc ở t. */
+function atAudio(c: AudioContext, t: number, fn: () => void) {
+  const o = c.createOscillator(), z = c.createGain();
+  z.gain.value = 0; o.connect(z).connect(c.destination);
+  o.onended = () => { o.disconnect(); z.disconnect(); fn(); };
+  o.start(); o.stop(Math.max(t, c.currentTime + 0.01));
+}
+
+function playGen(def: GenDef, dest: AudioNode): () => void {
+  const c = ctx!;
+  let stopped = false;
+  const n: GenApi['n'] = (type, f, t, dur, vol, atk = 0.02, rel = 0.03) => {
+    if (genActive >= MAX_GEN) return;
+    const o = c.createOscillator(), g = c.createGain(), v = vol * def.lvl;
+    o.type = type; o.frequency.value = f;
+    const a = Math.min(atk, dur / 2), r = Math.min(rel, dur - a);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(v, t + a);
+    g.gain.setValueAtTime(v, t + dur - r);
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    o.connect(g).connect(dest); o.start(t); o.stop(t + dur + 0.02);
+    genActive++;
+    o.onended = () => { genActive--; o.disconnect(); g.disconnect(); };
+  };
+  const api: GenApi = {
+    n,
+    bell: (f, t, vol) => { n('sine', f, t, 3, vol, 0.015, 2.8); n('sine', f * 2.76, t, 1.4, vol * 0.25, 0.015, 1.3); },
+    thump: (f, t, vol) => {
+      if (genActive >= MAX_GEN) return;
+      const o = c.createOscillator(), g = c.createGain(), v = vol * def.lvl;
+      o.type = 'sine'; o.frequency.setValueAtTime(f * 1.25, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.08);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.012); g.gain.linearRampToValueAtTime(0, t + 0.2);
+      o.connect(g).connect(dest); o.start(t); o.stop(t + 0.22);
+      genActive++;
+      o.onended = () => { genActive--; o.disconnect(); g.disconnect(); };
+    },
+  };
+  const sd = 60 / def.bpm / 2;
+  const loopSec = 60 + Math.floor(rnd() * 30); // vòng lặp 60–90 giây
+  const chordLen = loopSec / def.prog.length;
+  const perChord = Math.max(1, Math.round(chordLen / sd));
+  let next = c.currentTime + 0.15, i = 0, chord = def.prog[0]!;
+  const pump = () => {
+    if (stopped) return;
+    const horizon = c.currentTime + 2;
+    while (next < horizon) {
+      const phase = ((i * sd) % loopSec) / loopSec;
+      if (i % perChord === 0) {
+        chord = def.prog[Math.floor(i / perChord) % def.prog.length]!;
+        const len = perChord * sd + 1.6, oct = def.pad.oct ?? 1;
+        chord.forEach((s, k) => {
+          const rise = def.pad.rise && k === 1 ? 0.35 + 1.1 * phase : 1; // tritone dâng dần
+          n(def.pad.type, hz(def.root * oct, s), next, len, def.pad.vol * rise, 1.6, 1.5);
+        });
+      }
+      def.step(i, next, api, { chord, phase, sd });
+      next += sd; i++;
+    }
+    const o = c.createOscillator(), z = c.createGain();
+    z.gain.value = 0; o.connect(z).connect(c.destination);
+    o.onended = () => { o.disconnect(); z.disconnect(); pump(); };
+    o.start(); o.stop(c.currentTime + 0.5);
+  };
+  pump();
+  return () => { stopped = true; };
+}
+
+// ───────────── Âm môi trường: chỉ các âm rời rạc ngẫu nhiên (không nhiễu nền) ─────────────
 type EnvKey = 'dark' | 'day' | 'night' | 'wild';
-/** wind: [tâm lọc Hz, âm lượng, tốc độ dao động gió]; ev: [âm, giây tối thiểu, giây tối đa giữa hai lần]. */
-const ENV: Record<EnvKey, { wind: [number, number, number]; ev: [Sfx, number, number][] }> = {
-  dark:  { wind: [320, 0.5, 0.08], ev: [['gust', 5, 10]] },
-  day:   { wind: [700, 0.28, 0.12], ev: [['bird', 2.5, 7]] },
-  night: { wind: [380, 0.3, 0.1], ev: [['cricket', 1.2, 3.5], ['crackle', 0.5, 2], ['farRoar', 10, 22]] },
-  wild:  { wind: [550, 0.4, 0.1], ev: [['gust', 6, 12], ['bird', 8, 18]] },
+/** ev: [âm, giây tối thiểu, giây tối đa giữa hai lần]. */
+const ENV: Record<EnvKey, [Sfx, number, number][]> = {
+  dark: [['gust', 6, 12]],
+  day: [['bird', 3, 8]],
+  night: [['cricket', 1.5, 4], ['crackle', 1, 3], ['farRoar', 12, 24]],
+  wild: [['gust', 7, 14], ['bird', 8, 18]],
 };
 const ENV_OF: Record<MusicCtx, EnvKey | null> = { 'menu': 'dark', 'base-day': 'day', 'base-night': 'night', 'map': 'wild', 'battle': null, 'boss': null };
 let env: { key: EnvKey; stop: () => void } | null = null;
@@ -331,14 +467,6 @@ function syncEnv(key: EnvKey | null) {
   if ((env?.key ?? null) === key) return;
   env?.stop(); env = null;
   if (!key || !ctx || !graph) return;
-  const c = ctx, E = ENV[key], t = c.currentTime;
-  const src = c.createBufferSource(); src.buffer = noise(c); src.loop = true;
-  const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = E.wind[0]; bp.Q.value = 0.6;
-  const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(E.wind[1] * 0.5, t + 1.5);
-  const lfo = c.createOscillator(), lg = c.createGain();
-  lfo.frequency.value = E.wind[2]; lg.gain.value = E.wind[1] * 0.35; lfo.connect(lg).connect(g.gain);
-  src.connect(bp).connect(g).connect(graph.music);
-  src.start(); lfo.start();
   const timers = new Set<number>();
   const arm = ([sfx, a, b]: [Sfx, number, number]) => {
     const id = window.setTimeout(() => {
@@ -348,16 +476,8 @@ function syncEnv(key: EnvKey | null) {
     }, (a + Math.random() * (b - a)) * 1000);
     timers.add(id);
   };
-  E.ev.forEach(arm);
-  env = {
-    key,
-    stop: () => {
-      timers.forEach(clearTimeout);
-      const n = c.currentTime;
-      g.gain.cancelScheduledValues(n); g.gain.setValueAtTime(g.gain.value, n); g.gain.linearRampToValueAtTime(0, n + 1.2);
-      setTimeout(() => { try { src.stop(); lfo.stop(); } catch { /* đã dừng */ } g.disconnect(); }, 1400);
-    },
-  };
+  ENV[key].forEach(arm);
+  env = { key, stop: () => timers.forEach(clearTimeout) };
 }
 
 interface Playing { key: MusicCtx; gain: GainNode; stop: () => void }
@@ -366,7 +486,7 @@ let baseCtx: MusicCtx = 'menu';
 let overCtx: MusicCtx | null = null;
 let musicPaused = 0; // >0 khi nhạc mở đầu đang phát
 let token = 0;
-const XFADE = 1.6;
+const XFADE = 1.8;
 
 /** Đặt ngữ cảnh nhạc. layer 'over' (chiến đấu/boss) đè lên 'base'; truyền null để bỏ đè. */
 export function setMusicContext(k: MusicCtx | null, layer: 'base' | 'over' = 'base'): void {
@@ -375,23 +495,26 @@ export function setMusicContext(k: MusicCtx | null, layer: 'base' | 'over' = 'ba
 }
 
 function syncMusic() {
-  const want = musicPaused > 0 || document.hidden ? null : (overCtx ?? baseCtx);
+  const want = musicPaused > 0 || document.hidden || !settings.musicOn ? null : (overCtx ?? baseCtx);
   if (!ctx || !graph) return; // chờ mở khóa
   syncEnv(want ? ENV_OF[want] : null);
   if ((playing?.key ?? null) === want) return;
   const my = ++token;
-  const old = playing; playing = null;
-  const fadeOut = (p: Playing) => { const t = ctx!.currentTime; p.gain.gain.cancelScheduledValues(t); p.gain.gain.setValueAtTime(p.gain.gain.value, t); p.gain.gain.linearRampToValueAtTime(0, t + XFADE); setTimeout(p.stop, XFADE * 1000 + 100); };
-  if (old) fadeOut(old);
+  const c = ctx, old = playing; playing = null;
+  if (old) {
+    const t = c.currentTime;
+    old.gain.gain.cancelScheduledValues(t); old.gain.gain.setValueAtTime(old.gain.gain.value, t); old.gain.gain.linearRampToValueAtTime(0, t + XFADE);
+    atAudio(c, t + XFADE + 0.1, old.stop);
+  }
   if (!want) return;
   void loadTrack(want).then((buf) => {
     if (my !== token || !ctx || !graph) return;
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, ctx.currentTime);
     gain.gain.linearRampToValueAtTime(1, ctx.currentTime + XFADE);
-    gain.connect(graph.music);
+    gain.connect(buf ? graph.music : graph.gen);
     playing = { key: want, gain, stop: () => {} };
-    const stop = buf ? playFile(buf, gain) : playAmbient(AMBIENT[want], gain);
+    const stop = buf ? playFile(buf, gain) : playGen(GEN[want], gain);
     playing.stop = () => { stop(); gain.disconnect(); };
   });
 }
@@ -401,40 +524,6 @@ function playFile(buf: AudioBuffer, dest: AudioNode): () => void {
   s.buffer = buf; s.loop = true;
   s.connect(dest); s.start();
   return () => { try { s.stop(); } catch { /* đã dừng */ } };
-}
-
-/** Nhạc ambient dự phòng tạo bằng code. */
-function playAmbient(a: Ambient, dest: AudioNode): () => void {
-  const c = ctx!;
-  const nodes: AudioScheduledSourceNode[] = [];
-  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = a.cut; lp.Q.value = 2; lp.connect(dest);
-  const lfo = c.createOscillator(), lg = c.createGain();
-  lfo.frequency.value = 0.12; lg.gain.value = a.cut * 0.5; lfo.connect(lg).connect(lp.frequency); lfo.start(); nodes.push(lfo);
-  for (const [m, d, vol] of [[1, 0, 0.16], [1, 5, 0.12], [a.third, 0, 0.07], [1.5, -4, 0.06], [2, 3, 0.04]] as const) {
-    const o = c.createOscillator(), g = c.createGain();
-    o.type = a.wave; o.frequency.value = a.root * m; o.detune.value = d; g.gain.value = vol;
-    o.connect(g).connect(lp); o.start(); nodes.push(o);
-  }
-  let beat = 0, nextArp = c.currentTime + 0.2, nextPulse = c.currentTime + 0.2;
-  const note = (f: number, t: number, dur: number, vol: number, type: OscillatorType) => {
-    const o = c.createOscillator(), g = c.createGain();
-    o.type = type; o.frequency.value = f;
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(dest); o.start(t); o.stop(t + dur + 0.05);
-  };
-  const timer = setInterval(() => {
-    const horizon = c.currentTime + 1.2;
-    if (a.arp && a.step) while (nextArp < horizon) {
-      note(a.root * 4 * 2 ** (a.arp[beat++ % a.arp.length]! / 12), nextArp, a.step * 1.6, 0.045, 'triangle');
-      nextArp += a.step;
-    }
-    if (a.pulse) while (nextPulse < horizon) {
-      note(a.root * 1.2, nextPulse, 0.22, 0.2 * (a.pulseVol ?? 0.5), 'sine');
-      if (a.pulse < 0.6) note(a.root * 0.8, nextPulse + a.pulse / 2, 0.1, 0.1 * (a.pulseVol ?? 0.5), 'sine');
-      nextPulse += a.pulse;
-    }
-  }, 400);
-  return () => { clearInterval(timer); nodes.forEach((n) => { try { n.stop(); } catch { /* đã dừng */ } }); lp.disconnect(); };
 }
 
 // ───────────── Mở khóa, tab ẩn, bộ lắng nghe giao diện ─────────────
@@ -531,13 +620,13 @@ export function startIntroMusic(seconds = 19): () => void {
     o.start(t0 + start); o.stop(t0 + start + dur + 0.05);
     nodes.push(o);
   };
-  osc('sawtooth', 55, lp, 0.22, 0, seconds);
-  osc('sawtooth', 55.4, lp, 0.18, 0, seconds);
-  osc('sawtooth', 82.4, lp, 0.08, 4, seconds - 4);
+  osc('triangle', 110, lp, 0.22, 0, seconds);
+  osc('triangle', 110.5, lp, 0.18, 0, seconds);
+  osc('triangle', 164.8, lp, 0.08, 4, seconds - 4);
   const arp = [220, 261.6, 329.6, 261.6, 220, 246.9, 293.7, 246.9]; // Am – Bdim
   for (let i = 0, t = 2; t < seconds - 1.5; i++, t += 0.5) osc('triangle', arp[i % arp.length], master, 0.07, t, 0.6);
-  for (let t = 8; t < seconds - 1; t += 1) { osc('sine', 70, master, 0.5, t, 0.18); osc('sine', 62, master, 0.35, t + 0.22, 0.16); }
-  osc('sawtooth', 440, lp, 0.1, seconds - 3.5, 3); // nốt kết
+  for (let t = 8; t < seconds - 1; t += 1) { osc('sine', 160, master, 0.5, t, 0.18); osc('sine', 150, master, 0.35, t + 0.22, 0.16); }
+  osc('triangle', 440, lp, 0.1, seconds - 3.5, 3); // nốt kết
   return () => {
     resume();
     const n = c.currentTime;

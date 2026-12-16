@@ -151,7 +151,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
     const r = parseBackup(text);
     if (typeof r === 'string') { setErr(r); return; }
     act.importSave(r.game);
-    const a = r.audio as { master?: number; music?: number; sfx?: number; vibrate?: boolean; muted?: boolean } | undefined;
+    const a = r.audio as { master?: number; music?: number; sfx?: number; vibrate?: boolean; musicOn?: boolean; muted?: boolean } | undefined;
     if (a && typeof a === 'object') {
       const { muted: m, ...rest } = a;
       setAudioSettings(rest);
@@ -180,6 +180,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
 
       <h4>🔊 Âm thanh</h4>
       <Toggle label="Âm thanh" on={!muted} onChange={(v) => setMuted(!v)} />
+      <Toggle label="Nhạc nền" on={au.musicOn} onChange={(v) => setAudioSettings({ musicOn: v })} />
       {([['master', 'Âm tổng'], ['music', 'Nhạc nền'], ['sfx', 'Hiệu ứng']] as const).map(([k, label]) => (
         <div className="item" key={k}>
           <div className="grow muted">{label}</div>

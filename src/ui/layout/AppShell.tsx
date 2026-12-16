@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { isMuted, setMusicContext, setMuted, subscribeMuted } from '@/audio/audio';
+import { getAudioSettings, isMuted, setAudioSettings, setMusicContext, setMuted, subscribeMuted } from '@/audio/audio';
 import { BALANCE, foodNeedOf, levelOfXp, maxHpOf } from '@/core/balance';
 import { isNightAt } from '@/systems/clock';
 import { useActions, useGame, useGameStore } from '@/store/gameStore';
@@ -65,6 +65,7 @@ function TopBar() {
   const [more, setMore] = useState(false);
   const g = useGame((s) => s);
   const muted = useSyncExternalStore(subscribeMuted, isMuted);
+  const musicOn = useSyncExternalStore(subscribeMuted, () => getAudioSettings().musicOn);
   const setEnergyOpen = useUiStore((s) => s.setEnergyOpen);
   const setTopupOpen = useUiStore((s) => s.setTopupOpen);
   const isFs = useIsFullscreen();
@@ -111,6 +112,9 @@ function TopBar() {
             <span className="chip" title="Quái đã hạ">🧟 {fmt(g.stats.kills)}</span>
             <button className="chip" style={{ marginLeft: 'auto', cursor: 'pointer' }} aria-label="Bật/tắt âm thanh" onClick={() => setMuted(!muted)}>
               {muted ? '🔇' : '🔊'}
+            </button>
+            <button className="chip" style={{ cursor: 'pointer' }} aria-label="Bật/tắt nhạc nền" aria-pressed={musicOn} onClick={() => setAudioSettings({ musicOn: !musicOn })}>
+              {musicOn ? '🎵 Nhạc' : '🔕 Nhạc'}
             </button>
           </div>
           <XpBar />
