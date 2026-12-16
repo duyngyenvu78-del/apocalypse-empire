@@ -379,16 +379,27 @@ button.plot { color: inherit; }
 }
 
 /* ---------- Cốt truyện mở đầu ---------- */
-.story { position: absolute; inset: 0; width: 100vw; height: 100dvh; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: max(24px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); background: rgba(0, 0, 0, .62); cursor: pointer; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif; }
-.story.replay { position: fixed; z-index: 1200; background: rgba(0, 0, 0, .94); }
-.story-text { width: min(680px, 100%); text-align: center; display: grid; gap: clamp(12px, 3vh, 24px); transition: opacity .5s; animation: gateFade .6s ease-out both; }
-.story-text.out { opacity: 0; }
-.story-text p { margin: 0; font-size: clamp(18px, 4.6vw, 30px); line-height: 1.5; font-weight: 600; color: #f1e6cc; text-shadow: 0 2px 14px #000, 0 0 22px rgba(224, 90, 40, .35); opacity: 0; transition: opacity .6s; text-wrap: balance; }
+.story { position: absolute; inset: 0; width: 100vw; height: 100dvh; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 14px; padding: max(64px, calc(env(safe-area-inset-top) + 56px)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); background: #07050a; cursor: pointer; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif; }
+.story.replay { position: fixed; z-index: 1200; }
+.story-frame { width: min(680px, 100%); flex: 1 1 0; min-height: 120px; max-height: 52dvh; border: 1px solid rgba(232, 221, 196, .25); border-radius: var(--r-md); overflow: hidden; box-shadow: 0 0 28px rgba(224, 90, 40, .25); animation: gateFade .6s ease-out both; }
+.sil-art { display: block; width: 100%; height: 100%; object-fit: cover; }
+.story-text { width: min(680px, 100%); min-height: 7.5em; text-align: center; display: grid; align-content: start; gap: clamp(8px, 2vh, 16px); }
+.story-text p { margin: 0; font-size: clamp(16px, 4.2vw, 26px); line-height: 1.5; font-weight: 600; color: #f1e6cc; text-shadow: 0 2px 14px #000; opacity: 0; transition: opacity .6s; text-wrap: balance; }
 .story-text p.on { opacity: 1; }
-.story-skip { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); min-width: 44px; min-height: 44px; padding: 0 16px; border-radius: var(--r-md); border: 1px solid rgba(255, 255, 255, .3); background: rgba(0, 0, 0, .45); color: #e8ddc4; font-size: 14px; cursor: pointer; }
-.story-foot { position: absolute; left: 0; right: 0; bottom: max(28px, env(safe-area-inset-bottom)); display: flex; justify-content: center; }
-.story-next { min-height: 44px; opacity: .85; }
-@media (prefers-reduced-motion: reduce) { .story-text, .story-text p { transition: none; animation: none; } }
+.story-skip { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); z-index: 2; min-width: 48px; min-height: 48px; padding: 0 16px; border-radius: var(--r-md); border: 1px solid rgba(255, 255, 255, .3); background: rgba(0, 0, 0, .55); color: #e8ddc4; font-size: 14px; cursor: pointer; }
+.story-foot { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.story-next { min-height: 48px; opacity: .9; }
+.story-dots { display: flex; gap: 8px; }
+.story-dots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(232, 221, 196, .25); }
+.story-dots i.past { background: rgba(232, 221, 196, .6); }
+.story-dots i.on { background: #e0702f; box-shadow: 0 0 8px #e0702f; }
+@media (prefers-reduced-motion: reduce) { .story-text p, .story-frame { transition: none; animation: none; } }
+.entry { overflow: hidden; background: #07050a; justify-content: flex-end; gap: 14px; padding-bottom: max(12dvh, 56px); }
+.entry-art { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+.entry > :not(.entry-art) { position: relative; z-index: 1; }
+.entry-tag { margin: 0; color: #e8ddc4; opacity: .85; font-size: clamp(14px, 3.6vw, 18px); text-align: center; text-shadow: 0 2px 12px #000; }
+.entry .gate-title { margin-bottom: 4px; }
+.obj-note { display: flex; gap: 6px; align-items: baseline; margin-top: 3px; font-size: 12px; font-style: italic; color: #e8ddc4; opacity: .9; }
 
 /* ---------- Hướng dẫn spotlight ---------- */
 .tour { position: fixed; inset: 0; z-index: 900; }

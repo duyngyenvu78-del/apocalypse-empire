@@ -7,6 +7,8 @@ import {
 import { Intro } from './Intro';
 import { Backdrop } from './Backdrop';
 import { Story } from './Story';
+import { SilhouetteArt } from '../components/SilhouetteArt';
+import { GAME_TAGLINE } from '@/data/story';
 import { useGameStore } from '@/store/gameStore';
 import { Character3D } from '../components/Character3D';
 
@@ -167,9 +169,11 @@ export function EntryGate({ children }: { children: ReactNode }) {
 
   if (stage === 'tap') {
     return (
-      <div className="gate tap" onClick={() => { initAudioOnFirstGesture(); if (localStorage.getItem(INTRO_KEY)) void proceed(); else setStage('intro'); }}>
+      <div className="gate tap entry">
+        <SilhouetteArt kind="entry" className="entry-art" />
         <h1 className="gate-title">APOCALYPSE<br />EMPIRE</h1>
-        <div className="tap-hint">Chạm để bắt đầu</div>
+        <p className="entry-tag">{GAME_TAGLINE}</p>
+        <button className="btn primary enter-btn" onClick={() => { initAudioOnFirstGesture(); if (localStorage.getItem(INTRO_KEY)) void proceed(); else setStage('intro'); }}>Bắt đầu sinh tồn</button>
       </div>
     );
   }

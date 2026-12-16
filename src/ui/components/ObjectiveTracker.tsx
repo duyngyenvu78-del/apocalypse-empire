@@ -2,6 +2,7 @@ import { useActions, useGame } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
 import { currentObjective, rewardText } from '@/systems/onboarding';
 import { questViews } from '@/systems/quests';
+import { OBJECTIVE_NOTES } from '@/data/story';
 
 /** Thanh mục tiêu người mới: 1 dòng mục tiêu + nút dẫn nhanh + phần thưởng. Xong cả 5 thì gợi ý nhiệm vụ ngày rồi tự ẩn. */
 export function ObjectiveTracker() {
@@ -24,6 +25,7 @@ export function ObjectiveTracker() {
   }
 
   const { def, index, total, done } = cur;
+  const note = index < 3 ? OBJECTIVE_NOTES[def.id] : undefined;
   const go = () => {
     if (!def.go) return;
     const ui = useUiStore.getState();
@@ -35,6 +37,7 @@ export function ObjectiveTracker() {
       <div className="obj-text">
         <span className="obj-step">🎯 {index + 1}/{total}</span> <b>{def.title}</b>
         <div className="small muted">{done ? 'Hoàn thành! Nhận thưởng nào.' : def.hint}</div>
+        {note && <div className="obj-note"><span aria-hidden>{note.icon}</span><span><b>{note.who}:</b> “{note.text}”</span></div>}
       </div>
       <span className="obj-reward">{rewardText(def.reward)}</span>
       {done
