@@ -381,7 +381,12 @@ button.plot { color: inherit; }
 /* ---------- Cốt truyện mở đầu ---------- */
 .story { position: absolute; inset: 0; width: 100vw; height: 100dvh; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 14px; padding: max(64px, calc(env(safe-area-inset-top) + 56px)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); background: #07050a; cursor: pointer; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif; }
 .story.replay { position: fixed; z-index: 1200; }
-.story-frame { width: min(680px, 100%); flex: 1 1 0; min-height: 120px; max-height: 52dvh; border: 1px solid rgba(232, 221, 196, .25); border-radius: var(--r-md); overflow: hidden; box-shadow: 0 0 28px rgba(224, 90, 40, .25); animation: gateFade .6s ease-out both; }
+.story-frame { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; overflow: hidden; animation: gateFade .6s ease-out both; }
+.story-frame .sil-art { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.story-shade { position: fixed; inset: 0; z-index: 0; pointer-events: none; background: linear-gradient(to bottom, rgba(5,3,6,.35) 0%, rgba(5,3,6,0) 25%, rgba(5,3,6,.15) 45%, rgba(5,3,6,.82) 78%, rgba(5,3,6,.95) 100%); }
+.story > :not(.story-frame):not(.story-shade) { position: relative; z-index: 1; }
+.story .story-skip { position: absolute; }
+.story { justify-content: flex-end; }
 .sil-art { display: block; width: 100%; height: 100%; object-fit: cover; }
 .story-text { width: min(680px, 100%); min-height: 7.5em; text-align: center; display: grid; align-content: start; gap: clamp(8px, 2vh, 16px); }
 .story-text p { margin: 0; font-size: clamp(16px, 4.2vw, 26px); line-height: 1.5; font-weight: 600; color: #f1e6cc; text-shadow: 0 2px 14px #000; opacity: 0; transition: opacity .6s; text-wrap: balance; }
@@ -394,9 +399,11 @@ button.plot { color: inherit; }
 .story-dots i.past { background: rgba(232, 221, 196, .6); }
 .story-dots i.on { background: #e0702f; box-shadow: 0 0 8px #e0702f; }
 @media (prefers-reduced-motion: reduce) { .story-text p, .story-frame { transition: none; animation: none; } }
-.entry { overflow: hidden; background: #07050a; justify-content: flex-end; gap: 14px; padding-bottom: max(12dvh, 56px); }
-.entry-art { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+.entry::after { content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none; background: linear-gradient(to bottom, rgba(5,3,6,.3) 0%, rgba(5,3,6,0) 30%, rgba(5,3,6,.8) 80%, rgba(5,3,6,.95) 100%); }
+.entry { max-width: none !important; width: 100%; border-radius: 0 !important; overflow: hidden; background: #07050a; justify-content: flex-end; gap: 14px; padding-bottom: max(12dvh, 56px); }
+.entry-art { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; }
 .entry > :not(.entry-art) { position: relative; z-index: 1; }
+.entry-art { object-fit: cover; }
 .entry-tag { margin: 0; color: #e8ddc4; opacity: .85; font-size: clamp(14px, 3.6vw, 18px); text-align: center; text-shadow: 0 2px 12px #000; }
 .entry .gate-title { margin-bottom: 4px; }
 .obj-note { display: flex; gap: 6px; align-items: baseline; margin-top: 3px; font-size: 12px; font-style: italic; color: #e8ddc4; opacity: .9; }
@@ -840,4 +847,35 @@ span.shop-tag { position: static; display: inline-block; border-radius: var(--r-
   .modal { max-height: none; margin: auto; }
   .modal.pf, .modal.st { max-height: calc(100dvh - 16px); }
   .toasts { top: 8px; }
+}
+
+/* ===== Xoay ngang: lớp nhắc khi điện thoại cầm dọc ===== */
+.rotate-prompt { position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; background: rgba(5, 3, 6, .94); color: #f1e6cc; }
+.rotate-prompt p { margin: 0; max-width: 300px; font-size: 18px; font-weight: 700; line-height: 1.4; }
+.rotate-ico { font-size: 64px; animation: rotate-hint 2.4s ease-in-out infinite; }
+@keyframes rotate-hint { 0%, 25% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+.rotate-prompt .btn { min-height: 48px; }
+.rotate-prompt .link { min-height: 48px; background: none; border: 0; color: var(--muted); text-decoration: underline; }
+@media (prefers-reduced-motion: reduce) { .rotate-ico { animation: none; } }
+
+/* ===== Landscape mobile: gate / cốt truyện / các màn chính gọn, không tràn ===== */
+@media (orientation: landscape) and (max-height: 500px) {
+  .gate { max-width: none; padding: 12px calc(16px + var(--safe-r)) 12px calc(16px + var(--safe-l)); gap: 10px; }
+  .gate-title { font-size: clamp(24px, 7vh, 40px); }
+  .gate.enter, .gate.entry { padding-top: 12px; padding-bottom: max(16px, 6dvh); }
+  .login-panel { padding: 10px; gap: 10px; }
+  .story { padding: 12px calc(20px + var(--safe-r)) 10px calc(20px + var(--safe-l)); gap: 6px; }
+  .story-text { min-height: 5.5em; width: min(860px, 100%); }
+  .story-text p { font-size: clamp(14px, 3.4vh, 20px); line-height: 1.35; }
+  .story-foot { flex-direction: row; gap: 16px; }
+  .content { padding: 8px 12px; }
+  .card { padding: 8px; margin-bottom: 8px; }
+  h2.section { margin: 2px 2px 6px; }
+  .base-canvas { min-height: 0; }
+  .modal { max-width: min(640px, 92vw); }
+  .tabbar button { font-size: 10px; gap: 0; }
+  .rotate-prompt { display: none; }
+}
+@media (orientation: landscape) and (min-width: 700px) and (min-height: 501px) {
+  .content > :not(.base-layout):not(.objective) { max-width: min(1100px, 100%); }
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { playSfx } from '@/audio/audio';
 import { STORY_SCENES } from '@/data/story';
 import { SilhouetteArt } from '../components/SilhouetteArt';
+import { enterFullscreenLandscape } from '../format';
 
 const LAST = STORY_SCENES.length - 1;
 const CPS = 34; // ký tự / giây
@@ -42,6 +43,7 @@ export function Story({ onStart, replay = false }: { onStart: () => void; replay
       <div className="story-frame" key={scene}>
         <SilhouetteArt kind={sc.art} image={sc.image} />
       </div>
+      <div className="story-shade" aria-hidden />
       <div className="story-text" aria-live="polite">
         {sc.lines.map((ln, i) => {
           const shown = Math.max(0, Math.min(ln.length, n - off));
@@ -52,7 +54,7 @@ export function Story({ onStart, replay = false }: { onStart: () => void; replay
       <div className="story-foot">
         <div className="story-dots" aria-hidden>{STORY_SCENES.map((_, i) => <i key={i} className={i === scene ? 'on' : i < scene ? 'past' : ''} />)}</div>
         {scene === LAST ? (
-          <button className="btn primary enter-btn" disabled={!done} data-sfx="start" onClick={(e) => { e.stopPropagation(); onStart(); }}>BẮT ĐẦU HÀNH TRÌNH</button>
+          <button className="btn primary enter-btn" disabled={!done} data-sfx="start" onClick={(e) => { e.stopPropagation(); enterFullscreenLandscape(); onStart(); }}>BẮT ĐẦU HÀNH TRÌNH</button>
         ) : (
           <button className="btn story-next" onClick={(e) => { e.stopPropagation(); next(); }}>Tiếp tục ›</button>
         )}

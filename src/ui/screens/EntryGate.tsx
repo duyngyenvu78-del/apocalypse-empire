@@ -11,6 +11,7 @@ import { SilhouetteArt } from '../components/SilhouetteArt';
 import { GAME_TAGLINE } from '@/data/story';
 import { useGameStore } from '@/store/gameStore';
 import { Character3D } from '../components/Character3D';
+import { enterFullscreenLandscape } from '../format';
 
 const INTRO_KEY = 'apocalypse-empire.introSeen';
 const OFFLINE_KEY = 'apocalypse-empire.offline';
@@ -173,7 +174,7 @@ export function EntryGate({ children }: { children: ReactNode }) {
         <SilhouetteArt kind="entry" className="entry-art" />
         <h1 className="gate-title">APOCALYPSE<br />EMPIRE</h1>
         <p className="entry-tag">{GAME_TAGLINE}</p>
-        <button className="btn primary enter-btn" onClick={() => { initAudioOnFirstGesture(); if (localStorage.getItem(INTRO_KEY)) void proceed(); else setStage('intro'); }}>Bắt đầu sinh tồn</button>
+        <button className="btn primary enter-btn" onClick={() => { enterFullscreenLandscape(); initAudioOnFirstGesture(); if (localStorage.getItem(INTRO_KEY)) void proceed(); else setStage('intro'); }}>Bắt đầu sinh tồn</button>
       </div>
     );
   }
@@ -187,10 +188,10 @@ export function EntryGate({ children }: { children: ReactNode }) {
         {stage === 'enter' && (useGameStore.getState().game.seenPrologue ? (
           <div className="gate transparent enter">
             <h1 className="gate-title">APOCALYPSE<br />EMPIRE</h1>
-            <button className="btn primary enter-btn" onClick={() => setStage('game')}>BẮT ĐẦU HÀNH TRÌNH</button>
+            <button className="btn primary enter-btn" onClick={() => { enterFullscreenLandscape(); setStage('game'); }}>BẮT ĐẦU HÀNH TRÌNH</button>
           </div>
         ) : (
-          <Story onStart={() => { useGameStore.getState().actions.markPrologueSeen(); setStage('game'); }} />
+          <Story onStart={() => { enterFullscreenLandscape(); useGameStore.getState().actions.markPrologueSeen(); setStage('game'); }} />
         ))}
       </div>
     );

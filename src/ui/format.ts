@@ -34,9 +34,19 @@ export const canFullscreen = (): boolean => typeof document !== 'undefined' && !
 export const isStandalone = (): boolean =>
   window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 export const isIOS = (): boolean => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+/** Vào toàn màn hình + khóa ngang (gọi từ thao tác người dùng). Mọi lỗi/không hỗ trợ đều được bỏ qua an toàn. */
+export function enterFullscreenLandscape(): void {
+  const lock = () => {
+    try { void (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })?.lock?.('landscape')?.catch(() => {}); } catch { /* không hỗ trợ khóa hướng */ }
+  };
+  try {
+    if (document.fullscreenElement || !document.documentElement.requestFullscreen) { lock(); return; }
+    document.documentElement.requestFullscreen().then(lock).catch(() => {});
+  } catch { /* trình duyệt chặn: bỏ qua */ }
+}
 export function toggleFullscreen(): void {
   if (document.fullscreenElement) { document.exitFullscreen?.().catch(() => {}); return; }
-  document.documentElement.requestFullscreen().then(async () => {
-    try { await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'); } catch { /* không hỗ trợ khóa hướng: bỏ qua */ }
-  }).catch(() => {});
+  enterFullscreenLandscape();
 }
+/** Điện thoại đang cầm dọc: cạnh ngắn < 600px và cao hơn rộng. */
+export const isPortraitPhone = (): boolean => window.innerHeight > window.innerWidth && Math.min(window.innerWidth, window.innerHeight) < 600;

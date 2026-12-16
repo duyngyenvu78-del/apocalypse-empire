@@ -44,7 +44,7 @@ export function SilhouetteArt({ kind, image, className }: { kind: ArtKind; image
     };
     const skyline = (gy: number, col: string, hMax: number, n: number, seed: number, ruin: number) => {
       ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, H);
-      const bw = W / n;
+      n = Math.max(n, Math.round(n * (W / 720))); const bw = W / n;
       for (let i = 0; i <= n; i++) {
         const h = H * hMax * (0.3 + rnd(i, seed) * 0.7), x = i * bw, w = bw * (0.75 + rnd(i, seed + 3) * 0.3);
         ctx.lineTo(x, gy - h * 0.2); ctx.lineTo(x, gy - h);
@@ -75,7 +75,7 @@ export function SilhouetteArt({ kind, image, className }: { kind: ArtKind; image
       // lớp xa → gần
       if (kind === 'camp') { skyline(gy, '#1d1624', 0.12, 5, 40, 0); skyline(gy + 6, '#120d18', 0.08, 6, 44, 0); }
       else if (kind === 'defense') { skyline(gy - 4, '#1a1624', 0.2, 10, 50, 1); skyline(gy + 2, '#110d18', 0.12, 8, 54, 1); }
-      else { skyline(gy, '#3a1519', kind === 'outbreak' ? 0.4 : 0.34, 11, 1, 1); skyline(gy + 4, '#240d11', 0.3, 8, 2, 1); skyline(gy + 8, '#150709', 0.22, 6, 3, 1); }
+      else { skyline(gy - H * 0.03, '#2c1018', 0.3, 14, 7, 1); skyline(gy, '#3a1519', kind === 'outbreak' ? 0.4 : 0.34, 11, 1, 1); skyline(gy + 4, '#240d11', 0.3, 8, 2, 1); skyline(gy + 8, '#150709', 0.22, 6, 3, 1); }
       // khói
       if (kind === 'outbreak' || kind === 'entry') {
         for (let k = 0; k < 3; k++) {
@@ -116,6 +116,18 @@ export function SilhouetteArt({ kind, image, className }: { kind: ArtKind; image
         ctx.fillRect(W * 0.32 - 8, b - H * 0.33, 62, 7); person(W * 0.32 + 20, b - H * 0.3, 1.5);
         person(W * 0.62, b - H * 0.03, 1.4); person(W * 0.7, b - H * 0.03, 1.3, 1);
         for (let i = 0; i < 9; i++) { const zx = W * (0.5 + rnd(i, 70) * 0.5) + (still ? 0 : Math.sin(t * 0.8 + i) * 3), zy = gy + 4 + rnd(i, 71) * H * 0.04; ctx.fillStyle = '#0a0709'; person(zx, zy, 0.9, 2); }
+      }
+      if (kind === 'entry') { // tháp canh + người sống sót gác + zombie lấp ló phía xa (dàn ngang)
+        const b = gy + H * 0.07, tx = W * 0.14, th = H * 0.34;
+        ctx.fillStyle = '#050304';
+        ctx.fillRect(tx - 14, b - th, 4, th); ctx.fillRect(tx + 10, b - th, 4, th);
+        ctx.fillRect(tx - 22, b - th - 6, 52, 6); ctx.fillRect(tx - 18, b - th - 28, 3, 22); ctx.fillRect(tx + 15, b - th - 28, 3, 22);
+        ctx.beginPath(); ctx.moveTo(tx - 24, b - th - 28); ctx.lineTo(tx - 2, b - th - 44); ctx.lineTo(tx + 26, b - th - 28); ctx.fill();
+        person(tx, b - th - 6, 1.5, 1);
+        ctx.fillRect(0, b - H * 0.045, W * 0.4, H * 0.02); for (let x = 4; x < W * 0.4; x += 14) ctx.fillRect(x, b - H * 0.075, 3, H * 0.03);
+        if (fire) { const fx = W * fire.x, fb = gy + H * 0.075; person(fx - 26, fb, 1.3, 1); person(fx + 24, fb + 2, 1.2, -1); }
+        ctx.fillStyle = '#0a0608';
+        for (let i = 0; i < 12; i++) person(W * (0.3 + rnd(i, 90) * 0.7) * (i % 3 === 0 ? 0.9 : 1) + (still ? 0 : Math.sin(t * 0.6 + i) * 3), gy + 2 + rnd(i, 91) * H * 0.03, 0.7 + rnd(i, 92) * 0.35, 2);
       }
       if (kind === 'outbreak') { ctx.fillStyle = '#050304'; for (let i = 0; i < 7; i++) person(W * (0.1 + rnd(i, 80) * 0.8) + (still ? 0 : Math.sin(t * 0.7 + i) * 4), gy + H * (0.06 + rnd(i, 81) * 0.05), 1 + rnd(i, 82) * 0.6, 2); }
       // đốm lửa bay lên
