@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { getDpr } from '../format';
+import { getDpr, localSize } from '../format';
 
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const lowEnd = () => {
@@ -88,7 +88,7 @@ export function Backdrop({ from = 0, showHero = true }: { from?: number; showHer
     let camT = 0;
 
     const resize = () => {
-      const r = cv.getBoundingClientRect();
+      const r = localSize(cv);
       W = r.width; H = r.height;
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
     };

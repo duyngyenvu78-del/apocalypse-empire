@@ -1,3 +1,4 @@
+import { localSize } from '../format';
 import { useEffect, useRef } from 'react';
 import { startIntroMusic } from '@/audio/audio';
 
@@ -116,7 +117,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
     let raf = 0, done = false;
     const frame = () => {
       const t = (performance.now() - start) / 1000;
-      const r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+      const r = localSize(cv), dpr = Math.min(2, window.devicePixelRatio || 1);
       if (cv.width !== Math.round(r.width * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       draw(ctx, r.width, r.height, Math.min(t, DURATION - 0.01));

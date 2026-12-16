@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useActions } from '@/store/gameStore';
+import { isRotatedStage } from '../format';
 
 interface Step { targets: string[]; text: string }
 interface R { x: number; y: number; w: number; h: number }
@@ -14,12 +15,16 @@ const STEPS: Step[] = [
   { targets: ['avatar'], text: 'Avatar: mở Hồ sơ để xem lại Cốt truyện/Hướng dẫn và Đăng xuất.' },
 ];
 
+const vpW = () => (isRotatedStage() ? window.innerHeight : window.innerWidth);
+const vpH = () => (isRotatedStage() ? window.innerWidth : window.innerHeight);
 const PAD = 5;
 const measure = (s: Step): R[] => s.targets.flatMap((t) => {
   const el = document.querySelector(`[data-tour="${t}"]`);
   if (!el) return [];
   const b = el.getBoundingClientRect();
-  return b.width > 0 && b.height > 0 ? [{ x: b.left - PAD, y: b.top - PAD, w: b.width + PAD * 2, h: b.height + PAD * 2 }] : [];
+  if (!(b.width > 0 && b.height > 0)) return [];
+  if (isRotatedStage()) return [{ x: b.top - PAD, y: window.innerWidth - b.right - PAD, w: b.height + PAD * 2, h: b.width + PAD * 2 }];
+  return [{ x: b.left - PAD, y: b.top - PAD, w: b.width + PAD * 2, h: b.height + PAD * 2 }];
 });
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
@@ -27,7 +32,7 @@ export function Tutorial() {
   const act = useActions();
   const [i, setI] = useState(0);
   const [rects, setRects] = useState<R[][] | null>(null);
-  const [vp, setVp] = useState({ w: window.innerWidth, h: window.innerHeight });
+  const [vp, setVp] = useState({ w: vpW(), h: vpH() });
   const [tipH, setTipH] = useState(130);
   const dir = useRef<1 | -1>(1);
   const tip = useRef<HTMLDivElement>(null);
@@ -37,7 +42,7 @@ export function Tutorial() {
     const upd = () => {
       const next = STEPS.map(measure), key = JSON.stringify(next);
       setRects((p) => (p && JSON.stringify(p) === key ? p : next));
-      setVp((p) => (p.w === window.innerWidth && p.h === window.innerHeight ? p : { w: window.innerWidth, h: window.innerHeight }));
+      setVp((p) => (p.w === vpW() && p.h === vpH() ? p : { w: vpW(), h: vpH() }));
     };
     upd();
     const id = setInterval(upd, 200);

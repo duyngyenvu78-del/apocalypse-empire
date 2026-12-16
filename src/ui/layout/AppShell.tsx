@@ -8,7 +8,7 @@ import { type TabId, useUiStore } from '@/store/uiStore';
 import { AdOverlay } from '../components/AdOverlay';
 import { ProgressBar } from '../components/ProgressBar';
 import { Toasts } from '../components/Toasts';
-import { canFullscreen, fmt, isIOS, isStandalone, isPortraitPhone, isWeakDevice, enterFullscreenLandscape, toggleFullscreen, exitFullscreen, isFullscreenNow, subscribeFullscreen } from '../format';
+import { canFullscreen, fmt, isIOS, isStandalone, isWeakDevice, toggleFullscreen, exitFullscreen, isFullscreenNow, subscribeFullscreen } from '../format';
 import { Modal } from '../components/Modal';
 import { BaseScreen } from '../screens/BaseScreen';
 import { ExpeditionScreen } from '../screens/ExpeditionScreen';
@@ -58,26 +58,6 @@ function useApplySettings() {
 
 /** Trạng thái toàn màn hình thời gian thực (fullscreenchange/webkitfullscreenchange). */
 const useIsFullscreen = () => useSyncExternalStore(subscribeFullscreen, isFullscreenNow, () => false);
-
-/** Điện thoại cầm dọc: nhắc xoay ngang (không chặn khi đã ngang). */
-function RotatePrompt() {
-  const [portrait, setPortrait] = useState(isPortraitPhone);
-  const [skip, setSkip] = useState(false);
-  useEffect(() => {
-    const on = () => setPortrait(isPortraitPhone());
-    window.addEventListener('resize', on); window.addEventListener('orientationchange', on);
-    return () => { window.removeEventListener('resize', on); window.removeEventListener('orientationchange', on); };
-  }, []);
-  if (!portrait || skip) return null;
-  return (
-    <div className="rotate-prompt" role="dialog" aria-label="Xoay ngang điện thoại">
-      <div className="rotate-ico" aria-hidden>📱</div>
-      <p>Xoay ngang điện thoại để điều khiển &amp; chơi dễ dàng hơn</p>
-      <button className="btn primary" onClick={enterFullscreenLandscape}>Xoay ngang toàn màn hình</button>
-      <button className="link" onClick={() => setSkip(true)}>Để sau</button>
-    </div>
-  );
-}
 
 function TopBar() {
   const [open, setOpen] = useState(false);
@@ -251,7 +231,6 @@ export function AppShell() {
       className="app"
       data-fullscreen={isFs ? 'true' : 'false'}
     >
-      <RotatePrompt />
       <TopBar />
       {inRun ? (
         <ExpeditionScreen />

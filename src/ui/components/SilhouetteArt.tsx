@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { ArtKind } from '@/data/story';
-import { getDpr } from '../format';
+import { getDpr, localSize } from '../format';
 
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 const lowEnd = () => {
@@ -38,7 +38,7 @@ export function SilhouetteArt({ kind, image, className }: { kind: ArtKind; image
     let W = 0, H = 0, raf = 0, last = 0, t = 0;
 
     const resize = () => {
-      const r = cv.getBoundingClientRect();
+      const r = localSize(cv);
       W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
       draw();
     };

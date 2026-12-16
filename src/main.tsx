@@ -21,10 +21,12 @@ if (import.meta.env.DEV) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ErrorBoundary>
-      <EntryGate>
-        <AppShell />
-      </EntryGate>
-    </ErrorBoundary>
+    <div className="app-landscape-root">
+      <ErrorBoundary>
+        <EntryGate>
+          <AppShell />
+        </EntryGate>
+      </ErrorBoundary>
+    </div>
   </StrictMode>,
 );

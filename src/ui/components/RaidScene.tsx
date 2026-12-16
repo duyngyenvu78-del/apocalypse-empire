@@ -14,7 +14,7 @@ import { playSfx, setMusicContext, weaponSfx } from '@/audio/audio';
 import { useActions, useGameStore } from '@/store/gameStore';
 import { combatOf } from '@/systems/gear';
 import type { RaidResult } from '@/systems/raid';
-import { getDpr, resourceLine } from '../format';
+import { getDpr, resourceLine, mapClientPoint } from '../format';
 import { drawMonster, type Species } from './monsterArt';
 import { drawBoom, drawDrum } from './poiScenery';
 import { ambienceLayout, bakeRoom, drawContainer, drawGate, drawRoomLights } from './raidScenery';
@@ -666,7 +666,7 @@ export function RaidScene({ loc, items, onEnd }: { loc: RaidKind; items: string[
     const vis = () => { hidden = document.hidden; last = performance.now(); if (hidden) { keys.clear(); joy.on = false; joy.vx = joy.vy = 0; } };
     document.addEventListener('visibilitychange', vis);
 
-    const lp = (e: PointerEvent) => { const b = canvas.getBoundingClientRect(); return { x: (e.clientX - b.left) * dpr, y: (e.clientY - b.top) * dpr }; };
+    const lp = (e: PointerEvent) => { const q = mapClientPoint(e.clientX, e.clientY, canvas.getBoundingClientRect()); return { x: q.x * dpr, y: q.y * dpr }; };
     const down = (e: PointerEvent) => {
       const p = lp(e), side = useGameStore.getState().game.settings.leftHand ? p.x > cw * 0.5 : p.x < cw * 0.5;
       if (e.pointerType === 'mouse' || joy.on || !side) return;

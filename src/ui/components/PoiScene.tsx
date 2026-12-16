@@ -17,7 +17,7 @@ import { useActions, useGame, useGameStore } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
 import { BALANCE } from '@/core/balance';
 import { drawMonster, type Species } from './monsterArt';
-import { getDpr } from '../format';
+import { getDpr, localSize, mapClientPoint } from '../format';
 import { bakeDecor, drawAmbience, drawBoom, drawDrum } from './poiScenery';
 
 interface Item { icon: string; text: string; res?: string; n?: number; gold?: number }
@@ -210,7 +210,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
     const JR = 52;
 
     const fit = () => {
-      const r = wrap.getBoundingClientRect();
+      const r = localSize(wrap);
       dpr = getDpr();
       w = r.width; h = r.height;
       canvas.width = Math.max(1, Math.round(w * dpr)); canvas.height = Math.max(1, Math.round(h * dpr));
@@ -891,7 +891,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
     document.addEventListener('visibilitychange', onVis);
 
     // ---------- Sự kiện ----------
-    const local = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return { px: e.clientX - r.left, py: e.clientY - r.top }; };
+    const local = (e: PointerEvent) => { const p = mapClientPoint(e.clientX, e.clientY, canvas.getBoundingClientRect()); return { px: p.x, py: p.y }; };
     const toTile = (px: number, py: number) => { const { s, ox, oy } = geo(); return { tx: (px - ox) / s, ty: (py - oy) / s }; };
     const spotAt = (tx: number, ty: number) => {
       let best = -1, bd = 1.0;

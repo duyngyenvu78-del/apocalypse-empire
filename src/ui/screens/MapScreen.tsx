@@ -27,7 +27,7 @@ import { useUiStore } from '@/store/uiStore';
 import { fxRadioTrip } from '@/systems/buildings';
 import { HOME_ID, dangerOf, distanceOf, isAtHome, isExplored, parseCell, partyOf, skullsOf, stockOf, tripEnergy, tripSec } from '@/systems/worldmap';
 import type { WorldState } from '@/core/types';
-import { getDpr } from '../format';
+import { getDpr, localSize, mapClientPoint } from '../format';
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
@@ -162,7 +162,7 @@ function MapScreenInner() {
     const keys = new Set<string>(); let keyAt = 0;
     const ripples: { x: number; y: number; t0: number }[] = [];
     const fit = () => {
-      const r = box.getBoundingClientRect(), dpr = getDpr();
+      const r = localSize(box), dpr = getDpr();
       const bw = r.width > 0 ? r.width : box.clientWidth || window.innerWidth, bh = r.height > 0 ? r.height : box.clientHeight || window.innerHeight - 120;
       w = Math.max(1, Math.min(bw, 4096 / dpr)); h = Math.max(1, Math.min(bh, 4096 / dpr));
       const cw = Math.max(1, Math.round(w * dpr)), ch = Math.max(1, Math.round(h * dpr));
@@ -289,8 +289,8 @@ function MapScreenInner() {
       mctx.fillStyle = '#ffd25a'; mctx.beginPath(); mctx.arc((WORLD.home.x + 0.5) * k, (WORLD.home.y + 0.5) * k, 3, 0, 7); mctx.fill();
     };
     const miniGo = (e: PointerEvent) => {
-      const r = mc.getBoundingClientRect();
-      v.cx = ((e.clientX - r.left) / r.width) * WORLD.cols; v.cy = ((e.clientY - r.top) / r.height) * WORLD.rows; v.vx = v.vy = 0; goal = null; clamp(); need = true;
+      const r = localSize(mc), q = mapClientPoint(e.clientX, e.clientY, mc.getBoundingClientRect());
+      v.cx = (q.x / r.width) * WORLD.cols; v.cy = (q.y / r.height) * WORLD.rows; v.vx = v.vy = 0; goal = null; clamp(); need = true;
     };
     const miniDown = (e: PointerEvent) => { e.stopPropagation(); mc.setPointerCapture(e.pointerId); miniGo(e); };
     const miniMove = (e: PointerEvent) => { if (mc.hasPointerCapture(e.pointerId)) miniGo(e); };
@@ -582,7 +582,7 @@ function MapScreenInner() {
       v.zoom *= k; clamp(); playSfx('zoom');
       v.cx = wx - (sx - w / 2) / v.zoom; v.cy = wy - (sy - h / 2) / v.zoom; clamp(); need = true;
     };
-    const pos = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const pos = (e: PointerEvent) => mapClientPoint(e.clientX, e.clientY, canvas.getBoundingClientRect());
     const spread = () => { const [a, b] = [...ptr.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
     /** Thứ nằm dưới điểm (wx,wy): nhà / điểm đã thấy / ô đã khám phá đi được. */
     const hit = (wx: number, wy: number) => {
@@ -651,7 +651,7 @@ function MapScreenInner() {
       playSfx('select'); L.onPick(null, r.cell ?? null);
     };
     const leave = () => { tip.style.display = 'none'; };
-    const wheel = (e: WheelEvent) => { e.preventDefault(); const r = canvas.getBoundingClientRect(); goal = null; zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015)); };
+    const wheel = (e: WheelEvent) => { e.preventDefault(); const q = mapClientPoint(e.clientX, e.clientY, canvas.getBoundingClientRect()); goal = null; zoomAt(q.x, q.y, Math.exp(-e.deltaY * 0.0015)); };
     const cancel = (e: PointerEvent) => { ptr.delete(e.pointerId); };
     canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move);
     canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', cancel); canvas.addEventListener('pointerleave', leave);

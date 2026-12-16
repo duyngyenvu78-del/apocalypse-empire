@@ -12,7 +12,7 @@ import { fenceSideMax, isNightAt, nightActive, nightActiveBy, repairCost } from 
 import { BALANCE, nightPlan } from '@/core/balance';
 import { hasResources } from '@/core/stateUtils';
 import { CostList } from './CostList';
-import { getDpr } from '../format';
+import { getDpr, localSize, mapClientPoint } from '../format';
 
 /** Bản đồ căn cứ vẽ bằng Canvas. Bấm (Pointer Events) vào quái để tấn công. */
 export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: number) => void; guideSlot?: boolean }) {
@@ -77,7 +77,7 @@ export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: numb
     const canvas = cv.current!, box = wrap.current!, s = scene.current!;
     const ctx = canvas.getContext('2d')!;
     const fit = () => {
-      const r = box.getBoundingClientRect();
+      const r = localSize(box);
       const dpr = getDpr();
       canvas.width = Math.max(1, Math.round(r.width * dpr));
       canvas.height = Math.max(1, Math.round(r.height * dpr));
@@ -139,8 +139,8 @@ export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: numb
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     e.preventDefault();
-    const r = e.currentTarget.getBoundingClientRect();
-    scene.current!.pointerDown(e.clientX - r.left, e.clientY - r.top);
+    const p = mapClientPoint(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect());
+    scene.current!.pointerDown(p.x, p.y);
   };
 
   const view = sel === null || !machines.open.includes(sel) ? undefined : scene.current.machines.find((v) => v.m.slot === sel);
