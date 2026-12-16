@@ -14,6 +14,37 @@ import { computePlayerHit } from '@/systems/combat';
 import { panOf, playSfx, rateOf, weaponSfx, type Sfx } from '@/audio/audio';
 import type { PlotStatus } from '@/systems/farming';
 
+/** Texture lặp nạp lười từ public/assets/textures/. Thiếu file → trả null, cảnh giữ nguyên hình vẽ cũ. */
+const TEX_NAMES = ['paving', 'grass', 'dirt', 'wall', 'wood', 'steel'] as const;
+type TexName = (typeof TEX_NAMES)[number];
+const texImg = new Map<TexName, HTMLImageElement | null>();
+let texVer = 0;
+function texture(n: TexName): HTMLImageElement | null {
+  if (!texImg.has(n)) {
+    texImg.set(n, null);
+    const im = new Image();
+    im.onload = () => { if (im.naturalWidth > 0) { texImg.set(n, im); texVer++; } };
+    im.src = `${import.meta.env.BASE_URL}assets/textures/${n}.jpg`;
+  }
+  return texImg.get(n) ?? null;
+}
+const patCache = new Map<string, CanvasPattern>();
+/** Pattern lặp, co về `size` đơn vị thế giới. */
+function pattern(c: CanvasRenderingContext2D, n: TexName, size: number): CanvasPattern | null {
+  const im = texture(n);
+  if (!im) return null;
+  const key = `${n}|${size}`;
+  let p = patCache.get(key);
+  if (!p) { const np = c.createPattern(im, 'repeat'); if (!np) return null; p = np; p.setTransform(new DOMMatrix().scale(size / im.naturalWidth)); patCache.set(key, p); }
+  return p;
+}
+/** Phủ texture lên hình chữ nhật bằng chế độ trộn (giữ màu/ánh sáng gốc, thêm vân bề mặt). */
+function texRect(c: CanvasRenderingContext2D, n: TexName, size: number, x: number, y: number, w: number, h: number, alpha: number, mode: GlobalCompositeOperation = 'overlay') {
+  const p = pattern(c, n, size);
+  if (!p) return;
+  c.save(); c.globalCompositeOperation = mode; c.globalAlpha = alpha; c.fillStyle = p; c.fillRect(x, y, w, h); c.restore();
+}
+
 type Mode = 'wander' | 'approach' | 'idle';
 
 interface Zombie {
@@ -132,6 +163,8 @@ export class BaseScene {
   private fx0 = 0; private fx1 = 0; private fy0 = 0; private fy1 = 0; private hy = 0;
 
   private cssW = 0; private cssH = 0;
+  private texSeen = 0;
+  private dust: { x: number; y: number; s: number; p: number }[] = [];
 
   /** Áp skin nhân vật/căn cứ đang mặc; chỉ vẽ lại nền khi skin căn cứ đổi. */
   setLook(charId: string, baseId: string, fenceSkin: string = DEFAULT_SKIN.fence, houseSkin: string = DEFAULT_SKIN.house, outfitId = '') {
@@ -783,10 +816,12 @@ export class BaseScene {
     ctx.setTransform(k, 0, 0, k, 0, 0);
     this.drawSky(ctx);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (texVer !== this.texSeen) { this.texSeen = texVer; this.buildBackground(); }
     if (this.bg) ctx.drawImage(this.bg, 0, 0);
     const sh = this.shake;
     ctx.setTransform(k, 0, 0, k, sh ? rnd(-sh, sh) * k : 0, sh ? rnd(-sh, sh) * k : 0);
 
+    this.drawSunShadow(ctx);
     this.drawYard(ctx);
     this.drawFarm(ctx);
     this.drawBuildings(ctx);
@@ -807,6 +842,7 @@ export class BaseScene {
     this.drawBeams(ctx);
     this.drawFx(ctx);
     this.drawAmbient(ctx);
+    this.drawAtmosphere(ctx);
     this.drawNightShade(ctx, k);
     this.drawLights(ctx);
     this.drawForecast(ctx);
@@ -948,6 +984,8 @@ export class BaseScene {
       c.fillStyle = r() < 0.6 ? 'rgba(0,0,0,.18)' : 'rgba(190,190,170,.10)';
       c.fillRect(r() * W, hy + 6 + r() * (H - hy - 6), 1.5 + r() * 2, 1 + r());
     }
+    // cỏ/đất ngoài sân bằng texture lặp (sau lớp sỏi, trước sân)
+    texRect(c, 'grass', 48, 0, hy, W, H - hy, 0.55);
     // sân lát gạch bê tông (xếp so le)
     const base = mixHex(B.ground0, '#a3a6a4', 0.5), sw = 32, sh = 16;
     c.save(); c.beginPath(); c.rect(fx0, fy0, fx1 - fx0, fy1 - fy0); c.clip();
@@ -959,6 +997,7 @@ export class BaseScene {
       }
     }
     c.fillStyle = B.yard; c.fillRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
+    texRect(c, 'paving', 64, fx0, fy0, fx1 - fx0, fy1 - fy0, 0.6);
     c.strokeStyle = 'rgba(0,0,0,.22)'; c.lineWidth = 0.8; c.beginPath();
     for (let i = 0; i < 7; i++) { let x = fx0 + r() * (fx1 - fx0), y = fy0 + r() * (fy1 - fy0); c.moveTo(x, y); for (let k = 0; k < 3; k++) { x += rnd(-6, 6); y += rnd(2, 7); c.lineTo(x, y); } }
     c.stroke();
@@ -969,6 +1008,13 @@ export class BaseScene {
     };
     edge(0, fy0, 0, fy0 + 14, fx0, fy0, fx1 - fx0, 14); edge(0, fy1, 0, fy1 - 10, fx0, fy1 - 10, fx1 - fx0, 10);
     edge(fx0, 0, fx0 + 12, 0, fx0, fy0, 12, fy1 - fy0); edge(fx1, 0, fx1 - 12, 0, fx1 - 12, fy0, 12, fy1 - fy0);
+    // giả ambient occlusion: tối nhẹ ở chân tường/rào bên trong sân
+    const ao = (x0: number, y0: number, x1: number, y1: number, rx: number, ry: number, rw: number, rh: number) => {
+      const ag = c.createLinearGradient(x0, y0, x1, y1); ag.addColorStop(0, 'rgba(0,0,0,.30)'); ag.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = ag; c.fillRect(rx, ry, rw, rh);
+    };
+    ao(0, fy0, 0, fy0 + 22, fx0, fy0, fx1 - fx0, 22); ao(0, fy1, 0, fy1 - 16, fx0, fy1 - 16, fx1 - fx0, 16);
+    ao(fx0, 0, fx0 + 20, 0, fx0, fy0, 20, fy1 - fy0); ao(fx1, 0, fx1 - 20, 0, fx1 - 20, fy0, 20, fy1 - fy0);
     c.restore();
     c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 2; c.strokeRect(fx0 - 1, fy0 - 1, fx1 - fx0 + 2, fy1 - fy0 + 2);
     // đường lát gạch từ cổng lên cửa nhà + đường đất trước cổng
@@ -985,6 +1031,7 @@ export class BaseScene {
       c.restore();
       const dg = c.createLinearGradient(0, fy1, 0, H); dg.addColorStop(0, mixHex(B.ground1, '#7a5f44', 0.55)); dg.addColorStop(1, mixHex(B.ground1, '#6a523a', 0.25));
       c.fillStyle = dg; c.beginPath(); c.moveTo(gx - 17, fy1 + 1); c.lineTo(gx + 17, fy1 + 1); c.lineTo(gx + 30, H); c.lineTo(gx - 30, H); c.closePath(); c.fill();
+      c.save(); c.clip(); texRect(c, 'dirt', 40, gx - 30, fy1, 60, H - fy1, 0.7); c.restore();
       c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 1;
       for (const o of [-6, 6]) { c.beginPath(); c.moveTo(gx + o, fy1 + 2); c.lineTo(gx + o * 1.6, H); c.stroke(); } // vệt bánh xe
     }
@@ -1025,6 +1072,48 @@ export class BaseScene {
       c.fillStyle = bg; c.fillRect(-rx, -rx, rx * 2, rx * 2); c.restore();
     };
     blob(tx + 8, ty + 1, 34, 12, 0.5); blob(cx, cy + 1, 24, 10, 0.55);
+  }
+
+  /** Bóng đổ mềm của rào/nhà theo vị trí mặt trời (chỉ ban ngày): dài và lệch hướng lúc sáng/chiều, ngắn lúc trưa. */
+  private drawSunShadow(ctx: CanvasRenderingContext2D) {
+    const C = BALANCE.cycle, p = this.cycleT / C.daySec;
+    if (p < 0 || p > 1) return;
+    const day = Math.sin(Math.PI * p) ** 0.6; // 0 lúc bình minh/hoàng hôn → 1 giữa trưa
+    const lean = (0.5 - p) * 2, len = 6 + (1 - day) * 16, a = 0.22 * Math.min(1, day * 1.6);
+    if (a < 0.01) return;
+    const { fx0, fx1, fy0, fy1 } = this, [hx, hyy] = this.housePos();
+    ctx.save();
+    const g = ctx.createLinearGradient(0, fy0, 0, fy0 + len); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(fx0, fy0, fx1 - fx0, len);
+    const sx = lean > 0 ? fx0 : fx1 - len, gx = ctx.createLinearGradient(lean > 0 ? fx0 : fx1, 0, lean > 0 ? fx0 + len : fx1 - len, 0);
+    gx.addColorStop(0, `rgba(0,0,0,${a * Math.abs(lean)})`); gx.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gx; ctx.fillRect(sx, fy0, len, fy1 - fy0);
+    // bóng nhà đổ ngược hướng nắng
+    ctx.translate(hx + lean * -len * 1.4, hyy + 2); ctx.scale(1, 0.28);
+    const rg = ctx.createRadialGradient(0, 0, 2, 0, 0, 30 + len); rg.addColorStop(0, `rgba(0,0,0,${a * 1.6})`); rg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = rg; ctx.fillRect(-60, -60, 120, 120);
+    ctx.restore();
+  }
+
+  /** Sương mỏng trôi (đậm hơn lúc rạng sáng/chiều/đêm) + hạt bụi lơ lửng trong nắng. */
+  private drawAtmosphere(ctx: CanvasRenderingContext2D) {
+    const { W, H, hy } = this, n = this.nightAmt, fog = 0.1 + 0.16 * n + 0.12 * glowAmt(1 - n);
+    const fs = this.sprite('fog', () => ['205,215,225', 0.5]);
+    ctx.save();
+    ctx.globalAlpha = fog;
+    for (let i = 0; i < 3; i++) {
+      const w = W * 0.9, x = ((this.t * (4 + i * 2.5) + i * W * 0.45) % (W + w)) - w, y = hy + (H - hy) * (0.3 + i * 0.28);
+      ctx.drawImage(fs, x, y - 40, w, 80);
+    }
+    if (this.dust.length === 0) { const r = seededRng(5); this.dust = Array.from({ length: 28 }, () => ({ x: r() * W, y: hy + r() * (H - hy), s: 0.6 + r() * 0.9, p: r() * 6.3 })); }
+    const vis = (1 - n) * 0.45 + 0.1;
+    ctx.fillStyle = '#fff6dc';
+    for (const d of this.dust) {
+      const x = (d.x + this.t * 3 * d.s + Math.sin(this.t * 0.7 + d.p) * 6 + W) % W, y = hy + ((d.y - hy + this.t * 1.2 * d.s + Math.cos(this.t * 0.5 + d.p) * 4) % (H - hy));
+      ctx.globalAlpha = vis * (0.5 + 0.5 * Math.sin(this.t * 1.5 + d.p));
+      ctx.fillRect(x, y, 1.2, 1.2);
+    }
+    ctx.restore();
   }
 
   /** Trời đổi màu theo đồng hồ: sáng → hoàng hôn → đêm sao → bình minh; mặt trời/trăng đi vòng cung. */
@@ -1218,6 +1307,10 @@ export class BaseScene {
       ctx.fillStyle = body; rect(a, lo - 2.2, b - a, 2.2); rect(a, hi + 1, b - a, 1.6 + m.tier * 0.12);
       ctx.fillStyle = top; rect(a, hi, b - a, 1);
       if (m.kind === 'tech') { ctx.fillStyle = `rgba(120,250,255,${0.45 + 0.25 * Math.sin(this.t * 5 + i)})`; rect(a, hi + th / 2 - 0.5, b - a, 1); }
+    }
+    {
+      const tn: TexName = m.kind === 'concrete' ? 'wall' : m.kind === 'wood' ? 'wood' : 'steel';
+      if (horiz) texRect(ctx, tn, 32, a, hi, b - a, th, 0.5); else texRect(ctx, tn, 32, hi, a, th, b - a, 0.5);
     }
     if (m.wire) { // dây thép gai cuộn trên đỉnh
       const wv = hi - 2.5;
