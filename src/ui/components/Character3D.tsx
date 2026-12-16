@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGame } from '@/store/gameStore';
 import { isWeakDevice } from '../format';
-import { Avatar } from './Avatar';
+import { CharacterCanvas } from './CharacterCanvas';
+import { appearanceOf } from '@/systems/appearance';
 import type { AnimName, ViewHandle } from '../three/viewer';
 
 const BASE = `${import.meta.env.BASE_URL}models/`;
@@ -23,8 +24,9 @@ async function resolveModel(id: string): Promise<string | null> {
 const ANIMS: [AnimName, string][] = [['idle', 'Đứng'], ['walk', 'Đi'], ['run', 'Chạy'], ['attack', 'Đánh']];
 
 /** Nhân vật 3D (nạp lười). Không có GLB / WebGL lỗi / đồ họa Thấp → ảnh 2D (Avatar); `optional` = không hiện gì thay thế (nơi đã có ảnh 2D sẵn). */
-export function Character3D({ characterId, outfitId = '', frameId, height = 180, controls = false, optional = false }: { characterId: string; outfitId?: string; frameId?: string; height?: number; controls?: boolean; optional?: boolean }) {
+export function Character3D({ characterId, outfitId = '', height = 180, controls = false, optional = false }: { characterId: string; outfitId?: string; frameId?: string; height?: number; controls?: boolean; optional?: boolean }) {
   const quality = useGame((g) => g.settings.quality);
+  const game = useGame((g) => g);
   const low = quality === 'low' || (quality === 'auto' && isWeakDevice());
   const host = useRef<HTMLDivElement>(null);
   const handle = useRef<ViewHandle | null>(null);
@@ -51,7 +53,7 @@ export function Character3D({ characterId, outfitId = '', frameId, height = 180,
 
   return (
     <div className="c3d" style={{ height: ok || !optional ? height : 0 }}>
-      {!ok && !optional && <div className="c3d-fb"><Avatar characterId={characterId} outfitId={outfitId} frameId={frameId} size={Math.min(height * 0.85, 120)} /></div>}
+      {!ok && !optional && <div className="c3d-fb" style={{ width: '100%', height: '100%' }}><CharacterCanvas A={appearanceOf(game, { charId: characterId, outfitId })} /></div>}
       <div ref={host} className="c3d-host" />
       {ok && controls && clips.length > 1 && (
         <div className="c3d-ctl">{ANIMS.filter(([a]) => clips.includes(a)).map(([a, t]) => <button key={a} className="btn sm" onClick={() => handle.current?.play(a)}>{t}</button>)}</div>

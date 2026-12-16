@@ -8,8 +8,8 @@ import { RESOURCES } from '@/data/resources';
 import { type Prop, SCENE_COLS as C, SCENE_LAYOUTS, SCENE_ROWS as R } from '@/data/poiLayouts';
 import { getWeapon } from '@/data/weapons';
 import { combatOf, outfitOf } from '@/systems/gear';
-import { appearanceOf } from '@/systems/appearance';
-import { drawHeroHead } from '@/game/heroDraw';
+import { appearanceOf, plainAppearance, type Appearance } from '@/systems/appearance';
+import { drawCharacter, type Pose } from '@/game/characterRenderer';
 import { POI_KIND, type Poi } from '@/data/worldMap';
 import type { Friend } from '@/services/remote/types';
 import { showRewardedAd } from '@/services';
@@ -163,7 +163,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
     { const q = [14 * C + 5]; reach.add(q[0]!); for (let i = 0; i < q.length; i++) { const k = q[i]!; for (const [dx, dy] of DIRS) { const nx = (k % C) + dx, ny = Math.floor(k / C) + dy; if (free(nx, ny) && !reach.has(ny * C + nx)) { reach.add(ny * C + nx); q.push(ny * C + nx); } } } }
     const cand = [...reach].filter((k) => Math.floor(k / C) <= 9);
     const mons: Mon[] = [];
-    let cleared = 0, waveIdx = 0, nextAt = 0.6, hpNow = MAX_HP, invul = 0, frozen = false, isDead = false;
+    let cleared = 0, waveIdx = 0, nextAt = 0.6, hpNow = MAX_HP, invul = 0, hurtAt = -9, frozen = false, isDead = false;
     const squadMul = Math.max(0.45, 1 - 0.14 * squad.length);
     const lvl = poi.level - 1;
     const spawnWave = (wi: number) => {
@@ -264,7 +264,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       me.kx = dx * kb; me.ky = dy * kb;
       if (rng() < cbRef.current.dodge) { invul = time + 0.4; pops.push({ x: me.x, y: me.y - 0.9, text: '💨 Né!', color: '#9fd8ff', t: 0 }); return; }
       const dmg = Math.max(1, Math.round(raw * squadMul * (1 - cbRef.current.def)));
-      hpNow = Math.max(0, hpNow - dmg); invul = time + 0.4; setHp(Math.round(hpNow));
+      hpNow = Math.max(0, hpNow - dmg); invul = time + 0.4; hurtAt = time; setHp(Math.round(hpNow));
       if (document.documentElement.dataset.motion !== 'reduce') shake = Math.max(shake, shk);
       pops.push({ x: me.x, y: me.y - 0.9, text: `❤️ -${dmg}`, color: '#ff6a5a', t: 0, big: dmg >= 18 });
       if (hpNow <= 0) { isDead = true; setDead(true); playSfx('lose'); }
@@ -461,7 +461,7 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
           if (tgt.me) {
             const dmg = Math.max(1, Math.round(m.dmg * squadMul * (1 - cbRef.current.def)));
             if (rng() < cbRef.current.dodge) { invul = time + 0.4; pops.push({ x: tgt.x, y: tgt.y - 0.9, text: '💨 Né!', color: '#9fd8ff', t: 0 }); continue; }
-            hpNow = Math.max(0, hpNow - dmg); invul = time + 0.4; setHp(Math.round(hpNow));
+            hpNow = Math.max(0, hpNow - dmg); invul = time + 0.4; hurtAt = time; setHp(Math.round(hpNow));
             shake = Math.max(shake, m.kind === 'boss' ? 0.3 : 0.12);
             pops.push({ x: tgt.x, y: tgt.y - 0.9, text: `❤️ -${dmg}`, color: '#ff6a5a', t: 0, big: dmg >= 18 });
             if (hpNow <= 0) { isDead = true; setDead(true); playSfx('lose'); }
@@ -762,51 +762,19 @@ export function PoiScene({ poi, report, squad, onLeave }: { poi: Poi; report: Wo
       }
     };
 
-    const drawWeapon = (type: WType | 'fist', u: number) => {
-      if (type === 'fist') return;
-      if (type === 'gun') { rr(0, -u * 0.08, u * 0.75, u * 0.16, 2, '#2a2d33'); rect(u * 0.05, 0, u * 0.13, u * 0.26, '#3a3d44'); rect(u * 0.4, -u * 0.08, u * 0.35, u * 0.04, '#5a5e66'); }
-      else if (type === 'knife') { rect(-u * 0.1, -u * 0.05, u * 0.3, u * 0.1, '#3a2a1a'); ctx.fillStyle = '#d9e1e8'; ctx.beginPath(); ctx.moveTo(u * 0.2, -u * 0.08); ctx.lineTo(u * 0.75, 0); ctx.lineTo(u * 0.2, u * 0.08); ctx.fill(); }
-      else if (type === 'club') { rr(-u * 0.1, -u * 0.07, u * 1.0, u * 0.14, 3, '#7a5230'); rr(u * 0.65, -u * 0.12, u * 0.3, u * 0.24, 4, '#5e3d20'); }
-      else { rect(-u * 0.1, -u * 0.05, u * 0.3, u * 0.1, '#3a2a1a'); rect(u * 0.18, -u * 0.18, u * 0.08, u * 0.36, '#c8a040'); rect(u * 0.26, -u * 0.065, u * 0.95, u * 0.13, '#e3eaf0'); rect(u * 0.26, -u * 0.065, u * 0.95, u * 0.04, '#fff'); }
+    const npcCache = new Map<number, Appearance>();
+    const npcApp = (f: Fighter): Appearance => {
+      let a = npcCache.get(f.idx);
+      if (!a) { a = plainAppearance(f.pal, `ally${f.idx}`, f.idx % 2 ? 'female' : 'male', '#8fd4ff', { helmet: null, armor: null, boots: null, accessory: PACKS[f.idx % PACKS.length]!, main: { type: 'gun', color: '#8fd4ff' }, side: null }); npcCache.set(f.idx, a); }
+      return a;
     };
     const drawPerson = (f: Fighter, s: number, ox: number, oy: number) => {
-      const px = ox + f.x * s, py = oy + f.y * s, u = s * 0.36, cx = Math.cos(f.aim), sy = Math.sin(f.aim), sgn = cx >= 0 ? 1 : -1;
-      const bob = f.moving ? Math.abs(Math.sin(time * 12 + f.idx)) * u * 0.14 : 0, front = sy > -0.35;
-      const type: WType | 'fist' = f.me ? (heroRef.current.gear.main ? (wRef.current.type as WType) : 'fist') : 'gun';
+      const px = ox + f.x * s, py = oy + f.y * s, u = s * 0.36, cx = Math.cos(f.aim);
+      const me = f.me, A = me ? heroRef.current : npcApp(f), gm = A.gear.main, type = gm?.type ?? 'fist', gun = type === 'gun';
       if (f.me && ofx) { const r = u * (2.1 + 0.15 * Math.sin(time * 3)), g = ctx.createRadialGradient(px, py, u * 0.2, px, py, r); g.addColorStop(0, `rgba(${ofx.aura},.34)`); g.addColorStop(1, `rgba(${ofx.aura},0)`); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fill(); }
-      ell(px + u * 0.12, py + u * 0.95, u * 0.78, u * 0.28, 'rgba(0,0,0,.38)');
-      // chân
-      ctx.strokeStyle = f.pal.legs; ctx.lineWidth = u * 0.3; ctx.lineCap = 'round';
-      const sw = f.moving ? Math.sin(time * 12 + f.idx) * u * 0.32 : 0;
-      ctx.beginPath(); ctx.moveTo(px - u * 0.18, py + u * 0.2 - bob); ctx.lineTo(px - u * 0.18 + sw, py + u * 0.88); ctx.moveTo(px + u * 0.18, py + u * 0.2 - bob); ctx.lineTo(px + u * 0.18 - sw, py + u * 0.88); ctx.stroke();
-      ctx.strokeStyle = (f.me && outRef.current.boots) || '#1c1c20'; ctx.lineWidth = u * 0.3; ctx.beginPath(); ctx.moveTo(px - u * 0.18 + sw, py + u * 0.84); ctx.lineTo(px - u * 0.18 + sw + sgn * u * 0.08, py + u * 0.9); ctx.moveTo(px + u * 0.18 - sw, py + u * 0.84); ctx.lineTo(px + u * 0.18 - sw + sgn * u * 0.08, py + u * 0.9); ctx.stroke();
-      // balo (sau lưng, ngược hướng ngắm)
-      const O = f.me ? outRef.current : null;
-      const pack = f.me ? (O?.accessory ?? f.pal.accent) : PACKS[f.idx % PACKS.length]!;
-      rr(px - sgn * u * 0.62 - u * 0.2, py - u * 0.5 - bob, u * 0.42, u * 0.72, 4, pack); rect(px - sgn * u * 0.62 - u * 0.2, py - u * 0.2 - bob, u * 0.42, 2, 'rgba(0,0,0,.35)');
-      if (!f.me) rr(px - sgn * u * 0.74, py - u * 0.15 - bob, u * 0.14, u * 0.3, 2, 'rgba(255,255,255,.2)');
-      // thân
-      const bwd = f.me && heroRef.current.gender === 'female' ? 0.66 : 0.8;
-      rr(px - u * bwd / 2, py - u * 0.55 - bob, u * bwd, u * 0.85, u * 0.18, (f.me && outRef.current.armor) || f.pal.body); rect(px - u * bwd / 2, py + u * 0.18 - bob, u * bwd, u * 0.1, 'rgba(0,0,0,.28)'); rect(px - u * bwd / 2, py - u * 0.55 - bob, u * bwd, u * 0.1, 'rgba(255,255,255,.18)');
-      if (f.me && heroRef.current.gender === 'female') rect(px - u * 0.4, py + u * 0.12 - bob, u * 0.8, u * 0.2, f.pal.legs);
-      // đầu + tóc / nón
-      const hx = px, hy = py - u * 0.88 - bob;
-      if (f.me) drawHeroHead(ctx, heroRef.current, hx, hy, u, f.aim);
-      else {
-        ctx.fillStyle = f.pal.skin; ctx.beginPath(); ctx.arc(hx, hy, u * 0.4, 0, 7); ctx.fill();
-        if (front) { ctx.fillStyle = '#1a1a1a'; ctx.beginPath(); ctx.arc(hx + cx * u * 0.2 - u * 0.12, hy + sy * u * 0.1 + u * 0.02, u * 0.05, 0, 7); ctx.arc(hx + cx * u * 0.2 + u * 0.12, hy + sy * u * 0.1 + u * 0.02, u * 0.05, 0, 7); ctx.fill(); }
-        if (f.idx % 2) { ctx.fillStyle = f.pal.hair; ctx.beginPath(); ctx.arc(hx, hy - u * 0.06, u * 0.42, Math.PI, 0); ctx.fill(); rect(hx - u * 0.4, hy - u * 0.12, u * 0.8, u * 0.1, f.pal.accent); }
-        else { ctx.fillStyle = f.pal.hair; ctx.beginPath(); ctx.arc(hx, hy - u * 0.06, u * 0.44, Math.PI * 0.95, Math.PI * 2.05); ctx.fill(); if (!front) ctx.fillRect(hx - u * 0.42, hy - u * 0.1, u * 0.84, u * 0.4); }
-      }
-      if (f.me && outRef.current.side) { ctx.save(); ctx.translate(px - sgn * u * 0.3, py + u * 0.2 - bob); drawWeapon(outRef.current.side.type as WType, u * 0.5); ctx.restore(); }
-      // tay + vũ khí xoay theo hướng ngắm
-      const shx = px + sgn * u * 0.1, shy = py - u * 0.3 - bob, el = Math.min(1, (time - f.atk) / 0.2);
-      let swing = 0, kick = 0;
-      if (type !== 'gun' && el < 1) swing = -1.1 + el * 2.2; else if (type === 'gun' && time - f.atk < 0.12) kick = (1 - (time - f.atk) / 0.12) * u * 0.18;
-      const ang = f.aim + swing, ax = shx + Math.cos(ang) * (u * 0.55 - kick), ay = shy + Math.sin(ang) * (u * 0.55 - kick);
-      ctx.strokeStyle = f.pal.skin; ctx.lineWidth = u * 0.2; ctx.beginPath(); ctx.moveTo(shx, shy); ctx.lineTo(ax, ay); ctx.stroke();
-      ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang); if (cx < 0) ctx.scale(1, -1); drawWeapon(type, u); ctx.restore();
-      if (type === 'gun' && time - f.atk < 0.06) { ctx.fillStyle = '#ffe27a'; ctx.beginPath(); ctx.arc(ax + Math.cos(f.aim) * u * 0.95, ay + Math.sin(f.aim) * u * 0.95, u * 0.26, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ax + Math.cos(f.aim) * u * 0.95, ay + Math.sin(f.aim) * u * 0.95, u * 0.12, 0, 7); ctx.fill(); }
+      const dur = gun ? 0.4 : 0.22, since = time - f.atk, hurtP = me ? (time - hurtAt) / 0.4 : 9;
+      const pose: Pose = hurtP < 1 ? 'hurt' : since < dur ? 'attack' : f.moving ? 'walk' : 'idle';
+      drawCharacter(ctx, A, px, py + u * 0.95, u * 2.8, { pose, t: time + f.idx * 0.7, phase: time * 12 + f.idx, prog: pose === 'hurt' ? hurtP : since / dur, dir: cx >= 0 ? 1 : -1, view: 'side', aim: f.aim, ready: gun || since < dur });
       if (f.me) { ctx.strokeStyle = '#ffd25a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(px, py + u * 0.92, u * 0.95, u * 0.36, 0, 0, 7); ctx.stroke(); }
       ctx.font = `bold ${Math.max(9, Math.round(s * 0.26))}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,10,.9)'; ctx.fillStyle = f.me ? '#ffd25a' : '#8fd4ff';

@@ -1,6 +1,6 @@
 import { getOutfit } from '@/data/characters';
 import { appearanceOf, type Appearance } from '@/systems/appearance';
-import { drawHeroMini } from '@/game/heroDraw';
+import { drawCharacter } from '@/game/characterRenderer';
 import { useEffect, useRef, useState } from 'react';
 import { playSfx } from '@/audio/audio';
 import { RESOURCES } from '@/data/resources';
@@ -303,7 +303,7 @@ export function MapScreen() {
       path.forEach(([px, py], i) => { if (i < from) return; const [sx, sy] = toScreen(px + 0.5, py + 0.5); i === from ? ctx.moveTo(sx, sy) : ctx.lineTo(sx, sy); });
     };
     const figure = (cx: number, cy: number, s: number, col: string, hero?: Appearance) => {
-      if (hero) { drawHeroMini(ctx, hero, cx, cy, s); return; }
+      if (hero) { ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.beginPath(); ctx.ellipse(cx, cy + s * 1.6, s * 0.8, s * 0.25, 0, 0, 7); ctx.fill(); drawCharacter(ctx, hero, cx, cy + s * 1.6, s * 3.4, { pose: 'idle', t: performance.now() / 1000, view: 'side', dir: 1 }); return; }
       ctx.fillStyle = col; ctx.strokeStyle = 'rgba(5,7,10,.9)'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(cx, cy - s * 1.1, s * 0.6, 0, 7); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(cx, cy - s * 0.5); ctx.lineTo(cx, cy + s * 0.7); ctx.moveTo(cx - s * 0.7, cy); ctx.lineTo(cx + s * 0.7, cy);

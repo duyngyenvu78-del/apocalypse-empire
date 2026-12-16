@@ -9,7 +9,7 @@ import { activeSets, combatOf, gearDur, gearLevel, upgradeCap, upgradeCost } fro
 import { hasResources } from '@/core/stateUtils';
 import { CostList } from '../components/CostList';
 import { TierBadge, WeaponStats } from '../components/WeaponStats';
-import { HeroFigure } from '../components/HeroFigure';
+import { CharacterCanvas } from '../components/CharacterCanvas';
 import { appearanceOf } from '@/systems/appearance';
 
 const BONUS: Record<string, string> = { atkPct: 'ATK', crit: 'Chí mạng', dodge: 'Né', def: 'Giáp', regen: 'Hồi/kill', fire: 'Cháy', bleed: 'Chảy máu', stun: 'Choáng' };
@@ -73,7 +73,14 @@ export function InventoryScreen() {
   const pc = (x: number) => `${Math.round(x * 100)}%`;
   const isWorn = (id: string) => id === equipped || WEAR_SLOTS.some((k) => g.gear.slots[k] === id);
   const idOf = (k: SlotKey) => (k === 'main' ? equipped : g.gear.slots[k]);
-  const stat = (icon: string, label: string, v: string) => <div className="inv-stat" key={label}><span>{icon} {label}</span><b>{v}</b></div>;
+  const stat = (icon: string, label: string, v: string, sub?: string) => (
+    <div className="inv-stat" key={label} role="group" aria-label={`${label}: ${v}${sub ? ` ${sub}` : ''}`}>
+      <i className="inv-stat-ic" aria-hidden="true">{icon}</i>
+      <b className="inv-stat-v">{v}</b>
+      {sub && <em className="inv-stat-sub">{sub}</em>}
+      <span className="inv-stat-l">{label}</span>
+    </div>
+  );
   const cell = (k: (typeof SLOT_LAYOUT)[number]) => {
     const id = idOf(k.key), w = id && weapons[id] ? getWeapon(id) : null, on = sel === k.key;
     return (
@@ -129,7 +136,7 @@ export function InventoryScreen() {
             <div className="inv-stage" style={{ ['--rim' as string]: A.rim }}>
               <Dust color={A.rim} />
               <div className="inv-glow" />
-              <HeroFigure A={A} className="inv-fig" />
+              <CharacterCanvas A={A} className="inv-fig" />
               <div className="inv-pedestal" />
             </div>
           </div>
@@ -138,7 +145,7 @@ export function InventoryScreen() {
         <div className="inv-stats">
           {stat('❤️', 'Máu', `${maxHpOf(g.day)}`)}
           {stat('⚔️', 'ATK', `${cb.weapon.atk}`)}
-          {stat('🛡️', 'Giáp', `${pc(cb.def)}${cb.dodge > 0 ? ` · né ${pc(cb.dodge)}` : ''}`)}
+          {stat('🛡️', 'Giáp', pc(cb.def), cb.dodge > 0 ? `né ${pc(cb.dodge)}` : undefined)}
           {stat('👟', 'Tốc', `${100 + Math.round(cb.move * 100)}%`)}
           {stat('💥', 'Chí mạng', pc(cb.weapon.critRate))}
         </div>

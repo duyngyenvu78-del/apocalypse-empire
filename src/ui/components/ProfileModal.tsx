@@ -8,7 +8,7 @@ import { RENAME_GEM_COST } from '@/core/balance';
 import { normalizeName, validateName } from '@/systems/cosmetics';
 import { useUiStore } from '@/store/uiStore';
 import { Avatar } from './Avatar';
-import { HeroFigure } from './HeroFigure';
+import { CharacterCanvas } from './CharacterCanvas';
 import { BodyPicker } from './BodyPicker';
 import { appearanceOf } from '@/systems/appearance';
 import { Modal } from './Modal';
@@ -128,7 +128,7 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
       <button className="pf-x" aria-label="Đóng" onClick={onClose}>✕</button>
       <div className="who" style={{ marginBottom: 10 }}>
         <button className="pf-ava" aria-label="Đổi ảnh đại diện" onClick={() => fileRef.current?.click()}>
-          <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} size="100%" female={g.profile.gender === 'female'} />
+          <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} size="100%" female={g.profile.gender === 'female'} own />
           <span className="pf-cam" aria-hidden>📷</span>
         </button>
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
@@ -139,7 +139,7 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
           </div>
         </div>
       </div>
-      <div className="pf-hero" style={{ ['--rim' as string]: A.rim }}><HeroFigure A={A} /></div>
+      <div className="pf-hero" style={{ ['--rim' as string]: A.rim }}><CharacterCanvas A={A} /></div>
       <BodyPicker />
       <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
         <button className="btn sm" style={{ minHeight: 44 }} onClick={() => setPicking((v) => !v)}>🖼️ Avatar có sẵn</button>

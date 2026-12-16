@@ -173,7 +173,7 @@ export function BaseCanvas({ onSlot, guideSlot = false }: { onSlot?: (slot: numb
   const quick = (repairSide !== null || harvestPlot !== null) && (
     <div style={{ position: 'absolute', zIndex: 20, right: 8, bottom: 22, display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
       {harvestPlot !== null && (
-        <button className="btn primary" onPointerDown={(e) => e.stopPropagation()} onClick={() => { scene.current!.startWork(); act.harvest(harvestPlot); }}>
+        <button className="btn primary" onPointerDown={(e) => e.stopPropagation()} onClick={() => { scene.current!.startWork('harvest'); act.harvest(harvestPlot); }}>
           🌾 Thu hoạch
         </button>
       )}

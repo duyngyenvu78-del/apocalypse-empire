@@ -4,7 +4,7 @@ import { useActions, useGame } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
 import { playerLevel } from '@/systems/progress';
 import { Avatar } from './Avatar';
-import { HeroFigure } from './HeroFigure';
+import { CharacterCanvas } from './CharacterCanvas';
 import { BodyPicker } from './BodyPicker';
 import { appearanceOf } from '@/systems/appearance';
 import { Modal } from './Modal';
@@ -37,7 +37,7 @@ export function CharacterModal() {
         })}
       </div>
       <div className="char-info">
-        <div className="char-prev" style={{ width: 150, height: 250 }}><HeroFigure A={appearanceOf(game, { charId: c.id })} /></div>
+        <div className="char-prev" style={{ width: 150, height: 250 }}><CharacterCanvas A={appearanceOf(game, { charId: c.id })} /></div>
         <div className="grow">
           <b style={{ fontSize: 16 }}>{c.icon} {c.name}</b>
           <div className="muted small">Kiểu chơi: {c.style}</div>

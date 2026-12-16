@@ -311,7 +311,7 @@ export interface GameState {
     playerId: string; name: string; /** Thời điểm (ms) bắt đầu chơi. */ createdAt: number;
     /** Ảnh đại diện (data URL JPEG/SVG). '' = dùng avatar mặc định. */ avatarUrl: string;
     /** Số lần đã đổi tên (lần đầu miễn phí). */ renameCount: number;
-    /** Giới tính nhân vật ('male' mặc định cho save cũ) + kiểu tóc (0–2, theo giới tính). */ gender: Gender; hairStyle: number;
+    /** Giới tính nhân vật ('male' mặc định cho save cũ) + kiểu tóc (0–4, theo giới tính). */ gender: Gender; hairStyle: number;
   };
   /** Ngày sinh tồn: +1 mỗi ngày thật mới khi mở game. Quái mạnh lên theo số này. */
   day: number;

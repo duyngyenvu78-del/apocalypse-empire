@@ -4,6 +4,7 @@ import { chance, randInt, weightedPick } from '@/core/rng';
 import type { Resources } from '@/core/types';
 import { getOutfit } from '@/data/characters';
 import { appearanceOf } from '@/systems/appearance';
+import { drawCharacter, type Pose } from '@/game/characterRenderer';
 import { MONSTERS } from '@/data/monsters';
 import { RAIDS, buildRoom, type BossMove, type ContainerKind, type Gift, type RaidKind, type RaidRoomDef, type RoomLayout, type SpeciesId, type TierId } from '@/data/raids';
 import { RESOURCES } from '@/data/resources';
@@ -56,13 +57,11 @@ export function RaidScene({ loc, items, onEnd }: { loc: RaidKind; items: string[
   useEffect(() => {
     const canvas = cv.current!, ctx = canvas.getContext('2d')!;
     const g0 = useGameStore.getState().game, theme = def.theme, cb = combatOf(g0), N = def.rooms.length;
-    const W = cb.weapon, A = appearanceOf(g0), pal = A.pal, fx = getOutfit(g0.equippedOutfit)?.fx;
+    const W = cb.weapon, A = appearanceOf(g0), fx = getOutfit(g0.equippedOutfit)?.fx;
     const max = maxHpOf(g0.day), base = MONSTERS[0]!, ranged = W.slot === 'ranged';
     const zHp = base.hp * hpScale(g0.day) * kind.danger, zAtk = base.atk * atkScale(g0.day) * (1 + (kind.danger - 1) * 0.5);
     const lootMult = rewardScale(g0.day) * kind.rewardMult * RAID.gift.lootMult;
     const rnd = Math.random;
-    const helmetCol = A.gear.helmet, armorCol = A.gear.armor, bootCol = A.gear.boots, accCol = A.gear.accessory, sideCol = A.gear.side?.color ?? null, female = A.gender === 'female';
-    const mainCol = TIERS[W.tier].color;
 
     // ---- trạng thái trận (ref cục bộ, không re-render) ----
     let stage = 0, def_room: RaidRoomDef, lay: RoomLayout, queue = 0, spawnT = 0, paused = false, finished = false, exitT = 0, exitLatch = false, t = 0, hudT = 0, hitSfx = 0;
@@ -638,44 +637,9 @@ export function RaidScene({ loc, items, onEnd }: { loc: RaidKind; items: string[
     const drawP = () => {
       const x = P.x * s, y = P.y * s, r = RAID.playerRadius * s * 1.15;
       if (fx) { const a = ctx.createRadialGradient(x, y, 0, x, y, r * 2.4); a.addColorStop(0, rgba(fx.aura, 0.34 + 0.12 * Math.sin(t * 3))); a.addColorStop(1, rgba(fx.aura, 0)); fill(a); ctx.beginPath(); ctx.arc(x, y, r * 2.4, 0, 7); ctx.fill(); }
-      ctx.save(); ctx.translate(x, y);
-      fill('rgba(0,0,0,.38)'); ctx.beginPath(); ctx.ellipse(0, r * 0.35, r * 1.1, r * 0.6, 0, 0, 7); ctx.fill();
-      ctx.rotate(P.face);
-      // chân/giày theo bậc giày
-      const sw = P.moving ? Math.sin(P.ph) * r * 0.55 : 0; fill(bootCol ?? pal.legs); ctx.beginPath(); ctx.ellipse(sw, -r * 0.5, r * 0.3, r * 0.2, 0, 0, 7); ctx.ellipse(-sw, r * 0.5, r * 0.3, r * 0.2, 0, 0, 7); ctx.fill();
-      // phụ kiện sau lưng (ba lô)
-      if (accCol) { fill(accCol); ctx.beginPath(); ctx.roundRect?.(-r * 1.15, -r * 0.45, r * 0.55, r * 0.9, 3); if (!ctx.roundRect) ctx.rect(-r * 1.15, -r * 0.45, r * 0.55, r * 0.9); ctx.fill(); fill('rgba(0,0,0,.25)'); ctx.fillRect(-r * 1.1, -r * 0.1, r * 0.45, r * 0.2); }
-      // tay + vũ khí phụ ở hông
-      if (sideCol) { fill('#1b1d20'); ctx.fillRect(r * 0.1, -r * 0.98, r * 0.55, r * 0.22); fill(sideCol); ctx.fillRect(r * 0.55, -r * 0.96, r * 0.12, r * 0.18); }
-      // vũ khí chính theo loại (tay không nếu đã tháo)
-      const ext = P.swing > 0 ? 1.15 : 1;
-      ctx.strokeStyle = pal.skin; ctx.lineWidth = r * 0.3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, r * 0.4); ctx.lineTo(r * 0.95, r * 0.32); ctx.stroke();
-      ctx.save(); ctx.translate(r * 0.95, r * 0.3); if (!ranged && P.swing > 0) ctx.rotate(-0.9 + (1 - P.swing / 0.18) * 1.8);
-      if (!A.gear.main) { /* tay không */ } else if (W.type === 'gun') {
-        fill('#1c1e22'); ctx.fillRect(-r * 0.1, -r * 0.14, r * 1.1 * ext, r * 0.28); fill(mainCol); ctx.fillRect(r * 0.25, -r * 0.18, r * 0.5, r * 0.08); fill('#2a2d33'); ctx.fillRect(-r * 0.25, -r * 0.1, r * 0.3, r * 0.4);
-        if (P.swing > 0.1) { const g = ctx.createRadialGradient(r * 1.15, 0, 0, r * 1.15, 0, r * 0.7); g.addColorStop(0, 'rgba(255,240,170,.95)'); g.addColorStop(1, 'rgba(255,160,40,0)'); fill(g); ctx.beginPath(); ctx.arc(r * 1.15, 0, r * 0.7, 0, 7); ctx.fill(); }
-      } else if (W.type === 'club') {
-        ctx.strokeStyle = '#6a4a2a'; ctx.lineWidth = r * 0.3; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(r * 1.2, 0); ctx.stroke(); ctx.strokeStyle = mainCol; ctx.lineWidth = r * 0.12; ctx.beginPath(); ctx.moveTo(r * 0.6, 0); ctx.lineTo(r * 1.2, 0); ctx.stroke();
-      } else if (W.type === 'sword') {
-        fill('#5a4a2a'); ctx.fillRect(-r * 0.15, -r * 0.1, r * 0.35, r * 0.2); ctx.strokeStyle = '#e9eef2'; ctx.lineWidth = r * 0.2; ctx.beginPath(); ctx.moveTo(r * 0.2, 0); ctx.lineTo(r * 1.7, 0); ctx.stroke(); ctx.strokeStyle = mainCol; ctx.lineWidth = r * 0.07; ctx.beginPath(); ctx.moveTo(r * 0.2, 0); ctx.lineTo(r * 1.7, 0); ctx.stroke(); fill(mainCol); ctx.fillRect(r * 0.18, -r * 0.3, r * 0.1, r * 0.6);
-      } else { ctx.strokeStyle = '#dfe6ec'; ctx.lineWidth = r * 0.16; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(r * 1.0, 0); ctx.stroke(); ctx.strokeStyle = mainCol; ctx.lineWidth = r * 0.05; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(r * 1.0, 0); ctx.stroke(); }
-      ctx.restore();
-      // thân + vai giáp
-      fill(P.hurt > 0 ? '#ff8a7a' : pal.body); ctx.beginPath(); ctx.ellipse(0, 0, r * (female ? 0.72 : 0.85), r * (female ? 0.78 : 0.85), 0, 0, 7); ctx.fill();
-      fill(pal.accent); ctx.fillRect(-r * 0.2, -r * 0.85, r * 0.3, r * 1.7);
-      if (armorCol) { fill(armorCol); ctx.beginPath(); ctx.ellipse(-r * 0.05, -r * 0.8, r * 0.38, r * 0.26, 0, 0, 7); ctx.ellipse(-r * 0.05, r * 0.8, r * 0.38, r * 0.26, 0, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.4)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(0, 0, r * 0.82, 1.9, 4.4); ctx.stroke(); ctx.globalAlpha = 0.6; ctx.strokeStyle = armorCol; ctx.lineWidth = r * 0.16; ctx.beginPath(); ctx.arc(0, 0, r * 0.62, -1.1, 1.1); ctx.stroke(); ctx.globalAlpha = 1; }
-      // đầu: tóc hoặc mũ bảo hộ theo bậc
-      fill(pal.skin); ctx.beginPath(); ctx.arc(r * 0.15, 0, r * 0.5, 0, 7); ctx.fill();
-      if (helmetCol) { fill(helmetCol); ctx.beginPath(); ctx.arc(r * 0.05, 0, r * 0.56, Math.PI * 0.5, Math.PI * 1.5); ctx.fill(); ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(r * 0.3, -r * 0.4, r * 0.1, r * 0.8); ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(r * 0.05, 0, r * 0.5, Math.PI * 0.6, Math.PI * 1.1); ctx.stroke(); }
-      else {
-        fill(pal.hair); ctx.beginPath(); ctx.arc(0, 0, r * 0.5, Math.PI * 0.5, Math.PI * 1.5); ctx.fill();
-        if (female) { // tóc dài/đuôi ngựa/bob đổ ra sau lưng
-          const len = A.hairStyle === 1 ? 1.15 : A.hairStyle === 2 ? 0.7 : 0.95, sw2 = P.moving ? Math.sin(P.ph) * r * 0.18 : 0;
-          ctx.beginPath(); ctx.ellipse(-r * (0.55 + len * 0.45), sw2, r * len * 0.62, r * (A.hairStyle === 0 ? 0.2 : 0.42), 0, 0, 7); ctx.fill();
-        } else if (A.hairStyle === 1) { for (let k = -1; k <= 1; k++) { ctx.beginPath(); ctx.arc(-r * 0.05, k * r * 0.34, r * 0.17, 0, 7); ctx.fill(); } }
-        else if (A.hairStyle === 2) { ctx.beginPath(); ctx.ellipse(r * 0.35, -r * 0.1, r * 0.2, r * 0.38, 0, 0, 7); ctx.fill(); }
-      }
-      ctx.restore();
+      const dur = 0.18, sp = 1 - Math.max(0, P.swing) / dur, gm = A.gear.main?.type === 'gun';
+      const pose: Pose = P.hurt > 0 ? 'hurt' : P.swing > 0 ? 'attack' : P.moving ? 'walk' : 'idle';
+      drawCharacter(ctx, A, x, y + r * 0.95, r * 3.1, { pose, t, phase: P.ph, prog: pose === 'hurt' ? 1 - Math.min(0.2, P.hurt) / 0.2 : gm ? sp * 0.5 : sp, dir: Math.cos(P.face) >= 0 ? 1 : -1, view: 'side', aim: P.face, ready: gm || P.swing > 0 });
     };
 
     /* ---------- khung hình, kích thước, nhập liệu ---------- */

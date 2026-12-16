@@ -364,7 +364,7 @@ function DecorTab() {
     const price = priceOf(c.id);
     const worn = eq[c.kind] === c.id;
     let vis: ReactNode;
-    if (c.kind === 'frame') vis = <div className="show-ava"><Avatar frameId={c.id} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} female={g.profile.gender === 'female'} size={92} /></div>;
+    if (c.kind === 'frame') vis = <div className="show-ava"><Avatar frameId={c.id} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} female={g.profile.gender === 'female'} own size={92} /></div>;
     else { const b = baseOf(c.id); vis = <div className="show-base" style={{ background: `linear-gradient(${b.sky0}, ${b.sky1} 55%, ${b.ground0} 55%, ${b.ground1})` }}><span className="sb-tent" style={{ filter: `drop-shadow(0 0 10px rgba(${b.glow},.9))` }}>{c.icon}</span><i style={{ background: b.fence }} /><i style={{ background: b.fenceTop }} /></div>; }
     const fr = c.kind === 'frame' ? frameOf(c.id) : null;
     return (
@@ -394,7 +394,7 @@ function DecorTab() {
       {prev && (
         <Modal title={`${prev.icon} ${prev.name}`} onClose={() => setPrev(null)}>
           {prev.kind === 'frame'
-            ? <div className="row" style={{ justifyContent: 'center', padding: 12 }}><Avatar frameId={prev.id} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} female={g.profile.gender === 'female'} size={120} /></div>
+            ? <div className="row" style={{ justifyContent: 'center', padding: 12 }}><Avatar frameId={prev.id} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} female={g.profile.gender === 'female'} own size={120} /></div>
             : <div className="show-base big" style={{ background: `linear-gradient(${baseOf(prev.id).sky0}, ${baseOf(prev.id).sky1} 55%, ${baseOf(prev.id).ground0} 55%, ${baseOf(prev.id).ground1})` }}><span className="sb-tent">{prev.icon}</span><i style={{ background: baseOf(prev.id).fence }} /><i style={{ background: baseOf(prev.id).fenceTop }} /></div>}
           <button className="btn ghost block" onClick={() => setPrev(null)}>Đóng</button>
         </Modal>

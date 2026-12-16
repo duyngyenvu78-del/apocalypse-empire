@@ -137,7 +137,7 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
       avatarUrl: typeof old.profile?.avatarUrl === 'string' ? old.profile.avatarUrl : '',
       renameCount: Number.isFinite(old.profile?.renameCount) ? Math.max(0, old.profile!.renameCount) : 0,
       gender: (old.profile?.gender === 'female' ? 'female' : 'male') as Gender,
-      hairStyle: Number.isInteger(old.profile?.hairStyle) ? Math.min(2, Math.max(0, old.profile!.hairStyle)) : 0,
+      hairStyle: Number.isInteger(old.profile?.hairStyle) ? Math.min(4, Math.max(0, old.profile!.hairStyle)) : 0,
     },
     energyShop: { ...d.energyShop, ...old.energyShop },
     iap: { ...d.iap, ...old.iap },

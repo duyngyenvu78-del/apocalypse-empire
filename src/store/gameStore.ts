@@ -433,7 +433,7 @@ export const useGameStore = create<GameStore>()(
           if (n.territory.last?.weekId === wk) useUiStore.getState().toast(n.territory.last.message);
         },
         rename: (name) => apply((g) => renameProfile(g, name)),
-        setBody: (gender, hairStyle) => set({ game: { ...get().game, profile: { ...get().game.profile, gender, hairStyle: Math.min(2, Math.max(0, hairStyle | 0)) } } }),
+        setBody: (gender, hairStyle) => set({ game: { ...get().game, profile: { ...get().game.profile, gender, hairStyle: Math.min(4, Math.max(0, hairStyle | 0)) } } }),
         setAvatar: (url) => set({ game: { ...get().game, profile: { ...get().game.profile, avatarUrl: url } } }),
 
         resetSave: () => set({ game: { ...createInitialState(), settings: get().game.settings } }),

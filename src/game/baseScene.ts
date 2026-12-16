@@ -8,7 +8,7 @@ import { BASE_MONSTERS, type BaseMonsterKind } from '@/data/baseMonsters';
 import { CYCLE_SEC, lightAt } from '@/systems/clock';
 import { lookOf, getOutfit, type OutfitDef } from '@/data/characters';
 import type { Appearance } from '@/systems/appearance';
-import { drawHeroSide } from './heroDraw';
+import { drawCharacter, type Pose } from './characterRenderer';
 import { baseOf, characterOf, DEFAULT_COSMETICS, type BasePalette, type CharacterPalette } from '@/data/cosmetics';
 import { computePlayerHit } from '@/systems/combat';
 import { panOf, playSfx, rateOf, weaponSfx, type Sfx } from '@/audio/audio';
@@ -589,7 +589,8 @@ export class BaseScene {
   setMove(x: number, y: number) { this.kx = x; this.ky = y; }
 
   /** Cúi làm việc (sửa rào / thu hoạch). */
-  startWork() { this.work = BALANCE.player.workSec; this.path = null; this.chase = null; this.moving = false; }
+  private workKind: 'repair' | 'harvest' = 'repair';
+  startWork(kind: 'repair' | 'harvest' = 'repair') { this.workKind = kind; this.work = BALANCE.player.workSec; this.path = null; this.chase = null; this.moving = false; }
 
   /** Điểm cạnh rào `i` (0 trên, 1 phải, 2 dưới, 3 trái) gần (x, y) nhất. */
   private sidePoint(i: number, x: number, y: number): [number, number] {
@@ -1476,7 +1477,10 @@ export class BaseScene {
 
   private drawPlayer(ctx: CanvasRenderingContext2D, x: number, y: number) {
     if (!this.hero) return;
-    drawHeroSide(ctx, this.hero, x, y, { t: this.t, walk: this.walk, moving: this.moving, work: this.work, swing: this.swing, faceS: this.faceS, night: this.nightAmt, gun: this.weapon?.type === 'gun' }, BALANCE.player.workSec);
+    const sw = this.swing > 0, wk = this.work > 0;
+    const pose: Pose = wk ? this.workKind : sw ? 'attack' : this.moving ? 'walk' : 'idle';
+    const prog = wk ? 1 - this.work / BALANCE.player.workSec : 1 - this.swing;
+    drawCharacter(ctx, this.hero, x, y + 1, 36, { pose, t: this.t, phase: this.walk, prog, dir: this.faceS >= 0 ? 1 : -1, view: 'side', night: this.nightAmt > 0.5 });
   }
 
   private drawZombie(ctx: CanvasRenderingContext2D, z: Zombie) {
