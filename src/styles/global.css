@@ -61,9 +61,6 @@ button:disabled { cursor: not-allowed; }
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-pill); font-size: 13px; font-weight: 600; }
 .chips.sub { margin-top: 6px; }
 .power { color: var(--gold); font-size: 12px; font-weight: 700; }
-.edge-tabs { position: absolute; right: 4px; top: 128px; display: flex; flex-direction: column; gap: 6px; z-index: 30; }
-.edge-tabs button { position: relative; width: 34px; height: 34px; border-radius: var(--r-md); border: 1px solid var(--line); background: #0f140fcc; font-size: 17px; padding: 0; }
-.edge-tabs .dot { position: absolute; top: 3px; right: 3px; margin: 0; }
 .chip-plus { margin-left: 2px; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--accent); background: #26321f; color: #fff; font-weight: 900; font-size: 14px; line-height: 1; padding: 0; display: inline-grid; place-items: center; }
 .chip.warn { border-color: var(--warn); color: var(--warn); }
 
@@ -773,3 +770,63 @@ span.shop-tag { position: static; display: inline-block; border-radius: var(--r-
 .inv-slot { position: relative; }
 .inv-slot-x { position: absolute; top: 2px; right: 2px; font-size: 10px; font-weight: 800; line-height: 1; padding: 3px 5px; border-radius: 8px; background: rgba(200,60,50,.9); color: #fff; cursor: pointer; }
 .inv-off { color: var(--warn); border-color: var(--warn); }
+
+/* ===== Chạm dễ (vùng chạm ≥44px, icon 24–28px, chữ ≥11px, khoảng cách ≥8px) + menu nổi + ngang thấp ===== */
+:root { --tab-h: 60px; }
+.tabbar button { font-size: 11px; min-width: 48px; min-height: 48px; gap: 2px; }
+.tabbar button .ico { font-size: 26px; }
+.avatar-btn { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; }
+.more-btn { width: 44px; height: 44px; }
+.cur { min-height: 44px; }
+.chip-plus, .cur .chip-plus { position: relative; }
+.chip-plus::after { content: ''; position: absolute; inset: -9px; } /* mở rộng vùng chạm, không đổi hình */
+.tb-row { gap: var(--sp-2); }
+.wm-tools { gap: var(--sp-2); }
+.wm-tools .btn { min-width: 44px; min-height: 44px; }
+.chips { gap: var(--sp-2); }
+.chip { font-size: 12px; min-height: 28px; }
+.small, .muted { font-size: max(1em, 12px); }
+.btn.sm { font-size: 13px; }
+.clock-chip small { font-size: 11px; }
+
+.chat-fab { right: auto; left: calc(12px + var(--safe-l)); width: 48px; height: 48px; }
+.quick-menu { position: absolute; right: calc(12px + var(--safe-r)); bottom: calc(var(--tab-h) + 12px + env(safe-area-inset-bottom)); z-index: 40; display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-2); pointer-events: none; }
+.quick-menu > * { pointer-events: auto; }
+.qm-fab { position: relative; width: 48px; height: 48px; border-radius: 50%; border: 1px solid #9bb83a; background: linear-gradient(#55701a, #3b4a2a); font-size: 24px; color: #fff; box-shadow: 0 4px 12px #0008; padding: 0; }
+.qm-fab .dot { position: absolute; top: 4px; right: 4px; margin: 0; }
+.qm-list { display: flex; flex-direction: column; gap: var(--sp-2); align-items: flex-end; }
+.qm-item { position: relative; display: flex; align-items: center; gap: var(--sp-2); min-height: 48px; padding: 0 var(--sp-4) 0 var(--sp-3); border-radius: var(--r-pill); border: 1px solid var(--line); background: #0f140ff2; font-size: 13px; font-weight: 700; box-shadow: 0 4px 12px #0008; }
+.qm-ico { display: inline-grid; place-items: center; width: 28px; font-size: 22px; }
+.qm-item .dot { position: absolute; top: 6px; right: 6px; margin: 0; }
+.chat-float { bottom: calc(var(--tab-h) + 8px + env(safe-area-inset-bottom)); }
+.content { padding-bottom: 84px; } /* chừa chỗ cho nút menu nổi */
+.content.map { padding-bottom: 0; }
+
+/* ===== Màn ngang thấp: tab thành cột trái, thanh trên một hàng, cửa sổ cuộn được ===== */
+@media (orientation: landscape) and (max-height: 500px) {
+  html, body, #root { width: 100%; }
+  body { display: block; }
+  .app { width: 100% !important; max-width: none !important; height: 100dvh !important; max-height: none !important; border: 0 !important; border-radius: 0 !important;
+    display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .app > .topbar { grid-column: 1 / -1; grid-row: 1; padding-top: max(4px, var(--safe-t)); padding-bottom: 4px;
+    display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+  .tb-row { display: contents; }
+  .tb-2, .tb-more { margin-top: 0; }
+  .cur { flex: 0 0 auto; min-width: 104px; }
+  .clock-chip { margin-left: 0; }
+  .tb-more, .cycle-bar, .alert-line { flex-basis: 100%; margin-top: 0; }
+  .cycle-bar { height: 3px; }
+  .app > .tabbar { grid-column: 1; grid-row: 2; flex-direction: column; height: auto; width: auto; border-top: 0; border-right: 1px solid var(--line);
+    padding: 0 0 0 var(--safe-l); overflow-y: auto; }
+  .tabbar button { flex: 1 0 48px; min-width: 64px; }
+  .app > .content, .app > .content.map { grid-column: 2; grid-row: 2; padding-right: calc(12px + var(--safe-r)); min-height: 0; }
+  .content.map { padding-right: 0; }
+  .app > .content:has(.expedition) { grid-column: 2; }
+  .quick-menu { bottom: 12px; right: calc(12px + var(--safe-r)); }
+  .chat-fab { bottom: 12px; left: calc(var(--tab-h) + 12px + var(--safe-l)); }
+  .chat-float { left: calc(72px + var(--safe-l)); right: calc(8px + var(--safe-r)); bottom: 8px; max-height: 80%; overflow-y: auto; }
+  .overlay { overflow-y: auto; align-items: flex-start; padding: 8px calc(12px + var(--safe-r)) 8px calc(12px + var(--safe-l)); }
+  .modal { max-height: none; margin: auto; }
+  .modal.pf, .modal.st { max-height: calc(100dvh - 16px); }
+  .toasts { top: 8px; }
+}

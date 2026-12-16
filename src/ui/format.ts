@@ -28,3 +28,15 @@ export function getDpr(): number {
   const cap = document.documentElement.dataset.gfx === 'low' ? 1 : isWeakDevice() ? PERF.dprWeak : PERF.dprMax;
   return Math.min(window.devicePixelRatio || 1, cap);
 }
+
+/** Toàn màn hình: chỉ dùng khi trình duyệt hỗ trợ; luôn gọi từ thao tác người dùng, bắt lỗi cả Promise. */
+export const canFullscreen = (): boolean => typeof document !== 'undefined' && !!document.fullscreenEnabled;
+export const isStandalone = (): boolean =>
+  window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+export const isIOS = (): boolean => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export function toggleFullscreen(): void {
+  if (document.fullscreenElement) { document.exitFullscreen?.().catch(() => {}); return; }
+  document.documentElement.requestFullscreen().then(async () => {
+    try { await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'); } catch { /* không hỗ trợ khóa hướng: bỏ qua */ }
+  }).catch(() => {});
+}

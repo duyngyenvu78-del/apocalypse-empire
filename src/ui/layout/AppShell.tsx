@@ -8,7 +8,8 @@ import { type TabId, useUiStore } from '@/store/uiStore';
 import { AdOverlay } from '../components/AdOverlay';
 import { ProgressBar } from '../components/ProgressBar';
 import { Toasts } from '../components/Toasts';
-import { fmt, isWeakDevice } from '../format';
+import { canFullscreen, fmt, isIOS, isStandalone, isWeakDevice, toggleFullscreen } from '../format';
+import { Modal } from '../components/Modal';
 import { BaseScreen } from '../screens/BaseScreen';
 import { ExpeditionScreen } from '../screens/ExpeditionScreen';
 import { InventoryScreen } from '../screens/InventoryScreen';
@@ -22,7 +23,6 @@ import { IdleScreen } from '../screens/IdleScreen';
 import { IdlePopup } from '../components/IdlePopup';
 import { EnergyModal } from '../components/EnergyModal';
 import { TopupModal } from '../components/TopupModal';
-import { idleFull } from '@/systems/idle';
 import { Avatar } from '../components/Avatar';
 import { Icon, type IconName } from '../components/Icon';
 import { ChatFab } from '../components/ChatPanel';
@@ -38,11 +38,9 @@ import { getWeapon } from '@/data/weapons';
 import { survivorCap } from '@/systems/survivors';
 
 const TABS: { id: TabId; icon: IconName; label: string }[] = [
-  { id: 'idle', icon: 'clock', label: 'Treo' },
   { id: 'base', icon: 'home', label: 'Căn cứ' },
   { id: 'map', icon: 'map', label: 'Bản đồ' },
   { id: 'quests', icon: 'quest', label: 'Nhiệm vụ' },
-  { id: 'inventory', icon: 'bag', label: 'Túi đồ' },
   { id: 'shop', icon: 'shop', label: 'Cửa hàng' },
   { id: 'social', icon: 'trophy', label: 'BXH' },
 ];
@@ -125,24 +123,49 @@ function TopBar() {
   );
 }
 
-/** Lối tắt nhỏ ở lề phải; chấm đỏ khi có thứ chưa nhận. (Chưa có hệ thống thư nên ✉️ chỉ mở chat.) */
-function EdgeTabs() {
+/** Một nút menu nổi (góc dưới phải) mở ra: Nhiệm vụ, Quà, Thư, Túi đồ, Toàn màn hình / Cài app. */
+function QuickMenu() {
+  const [open, setOpen] = useState(false);
+  const [help, setHelp] = useState(false);
   const setTab = useUiStore((s) => s.setTab);
   const setChatOpen = useUiStore((s) => s.setChatOpen);
   const quests = useClaimableQuests();
   const gift = useGame((g) => (chestStatus(g).left > 0 && chestStatus(g).waitMs <= 0) || !!currentObjective(g)?.done);
+  const fs = canFullscreen();
+  const needInstall = !fs && !isStandalone();
   const items: { icon: ReactNode; label: string; dot: boolean; go: () => void }[] = [
     { icon: <Icon name="quest" size={26} />, label: 'Nhiệm vụ', dot: quests > 0, go: () => setTab('quests') },
     { icon: <Icon name="gift" size={26} />, label: 'Quà', dot: gift, go: () => setTab('shop') },
     { icon: '✉️', label: 'Thư', dot: false, go: () => setChatOpen(true) },
     { icon: <Icon name="bag" size={26} />, label: 'Túi đồ', dot: false, go: () => setTab('inventory') },
   ];
+  if (fs) items.push({ icon: '⛶', label: 'Toàn màn hình', dot: false, go: toggleFullscreen });
+  else if (needInstall) items.push({ icon: '📲', label: 'Cài app', dot: false, go: () => setHelp(true) });
+  const anyDot = quests > 0 || gift;
   return (
-    <div className="edge-tabs">
-      {items.map((i) => (
-        <button key={i.label} aria-label={i.label} title={i.label} onClick={i.go}>{i.icon}{i.dot && <i className="dot" />}</button>
-      ))}
-    </div>
+    <>
+      <div className="quick-menu">
+        {open && (
+          <div className="qm-list">
+            {items.map((i) => (
+              <button key={i.label} className="qm-item" onClick={() => { setOpen(false); i.go(); }}>
+                <span className="qm-ico">{i.icon}</span><span>{i.label}</span>{i.dot && <i className="dot" />}
+              </button>
+            ))}
+          </div>
+        )}
+        <button className="qm-fab" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '✕' : '☰'}{!open && anyDot && <i className="dot" />}</button>
+      </div>
+      {help && (
+        <Modal title="📲 Thêm vào Màn hình chính" onClose={() => setHelp(false)}>
+          {isIOS()
+            ? <p>Trên iPhone/iPad: bấm <b>Chia sẻ</b> (biểu tượng ⬆️ trong Safari) → <b>Thêm vào Màn hình chính</b>. Mở game từ biểu tượng mới để chơi như ứng dụng, không thanh địa chỉ.</p>
+            : <p>Mở menu trình duyệt → <b>Cài đặt ứng dụng / Thêm vào Màn hình chính</b> để chơi như ứng dụng.</p>}
+          <p className="muted">💡 Xoay ngang điện thoại để có không gian chơi rộng hơn (không bắt buộc).</p>
+          <button className="btn block primary" onClick={() => setHelp(false)}>Đã hiểu</button>
+        </Modal>
+      )}
+    </>
   );
 }
 
@@ -159,7 +182,6 @@ export function AppShell() {
   }, [inRun, bossRun, tab, night]);
   useApplySettings();
   const claimable = useClaimableQuests();
-  const idleDot = useGame(idleFull);
   const guideTab = useGame((g) => guideOf(g).tab);
   const act = useActions();
   const chatOpen = useUiStore((s) => s.chatOpen);
@@ -208,16 +230,15 @@ export function AppShell() {
           <nav className="tabbar">
             {TABS.map((t) => (
               <button key={t.id} data-tour={`tab-${t.id}`} className={`${tab === t.id ? 'on' : ''} ${!raid && guideTab === t.id && tab !== t.id ? 'guide-pulse' : ''}`} aria-current={tab === t.id ? 'page' : undefined} disabled={!!raid && t.id !== 'map'} onClick={() => setTab(t.id)}>
-                <span className="ico"><Icon name={t.icon} size={22} /></span>
+                <span className="ico"><Icon name={t.icon} size={26} /></span>
                 {t.label}
                 {t.id === 'quests' && claimable > 0 && <i className="dot" />}
-                {t.id === 'idle' && idleDot && <i className="dot" />}
               </button>
             ))}
           </nav>
         </>
       )}
-      {!inRun && <EdgeTabs />}
+      {!inRun && <QuickMenu />}
       {!inRun && tab !== 'social' && <ChatFab open={chatOpen} setOpen={setChatOpen} />}
       <IdlePopup />
       <EnergyModal />

@@ -464,7 +464,10 @@ export function BaseScreen() {
       <BaseCanvas guideSlot={guideTarget === 'slot'} onSlot={(i) => { setBuildSlot(i); }} />
       {buildSlot !== null && <BuildModal slot={buildSlot} onClose={() => setBuildSlot(null)} />}
       <div className="base-panel">
-      <button className="btn block" style={{ marginBottom: 10 }} onClick={() => useUiStore.getState().setTab('map')}>🗺️ Quay lại bản đồ</button>
+      <div className="row" style={{ marginBottom: 10 }}>
+        <button className="btn grow" onClick={() => useUiStore.getState().setTab('map')}>🗺️ Quay lại bản đồ</button>
+        <button className="btn grow" onClick={() => useUiStore.getState().setTab('idle')}>🕰️ Treo</button>
+      </div>
       <div className="card">
         <div className="row between">
           <div>

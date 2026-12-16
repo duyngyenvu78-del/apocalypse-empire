@@ -589,6 +589,7 @@ function MapScreenInner() {
       <div className="wm-tools">
         <button className="btn primary" onClick={() => setTab('base')}>🏠 Về nhà</button>
         {!isAtHome(world) && !march && <button className="btn" onClick={act.callHome}>🚩 Gọi đội về nhà</button>}
+        <button className="btn" onClick={() => setTab('idle')}>🕰️ Treo</button>
         <span className="grow" />
         <button className="btn" aria-label="Trinh sát" onClick={() => setScoutOpen((v) => !v)}>🔭</button>
         <button className="btn" aria-label="Lãnh thổ liên minh" onClick={() => { setPanel((v) => !v); setSelId(null); setCell(null); }}>🏛️</button>
