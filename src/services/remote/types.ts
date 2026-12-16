@@ -28,6 +28,8 @@ export interface LeaderboardEntry {
 export interface LeaderboardService {
   submitScore(entry: LeaderboardEntry): Promise<void>;
   getTop(limit: number): Promise<LeaderboardEntry[]>;
+  /** Người chơi lân cận (không gồm chính mình) để hiện nhà của họ trên bản đồ. Supabase: lấy theo hạng gần nhất. */
+  getNeighbors(playerId: string, limit: number): Promise<LeaderboardEntry[]>;
 }
 
 /** Điểm trên bản đồ thế giới. Khi gắn Supabase: bảng world_pois(id, kind, name, x, y, owner_id, alliance_id). */

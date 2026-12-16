@@ -301,6 +301,19 @@ export interface Settings {
 
 export type Gender = 'male' | 'female';
 
+/** Tin nhắn trong lịch sử trò chuyện với một ngôi nhà ('me' = người chơi, 'owner' = chủ nhà). */
+export interface HouseMsg { from: 'me' | 'owner'; text: string; at: number }
+/** Quan hệ với một ngôi nhà trên bản đồ (khóa = id nhà). */
+export interface HouseRel {
+  /** Thiện cảm 0–100. */ affinity: number;
+  /** Đã được phép vào nhà. */ access: boolean;
+  visits: number;
+  log: HouseMsg[];
+  /** Ngày (dayKey) đã nghỉ ngơi / trao đổi gần nhất; mỗi ngày một lần. */ restDay: string; tradeDay: string;
+  /** Ngày + số thiện cảm đã kiếm được bằng trò chuyện trong ngày (giới hạn chống spam). */ gainDay: string; gained: number;
+  questDone: boolean; invited: boolean; friend: boolean;
+}
+
 export interface GameState {
   version: number;
   /** Ngày thật (giờ địa phương, YYYY-MM-DD) của lần cập nhật "ngày sinh tồn" gần nhất. '' = chưa khởi tạo. */
@@ -386,6 +399,8 @@ export interface GameState {
   seenTutorial: boolean;
   /** Cài đặt đồ họa/điều khiển/giao diện (âm thanh nằm riêng ở audio.ts). */
   settings: Settings;
+  /** Quan hệ với các ngôi nhà người sống sót / người chơi khác trên bản đồ (khóa = id nhà). */
+  houses: Record<string, HouseRel>;
   /** Chuyến đi đang diễn ra (null khi ở căn cứ). */
   run: Run | null;
 }

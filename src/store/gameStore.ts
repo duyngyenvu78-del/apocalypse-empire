@@ -26,6 +26,8 @@ import type { RaidKind } from '@/data/raids';
 import { buyPlot, harvest, plant } from '@/systems/farming';
 import * as mach from '@/systems/machines';
 import * as wm from '@/systems/worldmap';
+import * as hs from '@/systems/houses';
+import type { HouseDef } from '@/data/survivorHouses';
 import { assignSurvivor, leaderboardEntryOf, type SurvivorRole } from '@/systems/survivors';
 import { checkWeeklyReset as settleTerritoryWeek, needsWeeklyReset, supplyPoint, weekEndsAt } from '@/systems/territory';
 import { checkDailyReset, checkWeeklyReset, hitNight, repairFence, settleOpenedGame, spendEnergy, stepClock, type ClockEvent, type NightReport } from '@/systems/clock';
@@ -86,6 +88,14 @@ interface GameActions {
   walkTo: (x: number, y: number) => void;
   endWalk: () => void;
   callHome: () => void;
+  /** Nhà người sống sót / người chơi khác: ghé thăm, nhắn tin, nghỉ ngơi, trao đổi, nhiệm vụ phụ, mời về căn cứ, kết bạn. */
+  houseVisit: (h: HouseDef) => void;
+  houseSay: (h: HouseDef, text: string) => void;
+  houseRest: (h: HouseDef) => void;
+  houseTrade: (h: HouseDef) => void;
+  houseQuest: (h: HouseDef) => void;
+  houseInvite: (h: HouseDef) => void;
+  houseFriend: (h: HouseDef) => void;
   dismissReport: () => void;
   retreat: () => void;
   closeRun: () => void;
@@ -243,6 +253,13 @@ export const useGameStore = create<GameStore>()(
         walkTo: (x, y) => void apply((g) => wm.startWalk(g, x, y), 'depart'),
         endWalk: () => void apply((g) => wm.endWalk(g)),
         callHome: () => void apply((g) => wm.startReturn(g), 'depart'),
+        houseVisit: (h) => void apply((g) => hs.visit(g, h)),
+        houseSay: (h, text) => void apply((g) => hs.talk(g, h, text), 'select'),
+        houseRest: (h) => void apply((g) => hs.rest(g, h), 'pickup'),
+        houseTrade: (h) => void apply((g) => hs.trade(g, h), 'buy'),
+        houseQuest: (h) => void apply((g) => hs.doQuest(g, h), 'win'),
+        houseInvite: (h) => void apply((g) => hs.invite(g, h), 'win'),
+        houseFriend: (h) => void apply((g) => hs.friendRequest(g, h), 'select'),
         finishTrip: (poi) => {
           if (!apply((g) => wm.finishTrip(g, poi))) return;
           playSfx('pickup');

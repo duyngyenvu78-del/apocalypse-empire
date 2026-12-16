@@ -41,6 +41,14 @@ export class LocalLeaderboardService implements LeaderboardService {
     return [...this.read(), ...botEntries()].sort((a, b) => (b.power ?? 0) - (a.power ?? 0) || b.bestDay - a.bestDay).slice(0, limit);
   }
 
+  /** Người chơi lân cận: ưu tiên người chơi thật khác (lưu cục bộ), bổ sung bot ở giữa BXH; kết quả ổn định giữa các lần mở. */
+  async getNeighbors(playerId: string, limit: number): Promise<LeaderboardEntry[]> {
+    const top = (await this.getTop(50)).filter((e) => e.playerId !== playerId);
+    const real = top.filter((e) => !e.playerId.startsWith('bx') && !e.playerId.startsWith('bot'));
+    const mid = top.filter((e) => !real.includes(e)).slice(2, 2 + Math.max(limit, 3));
+    return [...real, ...mid].slice(0, limit);
+  }
+
   private read(): LeaderboardEntry[] {
     try {
       return JSON.parse(localStorage.getItem(KEY) ?? '[]') as LeaderboardEntry[];

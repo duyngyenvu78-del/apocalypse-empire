@@ -16,9 +16,12 @@ import { RaidScene } from '@/ui/components/RaidScene';
 import { hasRaid, type RaidKind } from '@/data/raids';
 import { SquadPicker } from '@/ui/components/SquadPicker';
 import type { Friend } from '@/services/remote/types';
+import { HOUSE_RADIUS, playerHouses, survivorHouses, type HouseDef } from '@/data/survivorHouses';
+import { HouseVisitModal } from '@/ui/components/HouseVisitModal';
+import { RELATION_LABEL, relationOf, type Relation } from '@/systems/houses';
 import { StrategicSheet, TerritoryPanel } from '@/ui/components/TerritoryPanel';
 import { inMyTerritory, myAllianceName } from '@/systems/territory';
-import { chatService, worldMapService } from '@/services';
+import { chatService, leaderboardService, worldMapService } from '@/services';
 import { useActions, useGame, useGameStore } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
 import { fxRadioTrip } from '@/systems/buildings';
@@ -30,7 +33,7 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, 
 
 interface View { cx: number; cy: number; zoom: number; vx: number; vy: number }
 const MINI = 112;
-interface Live { me: { col: string; aura: string | null; A: Appearance }; day: number; cell: { x: number; y: number } | null; onPick: (id: string | null, cell: { x: number; y: number } | null) => void; squadSize: number; pois: readonly Poi[]; world: WorldState; selId: string | null; myAlliance: string | null; myName: string; onHome: () => void }
+interface Live { me: { col: string; aura: string | null; A: Appearance }; day: number; cell: { x: number; y: number } | null; onPick: (id: string | null, cell: { x: number; y: number } | null) => void; squadSize: number; pois: readonly Poi[]; world: WorldState; selId: string | null; myAlliance: string | null; myName: string; onHome: () => void; houses: { h: HouseDef; rel: Relation }[]; selHouse: string | null; onHouse: (id: string) => void; follow: boolean; onUnfollow: () => void }
 
 /** Bản đồ thế giới 2D vẽ bằng Canvas: kéo để di chuyển, chụm/lăn chuột để zoom, bấm để chọn. */
 class MapBoundary extends Component<{ children: ReactNode }, { err: Error | null; k: number }> {
@@ -61,6 +64,11 @@ function MapScreenInner() {
   const [pois, setPois] = useState<readonly Poi[]>([]);
   const [selId, setSelId] = useState<string | null>(null);
   const [cell, setCell] = useState<{ x: number; y: number } | null>(null);
+  const [playerH, setPlayerH] = useState<HouseDef[]>([]);
+  const [selHouse, setSelHouse] = useState<string | null>(null);
+  const [visit, setVisit] = useState<HouseDef | null>(null);
+  const [follow, setFollow] = useState(true);
+  const myId = useGame((g) => g.profile.playerId);
   const tipEl = useRef<HTMLDivElement>(null);
   const endedRef = useRef(false);
   const [now, setNow] = useState(Date.now());
@@ -71,16 +79,18 @@ function MapScreenInner() {
   const live = useRef<Live>(null!);
   const heroA = useGame((g) => g);
   const A = appearanceOf(heroA), ofId = A.outfitId;
-  live.current = { me: { col: A.pal.accent, aura: getOutfit(ofId)?.fx.aura ?? null, A }, squadSize: 1 + (world.march?.squad?.length ?? 0), pois, world, selId, myAlliance: terr.allianceId, myName: myAllianceName(terr), onHome: () => setTab('base'), day, cell, onPick: (id, c) => { setSelId(id); setCell(c); } };
+  const houseList = [...survivorHouses(), ...playerH];
+  live.current = { houses: houseList.map((h) => ({ h, rel: relationOf(heroA, h) })), selHouse, follow, onUnfollow: () => setFollow(false), onHouse: (id) => { setSelHouse(id); setSelId(null); setCell(null); }, me: { col: A.pal.accent, aura: getOutfit(ofId)?.fx.aura ?? null, A }, squadSize: 1 + (world.march?.squad?.length ?? 0), pois, world, selId, myAlliance: terr.allianceId, myName: myAllianceName(terr), onHome: () => setTab('base'), day, cell, onPick: (id, c) => { setSelId(id); setCell(c); setSelHouse(null); } };
 
   useEffect(() => {
     let alive = true;
     void worldMapService.getPois().then((p) => alive && setPois(p));
+    void leaderboardService.getNeighbors(myId, 3).then((e) => alive && setPlayerH(playerHouses(e, myId))).catch(() => {});
     const t = setInterval(() => setNow(Date.now()), 500);
     void act.syncTerritory();
     const t2 = setInterval(() => void act.syncTerritory(), 60_000);
     return () => { alive = false; clearInterval(t); clearInterval(t2); };
-  }, [act]);
+  }, [act, myId]);
 
   // Đến nơi thì tự nhận kết quả.
   const march = world.march;
@@ -146,6 +156,10 @@ function MapScreenInner() {
     const canvas = cv.current!, box = wrap.current!, ctx = canvas.getContext('2d')!, mc = mini.current!, mctx = mc.getContext('2d')!, tip = tipEl.current!;
     const v = view.current, FX = BALANCE.mapFx, CH = FX.chunk, CPX = FX.chunkPx, CELLS = WORLD.cols * WORLD.rows;
     let w = 1, h = 1, raf = 0, need = true, lastDraw = 0, goal: { x: number; y: number } | null = null;
+    /** Vị trí đội (ô, tâm ô) do draw() cập nhật: camera bám theo. */
+    let partyPt: { x: number; y: number } | null = null;
+    /** Phím WASD / mũi tên: lái camera + tâm ngắm (Enter/Space/E để chọn thứ dưới tâm). */
+    const keys = new Set<string>(); let keyAt = 0;
     const ripples: { x: number; y: number; t0: number }[] = [];
     const fit = () => {
       const r = box.getBoundingClientRect(), dpr = getDpr();
@@ -366,9 +380,18 @@ function MapScreenInner() {
       let f = 0;
       if (m && dest && route) {
         f = Math.max(0, Math.min(1, (nowMs - m.startedAt) / Math.max(1, m.endsAt - m.startedAt)));
-        const p = along(route, f); party = p;
+        const p = along(route, f); party = p; partyPt = { x: p.x, y: p.y };
         ctx.setLineDash([2, 8]); ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,210,90,.95)'; ctx.lineWidth = 3;
         ctx.beginPath(); const [px, py] = toScreen(p.x, p.y); ctx.moveTo(px, py); route.path.forEach(([qx, qy], i) => { if (i >= p.i) { const [sx, sy] = toScreen(qx + 0.5, qy + 0.5); ctx.lineTo(sx, sy); } }); ctx.stroke(); ctx.setLineDash([]);
+        // dấu vết đã đi qua (mờ dần về phía sau) + cờ đích nhấp nháy
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        for (let k = Math.max(1, p.i - 24); k < p.i; k++) {
+          const a = route.path[k - 1]!, b = route.path[k]!, [ax, ay] = toScreen(a[0] + 0.5, a[1] + 0.5), [bx, by] = toScreen(b[0] + 0.5, b[1] + 0.5);
+          ctx.strokeStyle = `rgba(255,210,90,${0.08 + 0.4 * ((k - (p.i - 24)) / 24)})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+        }
+        const [dxs, dys] = toScreen(dest.x + 0.5, dest.y + 0.5), pu = 0.5 + 0.5 * Math.sin(t / 260);
+        ctx.strokeStyle = `rgba(255,226,120,${0.5 + 0.4 * pu})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(dxs, dys, 7 + pu * 4, 0, 7); ctx.stroke();
+        ctx.font = '14px system-ui, sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText('🚩', dxs, dys - 12);
       }
       // điểm
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -417,6 +440,43 @@ function MapScreenInner() {
           ctx.strokeText(label, bx, by - z * 0.75); ctx.fillText(label, bx, by - z * 0.75);
         }
       }
+      // nhà người sống sót / người chơi khác
+      const light0 = lightAt(useGameStore.getState().game.cycle.t), pty = partyPt ?? { x: WORLD.home.x + 0.5, y: WORLD.home.y + 0.5 };
+      for (const { h: hs, rel } of L.houses) {
+        if (hs.x < x0 - 2 || hs.x > x1 + 1 || hs.y < y0 - 3 || hs.y > y1 + 1) continue;
+        const hi = idx(hs.x, hs.y);
+        if (!sig.has(hi) && !seen.has(hi)) continue;
+        if (!seen.has(hi)) { badge(hs.x, hs.y, '?', '#8a93a0', hs.id === L.selHouse, true); continue; }
+        const [sx, sy] = toScreen(hs.x + 0.5, hs.y + 0.5), s = Math.max(8, z * 0.42), selH = hs.id === L.selHouse;
+        const col = rel === 'welcome' ? '#9be58a' : rel === 'friendly' ? '#ffd25a' : '#9aa7b8', dark = 1 - light0;
+        shadow(sx, sy, s * 0.9);
+        if (selH) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sy, s * 1.25, 0, 7); ctx.stroke(); }
+        ctx.fillStyle = hs.kind === 'player' ? '#3d4b5c' : '#4a3a2c'; ctx.fillRect(sx - s * 0.8, sy - s * 0.15, s * 1.6, s * 0.95);
+        ctx.fillStyle = col; ctx.fillRect(sx - s * 0.8, sy + s * 0.7, s * 1.6, Math.max(1.5, s * 0.1));
+        ctx.fillStyle = hs.kind === 'player' ? '#3f6aa0' : '#7a3b2e'; ctx.beginPath(); ctx.moveTo(sx - s * 1.05, sy - s * 0.1); ctx.lineTo(sx, sy - s * 0.95); ctx.lineTo(sx + s * 1.05, sy - s * 0.1); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#2a2018'; ctx.fillRect(sx + s * 0.4, sy - s * 0.85, s * 0.28, s * 0.5);
+        ctx.fillStyle = '#2b1c10'; ctx.fillRect(sx - s * 0.18, sy + s * 0.2, s * 0.36, s * 0.6);
+        const flick = 0.82 + 0.18 * Math.sin(t / 170 + hs.x * 3);
+        ctx.fillStyle = `rgba(255,${190 + 30 * flick | 0},90,${Math.min(1, 0.45 + dark * 0.6) * flick})`;
+        ctx.fillRect(sx - s * 0.62, sy + s * 0.02, s * 0.32, s * 0.3); ctx.fillRect(sx + s * 0.3, sy + s * 0.02, s * 0.32, s * 0.3);
+        if (dark > 0.2) { const gl = ctx.createRadialGradient(sx, sy + s * 0.2, 0, sx, sy + s * 0.2, s * 1.8); gl.addColorStop(0, `rgba(255,200,110,${0.35 * dark})`); gl.addColorStop(1, 'rgba(255,200,110,0)'); ctx.fillStyle = gl; ctx.fillRect(sx - s * 2, sy - s * 1.6, s * 4, s * 4); }
+        if (z >= 8) for (let k = 0; k < 3; k++) { // khói bếp
+          const ph = (t / 2400 + k / 3 + cellHash(hs.x, hs.y, 5)) % 1;
+          ctx.globalAlpha = (1 - ph) * 0.45; ctx.fillStyle = '#c8ccd0';
+          ctx.beginPath(); ctx.arc(sx + s * 0.54 + Math.sin(ph * 5 + k) * s * 0.15 + ph * s * 0.3, sy - s * 0.9 - ph * s * 1.6, s * (0.1 + ph * 0.22), 0, 7); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        ctx.font = `${Math.round(s * 0.7)}px system-ui, sans-serif`; ctx.fillStyle = '#fff'; ctx.fillText(hs.icon, sx - s * 0.95, sy - s * 0.95);
+        if (z >= 12) {
+          ctx.font = `bold ${Math.round(Math.max(9, Math.min(13, z * 0.3)))}px system-ui, sans-serif`; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,10,.9)'; ctx.fillStyle = '#fff';
+          ctx.strokeText(hs.owner, sx, sy - s * 1.45); ctx.fillText(hs.owner, sx, sy - s * 1.45);
+          if (z >= 16) {
+            const dist = Math.round(Math.hypot(hs.x + 0.5 - pty.x, hs.y + 0.5 - pty.y)), lb = `${dist} ô · ${RELATION_LABEL[rel]}`;
+            ctx.font = `${Math.round(Math.max(8, Math.min(11, z * 0.24)))}px system-ui, sans-serif`; ctx.fillStyle = col;
+            ctx.strokeText(lb, sx, sy + s * 1.25); ctx.fillText(lb, sx, sy + s * 1.25);
+          }
+        }
+      }
       // đàn quái bóng đen lảng vảng quanh tổ
       if (z >= 10) for (const p of nests) {
         if (!seen.has(idx(p.x, p.y)) || p.x < x0 - 3 || p.x > x1 + 2 || p.y < y0 - 3 || p.y > y1 + 2) continue;
@@ -447,7 +507,8 @@ function MapScreenInner() {
       }
       // đội đứng chờ tại vị trí hiện tại
       if (!m) {
-        const pp = partyOf(L.world), [qx, qy] = toScreen(pp.x + 0.5, pp.y + 0.5), s = Math.max(5, Math.min(9, z * 0.2));
+        const pp = partyOf(L.world); partyPt = { x: pp.x + 0.5, y: pp.y + 0.5 };
+        const [qx, qy] = toScreen(pp.x + 0.5, pp.y + 0.5), s = Math.max(5, Math.min(9, z * 0.2));
         ctx.globalAlpha = 0.35 + 0.25 * Math.sin(t / 300); ctx.strokeStyle = '#ffd25a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(qx, qy, s * 2.2, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
         if (L.me.aura) { const ag = ctx.createRadialGradient(qx, qy, 0, qx, qy, s * 3); ag.addColorStop(0, `rgba(${L.me.aura},.5)`); ag.addColorStop(1, `rgba(${L.me.aura},0)`); ctx.fillStyle = ag; ctx.beginPath(); ctx.arc(qx, qy, s * 3, 0, 7); ctx.fill(); }
         figure(qx, qy - s * 0.4, s, L.me.col, L.me.A);
@@ -469,6 +530,13 @@ function MapScreenInner() {
         if (a >= 1) { ripples.splice(k, 1); continue; }
         const [sx, sy] = toScreen(rp.x, rp.y); ctx.strokeStyle = `rgba(255,236,160,${0.8 * (1 - a)})`; ctx.lineWidth = 2.5 * (1 - a) + 0.5; ctx.beginPath(); ctx.arc(sx, sy, 6 + a * z * 0.9, 0, 7); ctx.stroke();
       }
+      // tâm ngắm bàn phím (khi đang dùng WASD / mũi tên)
+      if (nowMs - keyAt < 3500) {
+        const [rx, ry] = toScreen(v.cx, v.cy), rg = Math.max(8, z * 0.5);
+        ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(rx, ry, rg, 0, 7);
+        ctx.moveTo(rx - rg * 1.4, ry); ctx.lineTo(rx - rg * 0.5, ry); ctx.moveTo(rx + rg * 0.5, ry); ctx.lineTo(rx + rg * 1.4, ry);
+        ctx.moveTo(rx, ry - rg * 1.4); ctx.lineTo(rx, ry - rg * 0.5); ctx.moveTo(rx, ry + rg * 0.5); ctx.lineTo(rx, ry + rg * 1.4); ctx.stroke();
+      }
       // màu theo giờ ngày-đêm
       const light = lightAt(useGameStore.getState().game.cycle.t);
       if (light < 0.98) { ctx.fillStyle = `rgba(8,14,44,${(1 - light) * 0.5})`; ctx.fillRect(0, 0, w, h); if (light > 0.3 && light < 0.8) { ctx.fillStyle = `rgba(255,130,50,${0.07 * (1 - Math.abs(light - 0.55) * 4)})`; ctx.fillRect(0, 0, w, h); } }
@@ -483,8 +551,20 @@ function MapScreenInner() {
       const L = live.current, dt = Math.min(50, t - lastT || 16); lastT = t;
       let moving = ptr.size > 0 || ripples.length > 0 || !!L.world.march || !isAtHome(L.world);
       if (Math.abs(v.vx) + Math.abs(v.vy) > 0.0005 && ptr.size === 0) { v.cx += v.vx * dt; v.cy += v.vy * dt; const k = Math.pow(FX.friction, dt); v.vx *= k; v.vy *= k; clamp(); moving = true; }
+      // WASD / mũi tên: tăng tốc mượt, thả phím thì giảm tốc dần
+      const kx = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0), ky = (keys.has('d') ? 1 : 0) - (keys.has('u') ? 1 : 0);
+      if (kx || ky) {
+        const sp = (460 / v.zoom) / 1000 / Math.hypot(kx, ky), ka = Math.min(1, dt * 0.014);
+        v.vx += (kx * sp - v.vx) * ka; v.vy += (ky * sp - v.vy) * ka; v.cx += v.vx * dt; v.cy += v.vy * dt; clamp(); moving = true;
+        goal = null; keyAt = Date.now(); if (L.follow) L.onUnfollow();
+      }
+      // Camera bám mượt theo đội (tắt khi người chơi kéo/điều khiển bằng phím)
+      if (L.follow && ptr.size === 0 && !goal && !(kx || ky) && partyPt) {
+        const k = Math.min(1, dt * 0.005), ddx = partyPt.x - v.cx, ddy = partyPt.y - v.cy;
+        if (Math.abs(ddx) + Math.abs(ddy) > 0.01) { v.cx += ddx * k; v.cy += ddy * k; v.vx = v.vy = 0; clamp(); moving = true; }
+      }
       if (goal) { const k = Math.min(1, dt * 0.012); v.cx += (goal.x - v.cx) * k; v.cy += (goal.y - v.cy) * k; clamp(); moving = true; if (Math.hypot(goal.x - v.cx, goal.y - v.cy) < 0.02) goal = null; }
-      const sg = `${L.selId}|${L.cell?.x},${L.cell?.y}|${L.world.march?.endsAt}|${L.pois.length}`;
+      const sg = `${L.selHouse}|${L.selId}|${L.cell?.x},${L.cell?.y}|${L.world.march?.endsAt}|${L.pois.length}`;
       if (sg !== prevSig || L.world.explored !== seenFor || L.world.seen !== sigFor || L.world.poi !== lastPoi) { prevSig = sg; lastPoi = L.world.poi; need = true; }
       if (need || moving || t - lastDraw > 66) { lastDraw = t; need = false; draw(t); }
     };
@@ -495,6 +575,7 @@ function MapScreenInner() {
 
     /* ---------- Chuột + cảm ứng (Pointer Events) ---------- */
     const ptr = new Map<number, { x: number; y: number }>();
+    let pendingUnfollow = false;
     let moved = 0, pinch = 0, lastMove = 0, lastTap = { t: 0, x: 0, y: 0 };
     const zoomAt = (sx: number, sy: number, k: number) => {
       const [wx, wy] = toWorld(sx, sy);
@@ -507,6 +588,9 @@ function MapScreenInner() {
     const hit = (wx: number, wy: number) => {
       const L = live.current, reach = Math.max(0.7, 22 / v.zoom);
       if (Math.hypot(wx - WORLD.home.x - 0.5, wy - WORLD.home.y - 0.5) < reach) return { home: true as const };
+      let hb: HouseDef | null = null, hd = reach;
+      for (const { h: q } of L.houses) { const d = Math.hypot(wx - q.x - 0.5, wy - q.y - 0.5); if (d < hd && sig.has(idx(q.x, q.y))) { hb = q; hd = d; } }
+      if (hb) return { house: hb };
       let best: Poi | null = null, bd = reach;
       for (const q of L.pois) { const d = Math.hypot(wx - q.x - 0.5, wy - q.y - 0.5); if (d < bd && sig.has(idx(q.x, q.y))) { best = q; bd = d; } }
       if (best) return { poi: best };
@@ -516,10 +600,11 @@ function MapScreenInner() {
     };
     const hover = (e: PointerEvent) => {
       const p = pos(e), [wx, wy] = toWorld(p.x, p.y), r = hit(wx, wy);
-      canvas.style.cursor = ptr.size ? 'grabbing' : r.home || r.poi || r.cell ? 'pointer' : 'grab';
+      canvas.style.cursor = ptr.size ? 'grabbing' : r.home || r.poi || r.cell || r.house ? 'pointer' : 'grab';
       if (e.pointerType !== 'mouse' || ptr.size) { tip.style.display = 'none'; return; }
       let txt = '';
-      if (r.home) txt = '🏠 Căn cứ của bạn';
+      if (r.house) txt = seen.has(idx(r.house.x, r.house.y)) ? `${r.house.icon} ${r.house.name}` : '❓ Tín hiệu chưa rõ';
+      else if (r.home) txt = '🏠 Căn cứ của bạn';
       else if (r.poi) txt = seen.has(idx(r.poi.x, r.poi.y)) ? `${r.poi.icon ?? POI_KIND[r.poi.kind].icon} ${r.poi.name}` : '❓ Tín hiệu chưa rõ';
       else if (r.cell) txt = `${['Đất trống', 'Phế tích', 'Rừng', 'Nước'][TERRAIN[idx(r.cell.x, r.cell.y)]]}${ROAD[idx(r.cell.x, r.cell.y)] ? ' · đường nhựa' : ''} · bấm để đi`;
       tip.style.display = txt ? 'block' : 'none'; tip.textContent = txt; tip.style.transform = `translate(${p.x + 14}px, ${p.y + 14}px)`;
@@ -528,6 +613,7 @@ function MapScreenInner() {
       canvas.setPointerCapture(e.pointerId); ptr.set(e.pointerId, pos(e));
       v.vx = v.vy = 0; goal = null; tip.style.display = 'none';
       if (ptr.size === 1) { moved = 0; canvas.style.cursor = 'grabbing'; }
+      if (live.current.follow) pendingUnfollow = true;
       if (ptr.size === 2) { pinch = spread(); moved = 99; }
     };
     const move = (e: PointerEvent) => {
@@ -537,6 +623,7 @@ function MapScreenInner() {
       if (ptr.size === 1) {
         moved += Math.abs(cur.x - prev.x) + Math.abs(cur.y - prev.y);
         if (moved > FX.dragPx) {
+          if (pendingUnfollow) { pendingUnfollow = false; live.current.onUnfollow(); }
           const dx = -(cur.x - prev.x) / v.zoom, dy = -(cur.y - prev.y) / v.zoom;
           v.cx += dx; v.cy += dy; clamp(); playSfx('drag');
           const dt = Math.max(1, e.timeStamp - lastMove); lastMove = e.timeStamp;
@@ -549,7 +636,7 @@ function MapScreenInner() {
       }
     };
     const up = (e: PointerEvent) => {
-      const was = ptr.size, p = ptr.get(e.pointerId); ptr.delete(e.pointerId);
+      const was = ptr.size, p = ptr.get(e.pointerId); ptr.delete(e.pointerId); pendingUnfollow = false;
       if (e.pointerType === 'mouse') hover(e);
       if (was !== 1 || !p) return;
       if (moved > FX.dragPx) { if (e.timeStamp - lastMove > 80) v.vx = v.vy = 0; return; }
@@ -559,6 +646,7 @@ function MapScreenInner() {
       lastTap = { t: e.timeStamp, x: p.x, y: p.y };
       const r = hit(wx, wy);
       if (r.home) return L.onHome();
+      if (r.house) { playSfx('select'); return L.onHouse(r.house.id); }
       if (r.poi) { playSfx('select'); return L.onPick(r.poi.id, null); }
       playSfx('select'); L.onPick(null, r.cell ?? null);
     };
@@ -568,10 +656,29 @@ function MapScreenInner() {
     canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move);
     canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', cancel); canvas.addEventListener('pointerleave', leave);
     canvas.addEventListener('wheel', wheel, { passive: false });
+    // Bàn phím: WASD / mũi tên lái camera + tâm ngắm; Enter / Space / E chọn thứ dưới tâm. Bỏ qua khi đang gõ chữ hoặc có hộp thoại.
+    const dirKey: Record<string, string> = { w: 'u', arrowup: 'u', s: 'd', arrowdown: 'd', a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r' };
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName, k = e.key.toLowerCase();
+      if (e.ctrlKey || e.metaKey || e.altKey || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' && (k === 'enter' || k === ' ')) return;
+      if (e.type === 'keydown' && document.querySelector('.overlay')) return;
+      const d = dirKey[k];
+      if (d) { e.preventDefault(); if (e.type === 'keydown') { keys.add(d); keyAt = Date.now(); need = true; } else keys.delete(d); return; }
+      if (e.type === 'keydown' && (k === 'enter' || k === ' ' || k === 'e')) {
+        e.preventDefault(); const L = live.current, r = hit(v.cx, v.cy); ripples.push({ x: v.cx, y: v.cy, t0: Date.now() }); need = true; playSfx('select');
+        if (r.house) return L.onHouse(r.house.id);
+        if (r.home) return L.onHome();
+        if (r.poi) return L.onPick(r.poi.id, null);
+        L.onPick(null, r.cell ?? null);
+      }
+    };
+    const onBlur = () => keys.clear();
+    window.addEventListener('keydown', onKey); window.addEventListener('keyup', onKey); window.addEventListener('blur', onBlur);
     const zoomEv = () => { need = true; };
     box.addEventListener('wm-redraw', zoomEv);
     return () => {
-      cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener('visibilitychange', vis); box.removeEventListener('wm-redraw', zoomEv);
+      cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener('visibilitychange', vis);
+      window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('blur', onBlur); box.removeEventListener('wm-redraw', zoomEv);
       canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up);
       canvas.removeEventListener('pointercancel', cancel); canvas.removeEventListener('pointerleave', leave); canvas.removeEventListener('wheel', wheel);
       mc.removeEventListener('pointerdown', miniDown); mc.removeEventListener('pointermove', miniMove); chunks.clear();
@@ -580,6 +687,7 @@ function MapScreenInner() {
 
   const zoomBy = (f: number) => { playSfx('zoom'); view.current.zoom = Math.max(BALANCE.mapFx.zoomMin, Math.min(BALANCE.mapFx.zoomMax, view.current.zoom * f)); };
   const sel = pois.find((p) => p.id === selId);
+  const selHouseDef = selHouse ? houseList.find((h) => h.id === selHouse) : undefined;
   const report = world.report;
 
   return (
@@ -595,7 +703,8 @@ function MapScreenInner() {
         <button className="btn" aria-label="Lãnh thổ liên minh" onClick={() => { setPanel((v) => !v); setSelId(null); setCell(null); }}>🏛️</button>
         <button className="btn" aria-label="Phóng to" onClick={() => zoomBy(1.3)}>＋</button>
         <button className="btn" aria-label="Thu nhỏ" onClick={() => zoomBy(1 / 1.3)}>－</button>
-        <button className="btn" aria-label="Về vị trí nhà" onClick={() => { view.current.cx = WORLD.home.x + 0.5; view.current.cy = WORLD.home.y + 0.5; view.current.vx = view.current.vy = 0; }}>🎯</button>
+        <button className="btn" aria-label="Camera về nhà" title="Đưa camera về Căn cứ" onClick={() => { setFollow(false); view.current.cx = WORLD.home.x + 0.5; view.current.cy = WORLD.home.y + 0.5; view.current.vx = view.current.vy = 0; }}>🏠</button>
+        <button className={`btn${follow ? ' primary' : ''}`} aria-label="Camera bám theo đội" aria-pressed={follow} title="Camera bám theo đội" onClick={() => { view.current.vx = view.current.vy = 0; setFollow((f) => !f); }}>🎯</button>
       </div>
 
       <canvas ref={mini} className="wm-mini" aria-label="Minimap" />
@@ -633,6 +742,11 @@ function MapScreenInner() {
           }}
         />
       )}
+      {selHouseDef && !sel && !cell && !report && !march && (
+        <HouseSheet h={selHouseDef} explored={isExplored(world, selHouseDef.x, selHouseDef.y)} rel={relationOf(heroA, selHouseDef)} from={partyOf(world)} energy={energy}
+          onKnock={() => { setVisit(selHouseDef); setSelHouse(null); }} onGo={() => { act.walkTo(selHouseDef.x, selHouseDef.y); setSelHouse(null); setFollow(true); }} onClose={() => setSelHouse(null)} />
+      )}
+      {visit && <HouseVisitModal house={visit} onClose={() => setVisit(null)} />}
       {cell && !sel && !report && !march && <CellSheet x={cell.x} y={cell.y} energy={energy} onGo={() => { act.walkTo(cell.x, cell.y); setCell(null); }} onClose={() => setCell(null)} />}
       {sel && !report && !march && !isExplored(world, sel.x, sel.y) && (
         <UnknownSheet poi={sel} energy={energy} boost={inMyTerritory(sel.x, sel.y, terr.allianceId)} onGo={() => setPick(sel)} onClose={() => setSelId(null)} />
@@ -661,6 +775,21 @@ function MapScreenInner() {
           <button className="btn primary block" onClick={act.dismissReport}>Xong</button>
         </div>
       )}
+    </div>
+  );
+}
+
+function HouseSheet({ h, explored, rel, from, energy, onKnock, onGo, onClose }: { h: HouseDef; explored: boolean; rel: Relation; from: { x: number; y: number }; energy: number; onKnock: () => void; onGo: () => void; onClose: () => void }) {
+  const radio = useGame(fxRadioTrip), boost = useGame((g) => inMyTerritory(h.x, h.y, g.territory.allianceId));
+  const dist = Math.hypot(h.x - from.x, h.y - from.y), near = dist <= HOUSE_RADIUS, cost = tripEnergy({ x: h.x, y: h.y }, from);
+  return (
+    <div className="wm-sheet">
+      <div className="row between"><b>{explored ? `${h.icon} ${h.name}` : '❓ Ngôi nhà lạ'}</b><button className="btn" aria-label="Đóng" onClick={onClose}>✕</button></div>
+      {explored ? <p className="muted">{h.kind === 'player' ? '🌐 Người chơi' : '🧍 Người sống sót'} · {h.owner} · {h.role}</p> : <p className="muted">Cần tới gần để biết ai sống ở đây.</p>}
+      <p>Khoảng cách: <b>{Math.round(dist)} ô</b> · Quan hệ: <b>{RELATION_LABEL[rel]}</b></p>
+      {explored && near && <button className="btn primary block" onClick={onKnock}>🚪 Gõ cửa / Ghé thăm</button>}
+      {explored && !near && <button className="btn primary block" disabled={energy < cost} onClick={onGo}>{energy < cost ? 'Hết năng lượng' : `🚶 Đi tới nhà · ${mmss(tripSec({ x: h.x, y: h.y }, boost, radio, from))}  ⚡−${cost}`}</button>}
+      {!explored && <p className="small" style={{ color: 'var(--warn)' }}>Hãy khám phá khu vực này trước.</p>}
     </div>
   );
 }

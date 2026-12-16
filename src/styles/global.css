@@ -918,3 +918,33 @@ html[data-fullscreen="true"] .qm-list { max-height: calc(100dvh - 72px); }
 html[data-fullscreen="true"] .qm-item { min-height: 40px; }
 html[data-fullscreen="true"] .chat-fab { bottom: 8px; left: calc(60px + var(--safe-l)); width: 40px; height: 40px; }
 html[data-fullscreen="true"] .chat-float { left: calc(60px + var(--safe-l)); bottom: 8px; }
+
+/* ---------- Nhà người sống sót (HouseVisitModal) ---------- */
+.modal.hv { max-width: 520px; max-height: 90dvh; overflow-y: auto; overscroll-behavior: contain; }
+.overlay:has(.modal.hv) { padding-top: calc(18px + env(safe-area-inset-top)); padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+.hv-head { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+.hv-ava { width: 64px; height: 64px; flex: none; border-radius: 50%; overflow: hidden; background: var(--bg-2); border: 2px solid var(--line); }
+.hv-aff { margin: 4px 0; }
+.hv-rel { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: var(--r-pill); border: 1px solid var(--line); color: var(--muted); }
+.hv-rel.friendly { color: #ffd25a; border-color: #ffd25a88; }
+.hv-rel.welcome { color: #9be58a; border-color: #9be58a88; }
+.hv-log { height: 30vh; min-height: 140px; overflow-y: auto; background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.hv-sys { text-align: center; font-size: 12px; color: var(--muted); font-style: italic; }
+.hv-msg { max-width: 86%; padding: 6px 10px; border-radius: 12px; background: var(--panel-2); align-self: flex-start; }
+.hv-msg.me { align-self: flex-end; background: #34461f; }
+.hv-msg span { font-size: 11px; color: var(--muted); }
+.hv-msg p { margin: 2px 0 0; font-size: 14px; word-break: break-word; user-select: text; }
+.hv-quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.hv-compose { display: flex; gap: 6px; }
+.hv-compose input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--bg-2); color: inherit; font-size: 14px; }
+.hv-room { position: relative; height: 170px; border-radius: var(--r-md); overflow: hidden; background: linear-gradient(#3a2d22, #2a2018 62%, #4a3826 62%, #3a2b1b); border: 1px solid var(--line); }
+.hv-room::before { content: ''; position: absolute; left: 50%; top: 16px; width: 54px; height: 44px; margin-left: -27px; background: radial-gradient(#ffd98a, #c9873a); border: 3px solid #5a4430; border-radius: 4px; opacity: .85; }
+.hv-furn { position: absolute; inset: 14px 10px auto; display: flex; justify-content: space-between; font-size: 26px; }
+.hv-furn span { animation: hvbob 3s ease-in-out infinite; }
+@keyframes hvbob { 50% { transform: translateY(-3px); } }
+.hv-who { position: absolute; bottom: 6px; width: 88px; height: 116px; }
+.hv-who.owner { left: 26%; } .hv-who.me { right: 26%; }
+.hv-acts { display: flex; flex-direction: column; gap: 6px; }
+.hv-acts .btn { text-align: left; font-size: 13px; }
+.wm-house-tip { position: absolute; z-index: 5; }
+@media (prefers-reduced-motion: reduce) { .hv-furn span { animation: none; } }

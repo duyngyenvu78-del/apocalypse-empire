@@ -31,10 +31,11 @@ import type { LeaderboardEntry } from '@/services/remote/types';
  * 16 – cấp người chơi (KN từ nhiều nguồn), equippedCharacter/equippedOutfit/ownedOutfits; save cũ lấy mặc định (Người sống sót, không bộ đồ).
  * 17 – questsWeek/achv/shop (nhiệm vụ tuần, thành tựu, giới hạn mua, bảo hiểm rương, thẻ Treo, vé càn quét), stats.crafts, iap.firstBuy; save cũ lấy mặc định.
  * 18 – profile.gender/hairStyle (giới tính + kiểu tóc); equipped có thể rỗng (tay không); save cũ mặc định Nam, tóc 0.
+ * 19 – thêm houses (thiện cảm, quyền vào nhà, lịch sử tin nhắn từng ngôi nhà người sống sót); save cũ lấy mặc định {}.
  * Đổi cấu trúc save: tăng số này và bổ sung bước vào migrateGame().
  * Đây là MỘT nguồn phiên bản duy nhất: chỉ createInitialState/migrateGame ghi `game.version`; lớp lưu trữ đọc lại từ đó.
  */
-export const SAVE_VERSION = 18;
+export const SAVE_VERSION = 19;
 
 export const DEFAULT_SETTINGS: Settings = { quality: 'auto', reduceMotion: false, leftHand: false, btnSize: 'md', autoAim: true, fontSize: 'md', hints: true };
 
@@ -105,6 +106,7 @@ export function createInitialState(): GameState {
     cycle: initialCycle(),
     world: initialWorld(),
     territory: initialTerritory(),
+    houses: {},
     run: null,
   };
 }
@@ -176,8 +178,30 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     // Save cũ dùng lưới 36x36 nên chỉ số ô không còn đúng: bắt đầu lại sương mù.
     territory: { ...d.territory, ...old.territory },
     world: migrateWorld(old, d.world),
+    houses: migrateHouses(old.houses),
   };
   return sanitize(merged, d);
+}
+
+/** Làm sạch quan hệ nhà: giá trị thiếu lấy mặc định, thiện cảm kẹp 0–100, lịch sử tối đa 60 tin gần nhất. */
+export const emptyHouse = (): GameState['houses'][string] => ({ affinity: 0, access: false, visits: 0, log: [], restDay: '', tradeDay: '', gainDay: '', gained: 0, questDone: false, invited: false, friend: false });
+function migrateHouses(h: unknown): GameState['houses'] {
+  const out: GameState['houses'] = {};
+  if (!isObj(h)) return out;
+  for (const [id, r] of Object.entries(h)) {
+    if (!isObj(r)) continue;
+    const d = emptyHouse();
+    out[id] = {
+      ...d,
+      affinity: Number.isFinite(r.affinity) ? Math.min(100, Math.max(0, r.affinity as number)) : 0,
+      access: r.access === true, visits: Number.isFinite(r.visits) ? Math.max(0, Math.floor(r.visits as number)) : 0,
+      log: (Array.isArray(r.log) ? r.log : []).filter((m): m is GameState['houses'][string]['log'][number] => isObj(m) && (m.from === 'me' || m.from === 'owner') && typeof m.text === 'string').slice(-60),
+      restDay: typeof r.restDay === 'string' ? r.restDay : '', tradeDay: typeof r.tradeDay === 'string' ? r.tradeDay : '',
+      gainDay: typeof r.gainDay === 'string' ? r.gainDay : '', gained: Number.isFinite(r.gained) ? Math.max(0, r.gained as number) : 0,
+      questDone: r.questDone === true, invited: r.invited === true, friend: r.friend === true,
+    };
+  }
+  return out;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

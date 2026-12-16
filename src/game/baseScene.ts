@@ -84,6 +84,9 @@ function mixHex(a: string, b: string, k: number): string {
 const glowAmt = (n: number): number => Math.max(0, 1 - Math.abs(n - 0.5) * 2) ** 1.5;
 
 /** Cảnh căn cứ 2D: toàn bộ trạng thái + vẽ, không phụ thuộc React. Đơn vị thế giới ≥ 360×320. */
+/** Cổng căn cứ mở ra ngoài rào: nhân vật có thể đi ra tới đây. */
+const GATE_OUT = 14;
+
 export class BaseScene {
   W = MIN_W; H = MIN_H; scale = 1; dpr = 1;
   plots: PlotStatus[] = [];
@@ -157,6 +160,9 @@ export class BaseScene {
   private chase: Zombie | null = null;
   private faceS = 1; private walk = 0; private moving = false; private work = 0; private stuck = 0;
   private kx = 0; private ky = 0;
+  /** Vận tốc hiện tại (gia tốc/giảm tốc mượt), điểm trung gian né vật cản và dấu chỉ điểm đích. */
+  private pvx = 0; private pvy = 0; private wps: [number, number][] = []; private replans = 0;
+  private mark: { x: number; y: number; t0: number } | null = null;
   private obst: [number, number, number, number][] = [];
   private near: { side: number | null; plot: number | null } = { side: null, plot: null };
   private bg: HTMLCanvasElement | null = null;
@@ -211,7 +217,7 @@ export class BaseScene {
     this.obst = [[tx - 22, ty - 7, tx + 22, ty + 3], [cx - 9, cy - 5, cx + 9, cy + 4]]; // lều, lửa trại
     if (!this.pInit) { this.pInit = true; this.px = cx + fw * 0.2; this.py = this.fy0 + fh * 0.5; }
     [this.px, this.py] = this.clampYard(this.px, this.py);
-    this.path = null; this.chase = null;
+    this.path = null; this.chase = null; this.wps = []; this.mark = null; this.pvx = this.pvy = 0;
     this.buildBackground();
     this.dark = document.createElement('canvas');
     this.dark.width = this.bg!.width; this.dark.height = this.bg!.height;
@@ -623,7 +629,7 @@ export class BaseScene {
 
   /** Cúi làm việc (sửa rào / thu hoạch). */
   private workKind: 'repair' | 'harvest' = 'repair';
-  startWork(kind: 'repair' | 'harvest' = 'repair') { this.workKind = kind; this.work = BALANCE.player.workSec; this.path = null; this.chase = null; this.moving = false; }
+  startWork(kind: 'repair' | 'harvest' = 'repair') { this.workKind = kind; this.work = BALANCE.player.workSec; this.path = null; this.chase = null; this.wps = []; this.mark = null; this.moving = false; }
 
   /** Điểm cạnh rào `i` (0 trên, 1 phải, 2 dưới, 3 trái) gần (x, y) nhất. */
   private sidePoint(i: number, x: number, y: number): [number, number] {
@@ -643,13 +649,14 @@ export class BaseScene {
 
   /** Vị trí đứng được: trong sân, không đè lên lều/lửa trại. */
   private blocked(x: number, y: number): boolean {
-    const r = BALANCE.player.radius;
-    if (x < this.fx0 + 8 || x > this.fx1 - 8 || y < this.fy0 + 6 || y > this.fy1 - 4) return true;
+    const r = BALANCE.player.radius, gate = Math.abs(x - (this.fx0 + this.fx1) / 2) < 14;
+    if (x < this.fx0 + 8 || x > this.fx1 - 8 || y < this.fy0 + 6 || y > this.fy1 + (gate ? GATE_OUT : -4)) return true;
     return this.obst.some(([a, b, c, d]) => x > a - r && x < c + r && y > b - r * 0.6 && y < d + r * 0.6);
   }
   /** Điểm đứng được gần (x, y) nhất. */
   private clampYard(x: number, y: number): [number, number] {
-    x = Math.max(this.fx0 + 8, Math.min(this.fx1 - 8, x)); y = Math.max(this.fy0 + 6, Math.min(this.fy1 - 4, y));
+    x = Math.max(this.fx0 + 8, Math.min(this.fx1 - 8, x));
+    y = Math.max(this.fy0 + 6, Math.min(this.fy1 + (Math.abs(x - (this.fx0 + this.fx1) / 2) < 14 ? GATE_OUT : -4), y));
     const r = BALANCE.player.radius;
     for (const [a, b, c, d] of this.obst) {
       if (!(x > a - r && x < c + r && y > b - r * 0.6 && y < d + r * 0.6)) continue;
@@ -672,37 +679,50 @@ export class BaseScene {
     const P = BALANCE.player;
     this.work = Math.max(0, this.work - dt);
     let vx = 0, vy = 0;
+    let arrive = 1;
     if (this.kx || this.ky) {
-      this.path = null; this.chase = null;
+      this.path = null; this.chase = null; this.wps = []; this.mark = null;
       const l = Math.hypot(this.kx, this.ky); vx = this.kx / l; vy = this.ky / l;
     } else {
       const z = this.chase;
       if (z && (z.hp <= 0 || z.dying > 0)) this.chase = null;
       else if (z) {
         if (Math.hypot(z.x - this.px, z.y - this.py) <= P.meleeReach) {
-          this.path = null; this.faceX = z.x < this.px ? -1 : 1;
+          this.path = null; this.wps = []; this.faceX = z.x < this.px ? -1 : 1;
           if (this.cooldown <= 0) { this.chase = null; this.attack(z); }
-        } else this.path = this.clampYard(z.x, z.y);
+        } else { this.path = this.clampYard(z.x, z.y); this.wps = []; }
       }
       if (this.path && !this.work) {
-        const dx = this.path[0] - this.px, dy = this.path[1] - this.py, d = Math.hypot(dx, dy);
-        if (d < 2) { this.path = null; this.chase = null; } // tới đích nhưng quái vẫn ngoài tầm: bỏ
-        else { vx = dx / d; vy = dy / d; }
+        let tgt = this.wps[0] ?? this.path;
+        if (this.wps.length && Math.hypot(tgt[0] - this.px, tgt[1] - this.py) < 4) { this.wps.shift(); tgt = this.wps[0] ?? this.path; }
+        const dx = tgt[0] - this.px, dy = tgt[1] - this.py, d = Math.hypot(dx, dy);
+        if (!this.wps.length && d < 2) { this.path = null; this.chase = null; this.mark = null; } // tới đích
+        else { vx = dx / d; vy = dy / d; if (!this.wps.length) arrive = Math.max(0.25, Math.min(1, d / 18)); }
       }
     }
     this.faceS += (this.faceX - this.faceS) * Math.min(1, dt * 14);
     this.moving = false;
-    if ((vx || vy) && !this.work) {
-      const step = P.speed * (1 + this.moveBonus) * dt, nx = this.px + vx * step;
+    // Gia tốc / giảm tốc mượt: tiến tới vận tốc mong muốn, thả phím thì trượt dừng dần.
+    const maxV = P.speed * (1 + this.moveBonus), working = this.work > 0, want = !working && (vx || vy);
+    const k = 1 - Math.exp(-dt * (want ? 10 : 14));
+    this.pvx += ((want ? vx * maxV * arrive : 0) - this.pvx) * k;
+    this.pvy += ((want ? vy * maxV * arrive : 0) - this.pvy) * k;
+    const spd = Math.hypot(this.pvx, this.pvy);
+    if (spd > 3) {
+      const sx = this.pvx * dt, sy = this.pvy * dt, step = spd * dt;
       let mx = this.px, my = this.py;
-      if (!this.blocked(nx, this.py)) mx = nx;
-      if (!this.blocked(mx, this.py + vy * step)) my = this.py + vy * step;
+      // Trượt dọc vật cản: thử từng trục, nếu kẹt một trục thì giữ chuyển động theo trục còn lại.
+      if (!this.blocked(this.px + sx, this.py)) mx = this.px + sx; else this.pvx *= 0.2;
+      if (!this.blocked(mx, this.py + sy)) my = this.py + sy; else this.pvy *= 0.2;
       const moved = Math.hypot(mx - this.px, my - this.py);
       this.px = mx; this.py = my;
-      if (moved > step * 0.15) { this.moving = true; this.stuck = 0; }
-      else if (this.path && (this.stuck += dt) > 0.35) { this.path = null; this.chase = null; this.stuck = 0; } // kẹt vật cản
-      if (Math.abs(vx) > 0.15) this.faceX = vx > 0 ? 1 : -1;
-      this.walk += dt * 11;
+      if (moved > step * 0.3) { this.moving = true; this.stuck = 0; }
+      else if (this.path && (this.stuck += dt) > 0.3) { // kẹt vật cản: lập lại lộ trình né, thất bại nhiều lần thì bỏ
+        this.stuck = 0;
+        if (this.replans++ < 2 && !this.chase) this.wps = this.planRoute(this.path[0], this.path[1]); else { this.path = null; this.chase = null; this.wps = []; this.mark = null; }
+      }
+      if (Math.abs(this.pvx) > 8) this.faceX = this.pvx > 0 ? 1 : -1;
+      this.walk += dt * 11 * Math.min(1, spd / maxV + 0.2);
       const st = Math.floor(this.walk / Math.PI);
       if (st !== this.lastStep) { this.lastStep = st; if (this.moving) this.sound('step', this.px, 0.15); }
     }
@@ -760,7 +780,28 @@ export class BaseScene {
     if (this.work > 0) return;
     this.chase = null;
     this.path = this.clampYard(x, y);
-    this.stuck = 0;
+    this.wps = this.planRoute(this.path[0], this.path[1]);
+    this.mark = { x: this.path[0], y: this.path[1], t0: this.t };
+    this.stuck = 0; this.replans = 0;
+  }
+
+  /** Đoạn thẳng a→b không cắt vật cản (lấy mẫu mỗi ~4px). */
+  private clear(ax: number, ay: number, bx: number, by: number): boolean {
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 4));
+    for (let i = 1; i <= n; i++) if (this.blocked(ax + ((bx - ax) * i) / n, ay + ((by - ay) * i) / n)) return false;
+    return true;
+  }
+  /** Lộ trình né vật cản: đi thẳng nếu thông, không thì vòng qua 1–2 góc vật cản gần nhất. Trả về các điểm trung gian. */
+  private planRoute(tx: number, ty: number): [number, number][] {
+    const fx = this.px, fy = this.py;
+    if (this.clear(fx, fy, tx, ty)) return [];
+    const m = BALANCE.player.radius + 4, cs: [number, number][] = [];
+    for (const [a, b, c, d] of this.obst) for (const [x, y] of [[a - m, b - m], [c + m, b - m], [a - m, d + m], [c + m, d + m]] as [number, number][]) if (!this.blocked(x, y)) cs.push([x, y]);
+    const len = (x0: number, y0: number, x1: number, y1: number) => Math.hypot(x1 - x0, y1 - y0);
+    let best: [number, number][] | null = null, bl = Infinity;
+    for (const c of cs) if (this.clear(fx, fy, c[0], c[1]) && this.clear(c[0], c[1], tx, ty)) { const l = len(fx, fy, c[0], c[1]) + len(c[0], c[1], tx, ty); if (l < bl) { bl = l; best = [c]; } }
+    if (!best) for (const c of cs) { if (!this.clear(fx, fy, c[0], c[1])) continue; for (const e of cs) { if (e === c || !this.clear(c[0], c[1], e[0], e[1]) || !this.clear(e[0], e[1], tx, ty)) continue; const l = len(fx, fy, c[0], c[1]) + len(c[0], c[1], e[0], e[1]) + len(e[0], e[1], tx, ty); if (l < bl) { bl = l; best = [c, e]; } } }
+    return best ?? [];
   }
 
   /** Đánh một con quái (tốn năng lượng với quái ban ngày lần đầu). */
@@ -836,6 +877,7 @@ export class BaseScene {
     items.push({ y: fy0 - 1, fn: () => this.drawSideFront(ctx, 0) });
     items.push({ y: fy1, fn: () => this.drawSideFront(ctx, 2) });
     for (let y = fy0 + 16; y < fy1; y += 16) { items.push({ y, fn: () => this.drawPost(ctx, 3, fx0, y) }); items.push({ y, fn: () => this.drawPost(ctx, 1, fx1, y) }); }
+    this.drawMark(ctx);
     items.sort((a, b) => a.y - b.y).forEach((i) => i.fn());
     this.drawSlots(ctx);
     this.drawRange(ctx);
@@ -1566,6 +1608,21 @@ export class BaseScene {
         ctx.fillStyle = '#5fa55a'; ctx.fillRect(mx - 1, my - size * 0.38, 2, size * 0.18);
       }
     });
+  }
+
+  /** Vòng chỉ điểm đích đến + đường chấm từ nhân vật tới đích. */
+  private drawMark(ctx: CanvasRenderingContext2D) {
+    const m = this.mark;
+    if (!m || !this.path) return;
+    const a = (this.t - m.t0) % 1, pulse = 0.5 + 0.5 * Math.sin((this.t - m.t0) * 8);
+    ctx.save();
+    ctx.setLineDash([3, 5]); ctx.strokeStyle = 'rgba(255,236,160,.45)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(this.px, this.py);
+    for (const [x, y] of this.wps) ctx.lineTo(x, y);
+    ctx.lineTo(m.x, m.y); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = `rgba(255,226,120,${0.55 + 0.35 * pulse})`; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(m.x, m.y, 9, 4.5, 0, 0, 7); ctx.stroke();
+    ctx.strokeStyle = `rgba(255,226,120,${0.5 * (1 - a)})`; ctx.beginPath(); ctx.ellipse(m.x, m.y, 9 + a * 10, 4.5 + a * 5, 0, 0, 7); ctx.stroke();
+    ctx.restore();
   }
 
   private drawPlayer(ctx: CanvasRenderingContext2D, x: number, y: number) {
