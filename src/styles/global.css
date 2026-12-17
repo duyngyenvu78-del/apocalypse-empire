@@ -254,7 +254,7 @@ button.plot { color: inherit; }
 
 /* ---------- Bản đồ thế giới ---------- */
 .content.map { padding: 0; overflow: hidden; display: flex; }
-.wm { position: relative; flex: 1 1 auto; width: 100%; height: calc(100vh - 48px); min-height: 400px; min-width: 0; overflow: hidden; background: #252720; }
+.wm { position: relative; flex: 1 1 auto; width: 100%; min-height: 0; min-width: 0; overflow: hidden; background: #252720; }
 .wm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; cursor: grab; }
 .wm-tools { position: absolute; z-index: 20; top: 8px; left: 8px; right: 8px; display: flex; gap: 6px; pointer-events: none; }
 .wm-tools .btn { pointer-events: auto; min-width: 40px; padding: 6px 12px; background: rgba(15,20,15,.85); }
@@ -404,7 +404,7 @@ button.plot { color: inherit; }
 @media (prefers-reduced-motion: reduce) { .story-text p, .story-frame { transition: none; animation: none; } }
 .entry { position: fixed; inset: 0; z-index: 999; width: 100vw; height: 100dvh; max-width: none !important; margin: 0; overflow: hidden; border-radius: 0 !important; padding: 0; background: #141112; transition: opacity .35s ease, filter .35s ease; }
 .entry::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(ellipse at center, transparent 58%, rgba(15, 10, 14, .25) 100%); }
-.entry-backdrop { position: fixed; inset: 0; z-index: 0; display: block; width: 100vw; height: 100dvh; object-fit: cover; object-position: center; }
+.entry-backdrop { position: absolute; inset: 0; z-index: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
 .entry-start-hitbox { position: absolute; z-index: 3; left: 14%; top: 53%; width: 32%; height: 11%; min-height: 44px; padding: 0; border: 1px solid transparent; border-radius: 12px; background: transparent; box-shadow: 0 0 0 transparent; cursor: pointer; touch-action: manipulation; }
 .entry-start-hitbox:hover, .entry-start-hitbox:focus-visible { border-color: #ffd8c477; background: #ffd8c40d; box-shadow: 0 0 24px #ff855c44, inset 0 0 18px #ffb18a22; outline: none; }
 .entry-start-hitbox:active { background: #ffb18a26; box-shadow: 0 0 30px #ff855c66, inset 0 0 20px #ffb18a33; }
@@ -1150,7 +1150,7 @@ html, body { overflow: hidden; position: fixed; inset: 0; width: 100%; overscrol
 }
 @media (orientation: portrait) and (max-width: 900px) {
   .entry { width: 100dvh; height: 100dvw; }
-  .entry-backdrop { width: 100dvh; height: 100dvw; }
+  .entry-backdrop { width: 100%; height: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .story-event, .entry-embers i { animation: none; } .entry { transition: none; } }
 
@@ -1174,7 +1174,7 @@ html, body { overflow: hidden; position: fixed; inset: 0; width: 100%; overscrol
 #root .machine-card { font-size: 11px; }
 
 /* Bản đồ: cột công cụ 36px bên phải, minimap bên trái */
-#root .app > .content.map > .wm { position: relative; flex: 1 1 auto; width: 100%; height: calc(100vh - 48px); min-height: 400px; min-width: 0; max-width: none; margin: 0; overflow: hidden; }
+#root .app > .content.map > .wm { position: relative; flex: 1 1 auto; width: 100%; min-height: 0; min-width: 0; max-width: none; margin: 0; overflow: hidden; }
 #root .app > .content.map .wm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #root .wm-tools { z-index: 20; top: 6px; left: calc(6px + 84px + 12px + var(--safe-l)); right: calc(6px + var(--safe-r)); flex-direction: row; gap: 4px; width: auto; overflow-x: auto; scrollbar-width: none; }
 #root .wm-tools::-webkit-scrollbar { display: none; }
@@ -1199,15 +1199,15 @@ html, body { overflow: hidden; position: fixed; inset: 0; width: 100%; overscrol
 #root .sc-desc { display: none; }
 @media (max-height: 420px) { #root .sc-ico { font-size: 30px; min-height: 36px; } }
 
-html, body, #root { margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden; }
+html, body, #root { margin: 0; padding: 0; width: 100%; height: 100dvh; min-height: 100dvh; overflow: hidden; }
 #root .app-shell { width: 100%; height: 100%; min-height: 0; max-height: none; overflow: hidden; }
 #root .app-shell:has(.map-screen) { overflow: visible; }
 #root .app > .content.map-screen { position: static; grid-column: 2; grid-row: 2; width: 100%; height: 100%; min-width: 0; min-height: 0; padding: 0; overflow: visible; }
-#root .app > .content.map-screen > .wm.map-viewport { position: fixed; top: 48px; left: 72px; right: 0; bottom: 0; z-index: 2; width: auto; height: auto; min-width: 0; min-height: 0; max-width: none; margin: 0; overflow: hidden; }
+#root .app > .content.map-screen > .wm.map-viewport { position: fixed !important; top: 48px; left: 72px; right: 0; bottom: 0; z-index: 2; width: auto !important; height: auto !important; min-width: 0; min-height: 0; max-width: none; margin: 0; overflow: hidden; }
 #root .app > .content.map-screen .wm-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
-.entry { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; overflow: hidden; }
+.entry { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100dvh !important; max-width: none; overflow: hidden; }
 .entry-backdrop { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
 @media (orientation: portrait) and (max-width: 900px) {
-  .entry { width: 100dvh; height: 100dvw; }
+  .entry { width: 100dvh !important; height: 100dvw !important; }
   .entry-backdrop { width: 100%; height: 100%; }
 }
