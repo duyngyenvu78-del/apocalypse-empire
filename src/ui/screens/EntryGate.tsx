@@ -180,12 +180,40 @@ export function EntryGate({ children }: { children: ReactNode }) {
 
   if (stage === 'tap') {
     return (
-      <div className={`gate tap entry entry-poster${leavingPoster ? ' entry-leaving' : ''}`} onClick={startFromPoster}>
-        <img className="entry-backdrop" src="/assets/hero/hero-fire.png" alt="" />
-        <div className="entry-embers" aria-hidden="true">
-          <i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i />
+      <div className={`gate tap entry entry-poster${leavingPoster ? ' entry-leaving' : ''}`} onClick={startFromPoster}
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          const x = (e.clientX - r.left) / r.width - 0.5;
+          e.currentTarget.style.setProperty('--far-x', `${-x * 10}px`);
+          e.currentTarget.style.setProperty('--mid-x', `${-x * 22}px`);
+          e.currentTarget.style.setProperty('--near-x', `${-x * 38}px`);
+        }}
+        onPointerLeave={(e) => {
+          e.currentTarget.style.setProperty('--far-x', '0px');
+          e.currentTarget.style.setProperty('--mid-x', '0px');
+          e.currentTarget.style.setProperty('--near-x', '0px');
+        }}>
+        <div className="entry-scene" aria-hidden="true">
+          <div className="entry-haze haze-far" />
+          <div className="entry-beacon"><i /></div>
+          <div className="entry-ruins ruins-far">{Array.from({ length: 13 }, (_, i) => <i key={i} />)}</div>
+          <div className="entry-smoke smoke-far" />
+          <div className="entry-ruins ruins-mid">{Array.from({ length: 11 }, (_, i) => <i key={i} />)}</div>
+          <div className="entry-haze haze-near" />
+          <div className="entry-ground" />
+          <div className="entry-ruins ruins-near">{Array.from({ length: 9 }, (_, i) => <i key={i} />)}</div>
+          <div className="entry-embers">
+            <i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i />
+          </div>
         </div>
-        <button className="entry-start-hitbox" type="button" aria-label="Nhấn để tiếp tục" />
+        <div className="entry-copy">
+          <p className="entry-kicker">NHẬT KÝ CUỐI CÙNG · NGÀY 01</p>
+          <h1>APOCALYPSE<br />EMPIRE</h1>
+          <p className="entry-subtitle">Khi tín hiệu tắt, hy vọng là thứ cuối cùng còn lại.</p>
+          <button className="entry-start-cta" type="button" onClick={(e) => { e.stopPropagation(); startFromPoster(); }}>
+            NHẤN ĐỂ TIẾP TỤC <span aria-hidden="true">›</span>
+          </button>
+        </div>
       </div>
     );
   }
