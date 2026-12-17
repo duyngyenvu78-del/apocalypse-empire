@@ -116,7 +116,7 @@ function Login({ recovery, onDone }: { recovery: boolean; onDone: () => void }) 
 /** Cổng vào game: Chạm để bắt đầu → (lần đầu) mở đầu → đăng nhập (tự bỏ qua nếu đã có phiên) → game. */
 export function EntryGate({ children }: { children: ReactNode }) {
   const [stage, setStage] = useState<Stage>('tap');
-  const [posterStory, setPosterStory] = useState(false);
+  const [leavingPoster, setLeavingPoster] = useState(false);
   const [recovery, setRecovery] = useState(false);
   const [fromIntro, setFromIntro] = useState(false);
   const introOpen = useUiStore((s) => s.introOpen);
@@ -167,21 +167,25 @@ export function EntryGate({ children }: { children: ReactNode }) {
 
   useEffect(() => { if (stage === 'game' && cloudEnabled) return startAutosync(); }, [stage]);
 
-  if (posterStory) return <Story replay onStart={() => setPosterStory(false)} />;
+  const startFromPoster = () => {
+    if (leavingPoster) return;
+    setLeavingPoster(true);
+    enterFullscreenLandscape();
+    initAudioOnFirstGesture();
+    window.setTimeout(() => {
+      if (localStorage.getItem(INTRO_KEY)) void proceed();
+      else setStage('intro');
+    }, 350);
+  };
+
   if (stage === 'tap') {
     return (
-      <div className="gate tap entry entry-poster">
+      <div className={`gate tap entry entry-poster${leavingPoster ? ' entry-leaving' : ''}`} onClick={startFromPoster}>
         <img className="entry-backdrop" src="/assets/hero/hero-fire.png" alt="" />
         <div className="entry-embers" aria-hidden="true">
           <i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i />
         </div>
-        <div className="entry-actions">
-          <button className="btn primary enter-btn" onClick={() => { enterFullscreenLandscape(); initAudioOnFirstGesture(); if (localStorage.getItem(INTRO_KEY)) void proceed(); else setStage('intro'); }}>VÀO TRẠI SINH TỒN</button>
-          <div className="entry-secondary">
-            <button className="btn" onClick={() => setPosterStory(true)}>Cốt truyện</button>
-            <button className="btn" onClick={() => setStage('login')}>Tài khoản</button>
-          </div>
-        </div>
+        <button className="entry-start-hitbox" type="button" aria-label="Nhấn để tiếp tục" />
       </div>
     );
   }
