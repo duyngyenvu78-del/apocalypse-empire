@@ -79,7 +79,8 @@ function MapScreenInner() {
   const wrap = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
   const mini = useRef<HTMLCanvasElement>(null);
-  const view = useRef<View>({ cx: WORLD.home.x + 0.5, cy: WORLD.home.y + 0.5, zoom: 16, vx: 0, vy: 0 });
+  const initialParty = partyOf(world);
+  const view = useRef<View>({ cx: initialParty.x + 0.5, cy: initialParty.y + 0.5, zoom: 16, vx: 0, vy: 0 });
   const live = useRef<Live>(null!);
   const heroA = useGame((g) => g);
   const A = appearanceOf(heroA), ofId = A.outfitId;
@@ -161,7 +162,7 @@ function MapScreenInner() {
     const v = view.current, FX = BALANCE.mapFx, CH = FX.chunk, CPX = FX.chunkPx, CELLS = WORLD.cols * WORLD.rows;
     let w = 1, h = 1, raf = 0, need = true, lastDraw = 0, goal: { x: number; y: number } | null = null;
     let introAt = performance.now();
-    const introZoom = Math.min(FX.zoomMax, Math.max(24, FX.zoomStart));
+    const introZoom = Math.min(FX.zoomMax, Math.max(24, FX.zoomStart) * 1.8);
     /** Vị trí đội (ô, tâm ô) do draw() cập nhật: camera bám theo. */
     let partyPt: { x: number; y: number } | null = null;
     /** Phím WASD / mũi tên: lái camera + tâm ngắm (Enter/Space/E để chọn thứ dưới tâm). */
@@ -333,7 +334,7 @@ function MapScreenInner() {
     const draw = (t: number) => {
       const L = live.current, z = v.zoom, nowMs = Date.now();
       if (seenFor !== L.world.explored || sigFor !== L.world.seen) { seen = new Set(L.world.explored); sig = new Set(L.world.seen); seenFor = L.world.explored; sigFor = L.world.seen; buildFog(); }
-      ctx.fillStyle = '#05070a'; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#101314'; ctx.fillRect(0, 0, w, h);
       const [x0, y0] = toWorld(0, 0), [x1, y1] = toWorld(w, h);
       const cMin = Math.max(0, Math.floor(x0 / CH)), cMax = Math.min(Math.floor((WORLD.cols - 1) / CH), Math.floor(x1 / CH));
       const rMin = Math.max(0, Math.floor(y0 / CH)), rMax = Math.min(Math.floor((WORLD.rows - 1) / CH), Math.floor(y1 / CH));
