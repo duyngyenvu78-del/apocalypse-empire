@@ -762,7 +762,7 @@ function MapScreenInner() {
       <div className="wm-contrib" title="Điểm đóng góp liên minh">🚩 {world.contrib}</div>
 
       {march && !arrived && !((walkCell || returning) && now >= march.endsAt) && (
-        <div className="wm-sheet wm-march">
+        <div className="wm-march-pill">
           {returning ? '🏠 Đội đang về Căn cứ' : '🚶 Đang đi tới'} <b>{returning ? '' : walkCell ? `ô (${walkCell.x}, ${walkCell.y})` : target?.name ?? '...'}</b> · còn <b>{mmss(Math.max(0, Math.ceil((march.endsAt - now) / 1000)))}</b>
           <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => { if (confirm('Hủy chuyến đi? Năng lượng đã tốn sẽ không được hoàn lại.')) act.endWalk(); }}>✕ Hủy</button>
         </div>

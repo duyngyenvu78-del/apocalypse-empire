@@ -9,6 +9,8 @@ import { Backdrop } from './Backdrop';
 import { Story } from './Story';
 import { useGameStore } from '@/store/gameStore';
 import { Character3D } from '../components/Character3D';
+import { CharacterCanvas } from '../components/CharacterCanvas';
+import { appearanceOf } from '@/systems/appearance';
 import { enterFullscreenLandscape } from '../format';
 
 const INTRO_KEY = 'apocalypse-empire.introSeen';
@@ -205,6 +207,9 @@ export function EntryGate({ children }: { children: ReactNode }) {
           <div className="entry-embers">
             <i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i />
           </div>
+        </div>
+        <div className="entry-survivor" aria-hidden="true">
+          <CharacterCanvas A={appearanceOf(useGameStore.getState().game)} className="entry-person" />
         </div>
         <div className="entry-copy">
           <p className="entry-kicker">NHẬT KÝ CUỐI CÙNG · NGÀY 01</p>
