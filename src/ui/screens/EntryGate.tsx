@@ -188,7 +188,6 @@ export function EntryGate({ children }: { children: ReactNode }) {
           <div className="entry-emblem" aria-hidden="true">AE</div>
           <h1 className="gate-title">APOCALYPSE<br />EMPIRE</h1>
           <p className="entry-tag">{GAME_TAGLINE}</p>
-          <p className="entry-status">Ngày 1 <span>•</span> Đang chờ tín hiệu</p>
           <div className="entry-actions">
             <button className="btn primary enter-btn" onClick={() => { enterFullscreenLandscape(); initAudioOnFirstGesture(); if (localStorage.getItem(INTRO_KEY)) void proceed(); else setStage('intro'); }}>VÀO TRẠI SINH TỒN</button>
             <div className="entry-secondary">
@@ -196,6 +195,10 @@ export function EntryGate({ children }: { children: ReactNode }) {
               <button className="btn" onClick={() => setStage('login')}>Tài khoản</button>
             </div>
           </div>
+          <p className="entry-hint">Chạm vào để tiếp tục</p>
+        </div>
+        <div className="entry-hero" aria-hidden="true">
+          <img src="/assets/hero/hero-fire.png" alt="" onError={(e) => { e.currentTarget.hidden = true; }} />
         </div>
       </div>
     );

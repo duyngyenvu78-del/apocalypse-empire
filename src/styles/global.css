@@ -27,7 +27,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body, #root { height: 100%; overscroll-behavior: none; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; margin: 0; background: #171b17; color: var(--text); }
+html, body, #root { height: 100%; min-height: 0; overscroll-behavior: none; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; margin: 0; background: #171b17; color: var(--text); }
 button { font: inherit; color: inherit; cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 
@@ -403,8 +403,8 @@ button.plot { color: inherit; }
 @media (prefers-reduced-motion: reduce) { .story-text p, .story-frame { transition: none; animation: none; } }
 .entry::after { content: ''; position: fixed; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(to bottom, rgba(29,20,16,.05) 0%, rgba(29,20,16,.08) 48%, rgba(14,15,12,.64) 100%); }
 .entry { max-width: none !important; width: 100%; border-radius: 0 !important; overflow: hidden; background: #38251f; justify-content: center; gap: 14px; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
-.entry-scene { position: absolute; inset: 0; z-index: 0; overflow: hidden; background: linear-gradient(180deg, #8b4936 0%, #c56b3d 30%, #e79a56 53%, #81513a 75%, #342a22 100%); }
-.entry-scene::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 70% 48%, #ffcc7955 0, transparent 38%), linear-gradient(180deg, transparent 0 48%, #482e2866 70%, #211e1a 100%); }
+.entry-scene { position: absolute; inset: 0; z-index: 0; overflow: hidden; background: linear-gradient(180deg, #1e1416 0%, #3a1f1b 34%, #70402c 57%, #2b211e 78%, #141112 100%); }
+.entry-scene::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 72% 45%, #e85d2a35 0, #e85d2a12 22%, transparent 48%), linear-gradient(180deg, #1e141622 0%, transparent 48%, #141112a8 100%); }
 .entry-sun { position: absolute; top: 13%; right: 18%; width: clamp(90px, 17vw, 220px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, #ffe0a2 0 24%, #f5a35b 58%, #e7743d00 72%); filter: blur(1px); opacity: .9; }
 .entry-city { position: absolute; left: -3%; right: -3%; bottom: 17%; clip-path: polygon(0 42%, 7% 42%, 7% 16%, 12% 16%, 12% 48%, 18% 48%, 18% 0, 25% 0, 25% 38%, 31% 38%, 31% 20%, 36% 20%, 36% 52%, 44% 52%, 44% 8%, 50% 8%, 50% 40%, 57% 40%, 57% 23%, 62% 23%, 62% 47%, 68% 47%, 68% 4%, 75% 4%, 75% 37%, 83% 37%, 83% 18%, 88% 18%, 88% 44%, 94% 44%, 94% 12%, 100% 12%, 100% 100%, 0 100%); }
 .entry-city-far { height: 35%; background: #754638; opacity: .52; transform: scaleX(1.05); }
@@ -1063,7 +1063,7 @@ html, body { overflow: hidden; position: fixed; inset: 0; width: 100%; overscrol
    - Điện thoại cầm dọc: xoay khung game 90° bằng CSS (tọa độ chạm đổi trong format.ts → mapClientPoint/localSize)
    - Top HUD 36px · cột trái 60px · màn chơi chiếm phần còn lại
    ===================================================================== */
-.app-landscape-root { position: fixed; inset: 0; width: 100vw; height: 100dvh; }
+.app-landscape-root { position: fixed; inset: 0; display: flex; flex-direction: column; width: 100vw; height: 100dvh; min-height: 0; }
 @media (orientation: portrait) and (max-width: 900px) {
   :root { --sw: 100dvh; --sh: 100dvw; --safe-t: env(safe-area-inset-right); --safe-l: env(safe-area-inset-top); --safe-r: env(safe-area-inset-bottom); }
   .app-landscape-root { inset: auto; top: 0; left: 0; width: 100dvh; height: 100dvw; transform-origin: 0 0; transform: translateX(100dvw) rotate(90deg); }
@@ -1097,8 +1097,9 @@ html, body { overflow: hidden; position: fixed; inset: 0; width: 100%; overscrol
     max-height: calc(100dvh - 16px); margin: auto;
   }
 }
-#root .app { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; border: 0; border-radius: 0;
+#root .app { width: 100%; max-width: none; height: 100%; min-height: 0; max-height: none; margin: 0; border: 0; border-radius: 0;
   display: grid; grid-template-columns: 60px minmax(0, 1fr); grid-template-rows: 36px minmax(0, 1fr); }
+#root .app.map-active { height: 100%; min-height: 0; grid-template-rows: 36px minmax(0, 1fr); }
 #root .app:has(.arena) { grid-template-columns: 0 minmax(0, 1fr); }
 #root .app > .arena { grid-column: 2; grid-row: 2; min-height: 0; overflow: auto; }
 
@@ -1135,7 +1136,7 @@ html, body { overflow: hidden; position: fixed; inset: 0; width: 100%; overscrol
 
 /* Vùng chơi */
 #root .app > .content { grid-column: 2; grid-row: 2; min-height: 0; padding: 6px 8px; padding-right: calc(8px + var(--safe-t)); padding-bottom: 56px; max-width: none; }
-#root .app > .content.map { padding: 0; overflow: hidden; }
+#root .app.map-active > .content.map { grid-column: 2; grid-row: 2; display: flex; flex: 1 1 0; width: auto; height: auto; min-width: 0; min-height: 0; align-self: stretch; padding: 0; overflow: hidden; }
 #root .content > :not(.base-layout):not(.objective):not(.wm) { max-width: 1100px; margin-left: auto; margin-right: auto; }
 #root .card { padding: 8px 10px; margin-bottom: 8px; }
 #root .btn, #root .btn.sm { min-height: 36px; }
@@ -1150,18 +1151,21 @@ html, body { overflow: hidden; position: fixed; inset: 0; width: 100%; overscrol
 #root .modal { max-height: none; margin: auto; max-width: min(640px, 92%); }
 .gate { max-width: none; }
 
-.entry-poster { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr; align-items: center; justify-items: center; gap: 0; padding: max(5vh, env(safe-area-inset-top)) max(5vw, env(safe-area-inset-right)) max(5vh, env(safe-area-inset-bottom)) max(5vw, env(safe-area-inset-left)); }
-.entry-copy { display: flex; flex-direction: column; align-items: center; gap: 12px; width: min(620px, 92vw); max-width: 620px; margin: auto; padding: clamp(16px, 3vw, 28px); border: 1px solid #e2b56c77; background: linear-gradient(145deg, #302820d9, #171a16c9); box-shadow: 0 18px 48px #170f0b77, inset 0 1px #fff2; backdrop-filter: blur(5px); text-align: center; }
+.entry-poster { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); grid-template-rows: 1fr; align-items: center; justify-items: stretch; gap: clamp(12px, 3vw, 36px); padding: max(5vh, env(safe-area-inset-top)) max(5vw, env(safe-area-inset-right)) max(5vh, env(safe-area-inset-bottom)) max(5vw, env(safe-area-inset-left)); }
+.entry-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; width: min(620px, 100%); max-width: 620px; margin: auto; padding: clamp(16px, 3vw, 28px); border: 1px solid #b9856477; background: linear-gradient(145deg, #2d2020d9, #191718cc); box-shadow: 0 18px 48px #170f0b77, inset 0 1px #fff2; backdrop-filter: blur(5px); text-align: left; }
 .entry-emblem { width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid #e8b74e; color: #ffe3a0; background: linear-gradient(145deg, #78603d, #29251d); font-size: 15px; font-weight: 900; box-shadow: inset 0 1px #fff5, 0 0 22px #e8843c55; }
 .entry-poster .gate-title { text-align: center; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(36px, 8vh, 68px); line-height: .96; color: #fff0c8; text-shadow: 0 2px 2px #190c07, 0 0 28px #e77a3555; }
 .entry-poster .entry-tag { text-align: center; font-size: 15px; line-height: 1.4; white-space: normal; }
-.entry-poster .entry-status { margin: -4px 0 0; color: #f0c783; font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
-.entry-status span { margin: 0 5px; color: #ffc465; }
 .entry-actions { display: grid; gap: 9px; width: min(360px, 100%); margin-top: 8px; }
-.entry-poster .enter-btn { min-height: 50px; padding: 12px 18px; border-color: #ecc36d; background: linear-gradient(180deg, #b87837, #74401f); letter-spacing: .06em; font-size: 13px; box-shadow: inset 0 1px #fff6, 0 5px 16px #160d08aa; animation: enter-pulse 2.8s ease-in-out infinite; }
-@keyframes enter-pulse { 50% { box-shadow: inset 0 1px #fff6, 0 0 22px #ef9b4b88, 0 5px 16px #160d08aa; } }
+.entry-poster .enter-btn { min-height: 50px; padding: 12px 18px; border-color: #d78a5d; background: linear-gradient(180deg, #a75436, #63352b); letter-spacing: .06em; font-size: 13px; box-shadow: inset 0 1px #fff4, 0 5px 16px #160d08aa; animation: enter-pulse 2.8s ease-in-out infinite; }
+@keyframes enter-pulse { 50% { box-shadow: inset 0 1px #fff4, 0 0 18px #e85d2a66, 0 5px 16px #160d08aa; } }
 .entry-secondary { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.entry-secondary .btn { min-height: 40px; background: linear-gradient(180deg, #494236e8, #292820e8); border-color: #d3b47a88; box-shadow: inset 0 1px #fff2; font-size: 12px; }
+.entry-secondary .btn { min-height: 40px; background: linear-gradient(180deg, #39302ee8, #242022e8); border-color: #a77a6488; box-shadow: inset 0 1px #fff2; font-size: 12px; }
+.entry-hint { margin: 0; color: #d4b8a4; font-size: 11px; opacity: .8; }
+.entry-hero { position: relative; isolation: isolate; display: grid; place-items: center; justify-self: center; align-self: end; width: min(100%, 520px); height: min(82dvh, 680px); min-height: 0; }
+.entry-hero::before { content: ''; position: absolute; inset: 12% 4% 5%; z-index: -1; border-radius: 50%; background: radial-gradient(ellipse, #e85d2a40 0, #b94a3020 38%, transparent 72%); filter: blur(18px); }
+.entry-hero img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: center bottom; animation: float 5s ease-in-out infinite; mask-image: radial-gradient(ellipse at 50% 48%, #000 50%, rgba(0,0,0,.92) 66%, transparent 86%); -webkit-mask-image: radial-gradient(ellipse at 50% 48%, #000 50%, rgba(0,0,0,.92) 66%, transparent 86%); filter: drop-shadow(0 10px 24px #100a0acc); }
+@keyframes float { 50% { transform: translateY(-8px); } }
 .story-event-backdrop { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; overflow-y: auto; padding: 16px; background: rgba(3,6,4,.72); }
 .story-event { width: min(520px, 100%); padding: 20px; border: 1px solid #bd9650; border-radius: var(--r-md); background: linear-gradient(145deg, #20271e, #111611 72%); box-shadow: 0 18px 60px #000c; }
 .story-event-kicker { color: #efc96b; font-size: 10px; font-weight: 900; }
@@ -1172,10 +1176,11 @@ html, body { overflow: hidden; position: fixed; inset: 0; width: 100%; overscrol
 .story-event-choice:disabled { opacity: .42; }
 .story-event-choice span { color: #d1bd8b; font-size: 12px; }
 @media (max-width: 700px) and (orientation: landscape) {
-  .entry-poster { grid-template-columns: minmax(0, 1fr); padding: 4vh 5vw; }
+  .entry-poster { grid-template-columns: minmax(0, 1.05fr) minmax(0, .8fr); gap: 10px; padding: 4vh 5vw; }
   .entry-emblem { width: 34px; height: 34px; }
   .entry-poster .gate-title { font-size: clamp(30px, 7vh, 48px); }
   .entry-poster .entry-tag { font-size: 12px; }
+  .entry-hero { width: 100%; height: min(86dvh, 390px); }
 }
 @media (prefers-reduced-motion: reduce) { .entry-emblem, .story-event, .entry-embers i, .entry-smoke, .entry-haze, .entry-searchlights i, .enter-btn { animation: none; } }
 
@@ -1199,9 +1204,9 @@ html, body { overflow: hidden; position: fixed; inset: 0; width: 100%; overscrol
 #root .machine-card { font-size: 11px; }
 
 /* Bản đồ: cột công cụ 36px bên phải, minimap bên trái */
-#root .app > .content.map { width: 100%; height: 100%; min-width: 0; min-height: 0; padding: 0; overflow: hidden; }
-#root .content.map > .wm { width: 100%; height: 100%; min-width: 100%; min-height: 100%; max-width: none; margin: 0; flex: 1 1 0; }
-#root .wm-canvas { inset: 0; width: 100%; height: 100%; min-width: 100%; min-height: 100%; display: block; }
+#root .app.map-active > .content.map { grid-column: 2; grid-row: 2; display: flex; flex: 1 1 0; width: auto; height: auto; min-width: 0; min-height: 0; align-self: stretch; padding: 0; overflow: hidden; }
+#root .app.map-active > .content.map > .wm { position: relative; flex: 1 1 0; width: 100%; height: 100%; min-width: 0; min-height: 0; max-width: none; margin: 0; overflow: hidden; }
+#root .app.map-active .wm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; min-height: 0; display: block; }
 #root .wm-tools { top: 6px; left: calc(6px + 84px + 12px + var(--safe-l)); right: calc(6px + var(--safe-r)); flex-direction: row; gap: 4px; width: auto; overflow-x: auto; scrollbar-width: none; }
 #root .wm-tools::-webkit-scrollbar { display: none; }
 #root .wm-tools .btn { flex: 0 0 34px; width: 34px; min-width: 34px; height: 34px; min-height: 34px; padding: 0; font-size: 15px; position: relative; display: grid; place-items: center; }

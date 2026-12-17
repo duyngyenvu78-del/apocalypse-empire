@@ -169,15 +169,18 @@ function MapScreenInner() {
     const ripples: { x: number; y: number; t0: number }[] = [];
     const fit = () => {
       const dpr = getDpr();
-      w = Math.max(1, box.clientWidth || window.innerWidth);
-      h = Math.max(1, box.clientHeight || window.innerHeight);
-      const cw = Math.max(1, Math.round(w * dpr)), ch = Math.max(1, Math.round(h * dpr));
+      const rect = box.getBoundingClientRect();
+      const rotated = box.offsetWidth > box.offsetHeight && rect.height > rect.width;
+      w = Math.max(1, rotated ? rect.height : rect.width);
+      h = Math.max(1, rotated ? rect.width : rect.height);
+      const cw = Math.max(1, Math.floor(w * dpr)), ch = Math.max(1, Math.floor(h * dpr));
       if (canvas.width !== cw) canvas.width = cw;
       if (canvas.height !== ch) canvas.height = ch;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); need = true;
     };
     fit();
     const ro = new ResizeObserver(fit); ro.observe(box);
+    window.addEventListener('resize', fit);
     /** Giữ khung nhìn trong biên bản đồ (bản đồ nhỏ hơn màn hình thì căn giữa). */
     const clamp = () => {
       v.zoom = Math.max(FX.zoomMin, Math.min(FX.zoomMax, v.zoom));
@@ -712,7 +715,7 @@ function MapScreenInner() {
     const zoomEv = () => { need = true; };
     box.addEventListener('wm-redraw', zoomEv);
     return () => {
-      cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener('visibilitychange', vis);
+      cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('resize', fit); document.removeEventListener('visibilitychange', vis);
       window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('blur', onBlur); box.removeEventListener('wm-redraw', zoomEv);
       canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up);
       canvas.removeEventListener('pointercancel', cancel); canvas.removeEventListener('pointerleave', leave); canvas.removeEventListener('wheel', wheel);
