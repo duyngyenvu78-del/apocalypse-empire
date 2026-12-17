@@ -207,8 +207,7 @@ export function EntryGate({ children }: { children: ReactNode }) {
           </div>
         </div>
         <div className="entry-duo" aria-hidden="true">
-          <img className="entry-character entry-fire" src="/assets/hero/hero-fire.png" alt="" />
-          <img className="entry-character entry-void" src="/assets/hero/hero-fire.png" alt="" />
+          <img className="entry-duo-image" src="/assets/hero/hero-fire.png" alt="" />
         </div>
         <div className="entry-copy">
           <p className="entry-kicker">NHẬT KÝ CUỐI CÙNG · NGÀY 01</p>
