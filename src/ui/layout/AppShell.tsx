@@ -210,7 +210,7 @@ export function AppShell() {
 
   return (
     <div
-      className={`app${!inRun && tab === 'map' ? ' map-active' : ''}`}
+      className="app"
       data-fullscreen={isFs ? 'true' : 'false'}
     >
       <TopBar />

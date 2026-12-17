@@ -253,12 +253,12 @@ button.plot { color: inherit; }
 
 /* ---------- Bản đồ thế giới ---------- */
 .content.map { padding: 0; overflow: hidden; display: flex; }
-.wm { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: #252720; }
-.wm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; cursor: grab; }
-.wm-tools { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 6px; pointer-events: none; }
+.wm { position: relative; flex: 1 1 auto; width: 100%; height: calc(100vh - 48px); min-height: 400px; min-width: 0; overflow: hidden; background: #252720; }
+.wm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; cursor: grab; }
+.wm-tools { position: absolute; z-index: 20; top: 8px; left: 8px; right: 8px; display: flex; gap: 6px; pointer-events: none; }
 .wm-tools .btn { pointer-events: auto; min-width: 40px; padding: 6px 12px; background: rgba(15,20,15,.85); }
 .wm-tools .btn.primary { background: linear-gradient(#7d9b2a, #55701a); }
-.wm-mini { position: absolute; top: 56px; right: 8px; width: 112px; height: 112px; border: 1px solid var(--line); border-radius: var(--r-sm); background: rgba(5,7,10,.8); touch-action: none; cursor: pointer; }
+.wm-mini { position: absolute; z-index: 20; top: 56px; right: 8px; width: 112px; height: 112px; border: 1px solid var(--line); border-radius: var(--r-sm); background: rgba(5,7,10,.8); touch-action: none; cursor: pointer; }
 .wm-contrib { position: absolute; top: 176px; right: 8px; padding: 2px 8px; border-radius: var(--r-sm); background: rgba(15,20,15,.85); font-size: 12px; }
 .wm-sheet { position: absolute; left: 8px; right: 8px; bottom: 8px; background: rgba(15,20,15,.96); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 12px; max-height: 70%; overflow-y: auto; }
 .wm-sheet p { margin: 6px 0; }
@@ -1079,7 +1079,6 @@ html, body { overflow: hidden; position: fixed; inset: 0; width: 100%; overscrol
 }
 #root .app { width: 100%; max-width: none; height: 100%; min-height: 0; max-height: none; margin: 0; border: 0; border-radius: 0;
   display: grid; grid-template-columns: 60px minmax(0, 1fr); grid-template-rows: 36px minmax(0, 1fr); }
-#root .app.map-active { height: 100%; min-height: 0; grid-template-rows: 36px minmax(0, 1fr); }
 #root .app:has(.arena) { grid-template-columns: 0 minmax(0, 1fr); }
 #root .app > .arena { grid-column: 2; grid-row: 2; min-height: 0; overflow: auto; }
 
@@ -1116,7 +1115,7 @@ html, body { overflow: hidden; position: fixed; inset: 0; width: 100%; overscrol
 
 /* Vùng chơi */
 #root .app > .content { grid-column: 2; grid-row: 2; min-height: 0; padding: 6px 8px; padding-right: calc(8px + var(--safe-t)); padding-bottom: 56px; max-width: none; }
-#root .app.map-active > .content.map { position: relative; grid-column: 2; grid-row: 2; display: block; width: auto; height: auto; min-width: 0; min-height: 0; align-self: stretch; padding: 0; overflow: hidden; }
+#root .app > .content.map { position: relative; grid-column: 2; grid-row: 2; display: flex; width: 100%; height: auto; min-width: 0; min-height: 0; align-self: stretch; padding: 0; overflow: hidden; }
 #root .content > :not(.base-layout):not(.objective):not(.wm) { max-width: 1100px; margin-left: auto; margin-right: auto; }
 #root .card { padding: 8px 10px; margin-bottom: 8px; }
 #root .btn, #root .btn.sm { min-height: 36px; }
@@ -1172,14 +1171,13 @@ html, body { overflow: hidden; position: fixed; inset: 0; width: 100%; overscrol
 #root .machine-card { font-size: 11px; }
 
 /* Bản đồ: cột công cụ 36px bên phải, minimap bên trái */
-#root .app.map-active > .content.map { position: relative; grid-column: 2; grid-row: 2; display: block; width: auto; height: auto; min-width: 0; min-height: 0; align-self: stretch; padding: 0; overflow: hidden; }
-#root .app.map-active > .content.map > .wm { position: absolute; inset: 0; width: auto; height: auto; min-width: 0; min-height: 0; max-width: none; margin: 0; overflow: hidden; }
-#root .app.map-active .wm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; min-height: 0; display: block; }
-#root .wm-tools { top: 6px; left: calc(6px + 84px + 12px + var(--safe-l)); right: calc(6px + var(--safe-r)); flex-direction: row; gap: 4px; width: auto; overflow-x: auto; scrollbar-width: none; }
+#root .app > .content.map > .wm { position: relative; flex: 1 1 auto; width: 100%; height: calc(100vh - 48px); min-height: 400px; min-width: 0; max-width: none; margin: 0; overflow: hidden; }
+#root .app > .content.map .wm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#root .wm-tools { z-index: 20; top: 6px; left: calc(6px + 84px + 12px + var(--safe-l)); right: calc(6px + var(--safe-r)); flex-direction: row; gap: 4px; width: auto; overflow-x: auto; scrollbar-width: none; }
 #root .wm-tools::-webkit-scrollbar { display: none; }
 #root .wm-tools .btn { flex: 0 0 34px; width: 34px; min-width: 34px; height: 34px; min-height: 34px; padding: 0; font-size: 15px; position: relative; display: grid; place-items: center; }
 #root .wm-tools .btn .dot { position: absolute; top: 2px; right: 2px; margin: 0; }
-#root .wm-mini { top: 6px; left: 6px; right: auto; width: 84px; height: 84px; opacity: .9; }
+#root .wm-mini { z-index: 20; top: 6px; left: 6px; right: auto; width: 84px; height: 84px; opacity: .9; }
 #root .wm-contrib { top: 94px; left: 6px; right: auto; font-size: 11px; }
 #root .wm-march { top: 6px; left: 100px; right: 56px; }
 #root .wm-sheet { left: 100px; right: 56px; bottom: 6px; max-height: 80%; padding: 8px 10px; font-size: 13px; }
