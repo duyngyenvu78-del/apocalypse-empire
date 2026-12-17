@@ -1136,7 +1136,7 @@ html, body { overflow: hidden; position: fixed; inset: 0; width: 100%; overscrol
 
 /* Vùng chơi */
 #root .app > .content { grid-column: 2; grid-row: 2; min-height: 0; padding: 6px 8px; padding-right: calc(8px + var(--safe-t)); padding-bottom: 56px; max-width: none; }
-#root .app.map-active > .content.map { grid-column: 2; grid-row: 2; display: flex; flex: 1 1 0; width: auto; height: auto; min-width: 0; min-height: 0; align-self: stretch; padding: 0; overflow: hidden; }
+#root .app.map-active > .content.map { position: relative; grid-column: 2; grid-row: 2; display: block; width: auto; height: auto; min-width: 0; min-height: 0; align-self: stretch; padding: 0; overflow: hidden; }
 #root .content > :not(.base-layout):not(.objective):not(.wm) { max-width: 1100px; margin-left: auto; margin-right: auto; }
 #root .card { padding: 8px 10px; margin-bottom: 8px; }
 #root .btn, #root .btn.sm { min-height: 36px; }
@@ -1204,8 +1204,8 @@ html, body { overflow: hidden; position: fixed; inset: 0; width: 100%; overscrol
 #root .machine-card { font-size: 11px; }
 
 /* Bản đồ: cột công cụ 36px bên phải, minimap bên trái */
-#root .app.map-active > .content.map { grid-column: 2; grid-row: 2; display: flex; flex: 1 1 0; width: auto; height: auto; min-width: 0; min-height: 0; align-self: stretch; padding: 0; overflow: hidden; }
-#root .app.map-active > .content.map > .wm { position: relative; flex: 1 1 0; width: 100%; height: 100%; min-width: 0; min-height: 0; max-width: none; margin: 0; overflow: hidden; }
+#root .app.map-active > .content.map { position: relative; grid-column: 2; grid-row: 2; display: block; width: auto; height: auto; min-width: 0; min-height: 0; align-self: stretch; padding: 0; overflow: hidden; }
+#root .app.map-active > .content.map > .wm { position: absolute; inset: 0; width: auto; height: auto; min-width: 0; min-height: 0; max-width: none; margin: 0; overflow: hidden; }
 #root .app.map-active .wm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; min-height: 0; display: block; }
 #root .wm-tools { top: 6px; left: calc(6px + 84px + 12px + var(--safe-l)); right: calc(6px + var(--safe-r)); flex-direction: row; gap: 4px; width: auto; overflow-x: auto; scrollbar-width: none; }
 #root .wm-tools::-webkit-scrollbar { display: none; }
