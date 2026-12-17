@@ -27,7 +27,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body, #root { height: 100%; min-height: 0; overscroll-behavior: none; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; margin: 0; background: #171b17; color: var(--text); }
+html, body, #root { margin: 0; padding: 0; width: 100%; height: 100dvh; min-height: 0; overflow: hidden; overscroll-behavior: none; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; background: #171b17; color: var(--text); }
 button { font: inherit; color: inherit; cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 
@@ -35,18 +35,19 @@ button:disabled { cursor: not-allowed; }
 .app {
   position: relative;
   width: 100%;
-  max-width: 480px;
-  height: var(--sh);
-  max-height: 960px;
-  margin: 0 auto;
+  max-width: none;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  margin: 0;
   display: flex;
   flex-direction: column;
   background: linear-gradient(160deg, #1d241f 0%, #26211a 55%, #171c19 100%);
   overflow: hidden;
 }
 @media (min-width: 520px) {
-  body { display: flex; align-items: center; justify-content: center; }
-  .app { border: 1px solid var(--line); border-radius: var(--r-lg); height: min(var(--sh), 900px); }
+  body { display: block; }
+  .app { border: 0; border-radius: 0; height: 100%; max-height: none; }
 }
 
 /* ---------- Thanh trên ---------- */
@@ -296,9 +297,9 @@ button.plot { color: inherit; }
 /* ===== LUÔN ĐỂ CUỐI FILE: màn rộng (>=700px) ===== */
 .content > .objective { margin-bottom: 12px; }
 @media (min-width: 700px) {
-  html, body, #root { width: 100%; height: 100%; }
+  html, body, #root { width: 100%; height: 100dvh; }
   body { display: block; }
-  .app { width: 100% !important; max-width: none !important; height: var(--sh) !important; max-height: none !important; border-radius: 0 !important; border: 0 !important; }
+  .app { width: 100% !important; max-width: none !important; height: 100% !important; max-height: none !important; border-radius: 0 !important; border: 0 !important; }
   .content > :not(.base-layout):not(.objective) { max-width: 640px; margin-left: auto; margin-right: auto; }
   .content:has(.base-layout) { overflow: hidden; display: flex; flex-direction: column; }
   .base-layout { flex: 1 1 auto; min-height: 0; width: 100%; flex-direction: row; align-items: stretch; height: auto; }
@@ -475,7 +476,7 @@ button.plot { color: inherit; }
 .st .seg { display: flex; gap: 4px; flex-wrap: wrap; }
 .st .seg .btn.on { background: var(--accent); color: #111; }
 .st textarea.input { width: 100%; min-height: 70px; user-select: text; -webkit-user-select: text; }
-html[data-font='lg'] #root { zoom: 1.12; }
+html[data-font='lg'] #root { font-size: 112%; }
 html[data-btn='sm'] .scene-fire { width: 68px; height: 68px; font-size: 28px; }
 html[data-btn='lg'] .scene-fire { width: 104px; height: 104px; font-size: 42px; }
 html[data-btn='sm'] .actions .btn { min-height: 44px; }
@@ -844,9 +845,9 @@ span.shop-tag { position: static; display: inline-block; border-radius: var(--r-
 
 /* ===== Màn ngang thấp: tab thành cột trái, thanh trên một hàng, cửa sổ cuộn được ===== */
 @media (orientation: landscape) and (max-height: 500px) {
-  html, body, #root { width: 100%; }
+  html, body, #root { width: 100%; height: 100dvh; }
   body { display: block; }
-  .app { width: 100% !important; max-width: none !important; height: var(--sh) !important; max-height: none !important; border: 0 !important; border-radius: 0 !important;
+  .app { width: 100% !important; max-width: none !important; height: 100% !important; max-height: none !important; border: 0 !important; border-radius: 0 !important;
     display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .app > .topbar { grid-column: 1 / -1; grid-row: 1; padding-top: max(4px, var(--safe-t)); padding-bottom: 4px;
     display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
@@ -899,7 +900,7 @@ span.shop-tag { position: static; display: inline-block; border-radius: var(--r-
 html[data-fullscreen="true"] .fs-exit { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 10px; border-radius: var(--r-pill); border: 1px solid var(--line); background: #0f140fcc; color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; }
 html[data-fullscreen="true"] .fs-exit span { display: none; }
 @media (min-width: 560px) { html[data-fullscreen="true"] .fs-exit span { display: inline; } }
-html[data-fullscreen="true"] .app { width: 100% !important; max-width: none !important; height: var(--sh) !important; max-height: none !important; border: 0 !important; border-radius: 0 !important;
+html[data-fullscreen="true"] .app { width: 100% !important; max-width: none !important; height: 100% !important; max-height: none !important; border: 0 !important; border-radius: 0 !important;
   display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 html[data-fullscreen="true"] .app > .topbar { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; overflow: hidden;
   padding: max(2px, var(--safe-t)) calc(8px + var(--safe-r)) 2px calc(8px + var(--safe-l)); background: rgba(15, 20, 15, .72); border-bottom: 1px solid #ffffff14; position: relative; }
@@ -1197,3 +1198,16 @@ html, body { overflow: hidden; position: fixed; inset: 0; width: 100%; overscrol
 #root .sc-ico { font-size: 36px; }
 #root .sc-desc { display: none; }
 @media (max-height: 420px) { #root .sc-ico { font-size: 30px; min-height: 36px; } }
+
+html, body, #root { margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden; }
+#root .app-shell { width: 100%; height: 100%; min-height: 0; max-height: none; overflow: hidden; }
+#root .app-shell:has(.map-screen) { overflow: visible; }
+#root .app > .content.map-screen { position: static; grid-column: 2; grid-row: 2; width: 100%; height: 100%; min-width: 0; min-height: 0; padding: 0; overflow: visible; }
+#root .app > .content.map-screen > .wm.map-viewport { position: fixed; top: 48px; left: 72px; right: 0; bottom: 0; z-index: 2; width: auto; height: auto; min-width: 0; min-height: 0; max-width: none; margin: 0; overflow: hidden; }
+#root .app > .content.map-screen .wm-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.entry { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; overflow: hidden; }
+.entry-backdrop { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+@media (orientation: portrait) and (max-width: 900px) {
+  .entry { width: 100dvh; height: 100dvw; }
+  .entry-backdrop { width: 100%; height: 100%; }
+}

@@ -210,7 +210,7 @@ export function AppShell() {
 
   return (
     <div
-      className="app"
+      className="app app-shell"
       data-fullscreen={isFs ? 'true' : 'false'}
     >
       <TopBar />
@@ -218,7 +218,7 @@ export function AppShell() {
         <ExpeditionScreen />
       ) : (
         <>
-          <main className={`content ${tab === 'map' ? 'map' : ''}`}>
+          <main className={`content ${tab === 'map' ? 'map map-screen' : ''}`}>
             {tab === 'idle' && <IdleScreen />}
             {tab === 'base' && <BaseScreen />}
             {tab === 'map' && <MapScreen />}

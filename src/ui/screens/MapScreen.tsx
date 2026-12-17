@@ -729,7 +729,7 @@ function MapScreenInner() {
   const report = world.report;
 
   return (
-    <div className="wm" ref={wrap}>
+    <div className="wm map-viewport" ref={wrap}>
       <canvas ref={cv} className="wm-canvas" />
       <div className="wm-tip" ref={tipEl} />
       <div className="wm-tools">
