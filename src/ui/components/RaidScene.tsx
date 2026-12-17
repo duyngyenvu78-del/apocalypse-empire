@@ -43,9 +43,9 @@ const TOP = 88, TOP_BOSS = 118; // chừa chỗ HUD phía trên canvas (px CSS)
 const rgba = (rgb: string, a: number) => `rgba(${rgb},${a})`;
 
 /** Trận Canvas nhìn từ trên xuống: tự nhắm bắn/chém, joystick nổi (nửa màn hình) hoặc WASD, mở tủ, vượt ải → nhận quà → Trùm cuối. */
-export function RaidScene({ loc, items, onEnd }: { loc: RaidKind; items: string[]; onEnd: () => void }) {
+export function RaidScene({ loc, locationName, items, onEnd }: { loc: RaidKind; locationName: string; items: string[]; onEnd: () => void }) {
   const cv = useRef<HTMLCanvasElement>(null);
-  const ctl = useRef<{ use: (id: string) => void; choose: (c: 'next' | 'leave' | 'stay') => void; retreat: () => void }>({ use: () => {}, choose: () => {}, retreat: () => {} });
+  const ctl = useRef<{ use: (id: string) => void; attack: () => void; choose: (c: 'next' | 'leave' | 'stay') => void; retreat: () => void }>({ use: () => {}, attack: () => {}, choose: () => {}, retreat: () => {} });
   const act = useActions();
   const [hud, setHud] = useState<Hud | null>(null);
   const [choice, setChoice] = useState<'room' | 'boss' | 'flee' | null>(null);
@@ -306,6 +306,7 @@ export function RaidScene({ loc, items, onEnd }: { loc: RaidKind; items: string[
       left[id]!--; used[id] = (used[id] ?? 0) + 1;
     };
     ctl.current.use = useItem;
+    ctl.current.attack = () => { if (!paused && !finished && !chest) { P.cd = 0; fire(); } };
     ctl.current.retreat = () => { if (paused || finished || chest) return; paused = true; setChoice('flee'); };
     ctl.current.choose = (c) => {
       if (c === 'stay') { paused = false; setChoice(null); return; }
@@ -699,23 +700,13 @@ export function RaidScene({ loc, items, onEnd }: { loc: RaidKind; items: string[
   return (
     <div className="raid-scene">
       <canvas ref={cv} style={{ width: '100%', height: '100%', display: 'block', touchAction: 'none' }} />
+      <div className="raid-location"><b>{locationName}</b><button className="raid-retreat" aria-label="Rời địa điểm" title="Rời địa điểm" onClick={() => ctl.current.retreat()}>⏏ Rời</button></div>
       {hud && (
         <>
           <div className="raid-hud">
-            <div className="raid-stage">
-              <b>{kind.icon} {kind.label} · {hud.boss ? 'Ải cuối: TRÙM' : `Ải ${hud.stage + 1}/${hud.stages}`}</b>
-              <span className="muted small">{hud.room}</span>
-              <div className="raid-segs" aria-label="Tiến độ ải">
-                {Array.from({ length: hud.stages + 1 }, (_, i) => <i key={i} className={`${i < hud.stage || (i === hud.stage && hud.cleared) ? 'done' : i === hud.stage ? 'cur' : ''} ${i === hud.stages ? 'boss' : ''}`}>{i === hud.stages ? '👑' : i + 1}</i>)}
-              </div>
-            </div>
-            <div className="raid-row">
-              <div style={{ flex: 1 }}>
-                <div className="raid-bar"><i style={{ width: `${(hud.hp / hud.max) * 100}%` }} /><span>❤️ {hud.hp}/{hud.max}</span></div>
-                <div className="small">🧟 {hud.left} · 🪙 {hud.gold}</div>
-              </div>
-              <div className="small" style={{ textAlign: 'right' }}>🎒 {hud.carried || '—'}<br />✅ {hud.banked || '—'}</div>
-            </div>
+            <div className="raid-stage-badge">{kind.icon} Ải {hud.stage + 1}/{hud.stages} · 🧟 {hud.left}{hud.boss ? ' · TRÙM' : ''}</div>
+            <div className="raid-bar"><i style={{ width: `${(hud.hp / hud.max) * 100}%` }} /><span>❤️ {hud.hp}/{hud.max}</span></div>
+            <div className="raid-resources"><span>🪙 {hud.gold}</span><span>🎒 {hud.carried || '—'}</span><span>✅ {hud.banked || '—'}</span></div>
             {hud.boss && (
               <div className={`raid-boss ${hud.boss.enraged ? 'rage' : ''}`}>
                 <div className="raid-boss-bar"><i style={{ width: `${bossPct}%` }} /><span>👹 {hud.boss.name}{hud.boss.enraged ? ' · NỔI GIẬN' : ''} · {hud.boss.hp}/{hud.boss.max}</span></div>
@@ -725,14 +716,14 @@ export function RaidScene({ loc, items, onEnd }: { loc: RaidKind; items: string[
           {hud.banner && <div className="raid-banner">{hud.banner.split('\n').map((l, i) => <div key={i} className={i ? 'sub' : ''}>{l}</div>)}</div>}
           {hud.gift && <div className="raid-gift">{hud.gift}</div>}
           {hud.prompt && <div className="raid-prompt">{hud.prompt}</div>}
-          <button className="raid-retreat" aria-label="Rút lui" onClick={() => ctl.current.retreat()}>⏏ Rút</button>
-          <div className="raid-items" style={{ ...side, bottom: 16 }}>
+          <div className="raid-items" style={{ ...side, bottom: 86 }}>
             {hud.items.map((it) => (
               <button key={it.id} disabled={it.n <= 0} style={{ width: bs, height: bs }} onPointerDown={(e) => { e.preventDefault(); ctl.current.use(it.id); }}>
                 <span style={{ fontSize: bs * 0.5 }}>{getWeapon(it.id).icon}</span><b>{it.n}</b>
               </button>
             ))}
           </div>
+          <button className="raid-attack" aria-label="Tấn công" title="Tấn công" onPointerDown={(e) => { e.preventDefault(); ctl.current.attack(); }}>🔪</button>
         </>
       )}
       {choice && (

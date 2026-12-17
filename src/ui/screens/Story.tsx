@@ -54,7 +54,7 @@ export function Story({ onStart, replay = false }: { onStart: () => void; replay
       <div className="story-foot">
         <div className="story-dots" aria-hidden>{STORY_SCENES.map((_, i) => <i key={i} className={i === scene ? 'on' : i < scene ? 'past' : ''} />)}</div>
         {scene === LAST ? (
-          <button className="btn primary enter-btn" disabled={!done} data-sfx="start" onClick={(e) => { e.stopPropagation(); enterFullscreenLandscape(); onStart(); }}>BẮT ĐẦU HÀNH TRÌNH</button>
+          <button className="btn primary enter-btn" disabled={!done} data-sfx="start" onClick={(e) => { e.stopPropagation(); if (!replay) enterFullscreenLandscape(); onStart(); }}>{replay ? 'ĐÓNG CỐT TRUYỆN' : 'BẮT ĐẦU HÀNH TRÌNH'}</button>
         ) : (
           <button className="btn story-next" onClick={(e) => { e.stopPropagation(); next(); }}>Tiếp tục ›</button>
         )}

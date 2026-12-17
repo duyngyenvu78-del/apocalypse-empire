@@ -69,7 +69,7 @@ interface Beam { kind: 'bolt' | 'flame' | 'spikes'; x0: number; y0: number; x1: 
 interface Fx { x: number; y: number; vx: number; vy: number; ttl: number; max: number; smoke: boolean; col: string }
 interface Floater { x: number; y: number; text: string; color: string; size: number; ttl: number }
 
-/** Vị trí 10 ô máy quanh rào (tỉ lệ trên cạnh rào). */
+/** Vị trí 12 ô máy quanh rào (tỉ lệ trên cạnh rào); ô giữa mỗi cạnh lần lượt là 1, 4, 7, 10. */
 
 const MIN_W = 360;
 const MIN_H = 320;

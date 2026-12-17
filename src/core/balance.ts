@@ -175,7 +175,7 @@ export const BALANCE = {
 
   /** Máy móc tự động */
   machines: {
-    slotsInitial: 3,
+    slotsInitial: 4,
     slotsMax: 12, // 4 cạnh × 3 ô
     sideSlots: 3,
     slotCost: [200, 350, 600, 1000, 1500, 2200, 3000, 4000, 5200], // vàng mở ô thứ 4, 5, ... (3 ô đầu miễn phí)

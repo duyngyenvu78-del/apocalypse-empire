@@ -1,4 +1,5 @@
 import type { AdPlacement } from '@/core/types';
+import { CHEST_AD_DURATION_SEC } from '@/systems/ads';
 import type { AdResult, AdService } from './AdService';
 
 export interface AdRequest {
@@ -9,7 +10,7 @@ export interface AdRequest {
 
 type Listener = () => void;
 
-/** Quảng cáo mô phỏng: phát một yêu cầu cho <AdOverlay/> hiển thị đếm ngược 3 giây. */
+/** Quảng cáo mô phỏng: rương sinh tồn chờ 5 giây, các vị trí khác dùng thời lượng mặc định. */
 export class MockAdService implements AdService {
   private current: AdRequest | null = null;
   private listeners = new Set<Listener>();
@@ -21,7 +22,7 @@ export class MockAdService implements AdService {
     return new Promise((resolve) => {
       this.current = {
         placement,
-        durationSec: this.durationSec,
+        durationSec: placement === 'chest' ? CHEST_AD_DURATION_SEC : this.durationSec,
         resolve: (r) => {
           this.current = null;
           this.emit();

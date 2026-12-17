@@ -11,6 +11,8 @@ import { SilhouetteArt } from '../components/SilhouetteArt';
 import { GAME_TAGLINE } from '@/data/story';
 import { useGameStore } from '@/store/gameStore';
 import { Character3D } from '../components/Character3D';
+import { CharacterCanvas } from '../components/CharacterCanvas';
+import { appearanceOf } from '@/systems/appearance';
 import { enterFullscreenLandscape } from '../format';
 
 const INTRO_KEY = 'apocalypse-empire.introSeen';
@@ -118,6 +120,7 @@ function Login({ recovery, onDone }: { recovery: boolean; onDone: () => void }) 
 /** Cổng vào game: Chạm để bắt đầu → (lần đầu) mở đầu → đăng nhập (tự bỏ qua nếu đã có phiên) → game. */
 export function EntryGate({ children }: { children: ReactNode }) {
   const [stage, setStage] = useState<Stage>('tap');
+  const [posterStory, setPosterStory] = useState(false);
   const [recovery, setRecovery] = useState(false);
   const [fromIntro, setFromIntro] = useState(false);
   const introOpen = useUiStore((s) => s.introOpen);
@@ -168,13 +171,26 @@ export function EntryGate({ children }: { children: ReactNode }) {
 
   useEffect(() => { if (stage === 'game' && cloudEnabled) return startAutosync(); }, [stage]);
 
+  if (posterStory) return <Story replay onStart={() => setPosterStory(false)} />;
   if (stage === 'tap') {
     return (
-      <div className="gate tap entry">
+      <div className="gate tap entry entry-poster">
         <SilhouetteArt kind="entry" className="entry-art" />
-        <h1 className="gate-title">APOCALYPSE<br />EMPIRE</h1>
-        <p className="entry-tag">{GAME_TAGLINE}</p>
-        <button className="btn primary enter-btn" onClick={() => { enterFullscreenLandscape(); initAudioOnFirstGesture(); if (localStorage.getItem(INTRO_KEY)) void proceed(); else setStage('intro'); }}>Bắt đầu sinh tồn</button>
+        <div className="entry-copy">
+          <div className="entry-emblem" aria-hidden="true">AE</div>
+          <h1 className="gate-title">APOCALYPSE<br />EMPIRE</h1>
+          <p className="entry-tag">{GAME_TAGLINE}</p>
+          <div className="entry-actions">
+            <button className="btn primary enter-btn" onClick={() => { enterFullscreenLandscape(); initAudioOnFirstGesture(); if (localStorage.getItem(INTRO_KEY)) void proceed(); else setStage('intro'); }}>VÀO TRẠI SINH TỒN</button>
+            <div className="entry-secondary">
+              <button className="btn" onClick={() => setPosterStory(true)}>Cốt truyện</button>
+              <button className="btn" onClick={() => setStage('login')}>Tài khoản</button>
+            </div>
+          </div>
+        </div>
+        <div className="entry-survivor" aria-hidden="true">
+          <CharacterCanvas A={appearanceOf(useGameStore.getState().game)} className="entry-person" />
+        </div>
       </div>
     );
   }

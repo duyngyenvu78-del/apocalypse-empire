@@ -12,6 +12,8 @@ import { adsUsedToday, dayKeyOf } from './clock';
 
 const todayKey = (now?: number): string => dayKeyOf(now); // lazy: tránh TDZ do import vòng clock ↔ ads
 
+export const CHEST_AD_DURATION_SEC = 5;
+
 /** Trạng thái Rương sinh tồn: lượt còn lại hôm nay và thời gian chờ (ms). */
 export function chestStatus(s: GameState, now = Date.now()): { left: number; waitMs: number } {
   const c = s.freeChest ?? DEFAULT_FREE_CHEST;

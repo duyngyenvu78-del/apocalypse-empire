@@ -404,6 +404,8 @@ export interface GameState {
   seenPrologue: boolean;
   /** Đã xem/bỏ qua hướng dẫn spotlight (save cũ mặc định true). */
   seenTutorial: boolean;
+  /** Nhật ký sự kiện sinh tồn: đã xem, sự kiện đang chờ và ngày cuối đã kể. */
+  storyEvents: { seen: string[]; pending: string; daySeen: number };
   /** Cài đặt đồ họa/điều khiển/giao diện (âm thanh nằm riêng ở audio.ts). */
   settings: Settings;
   /** Quan hệ với các ngôi nhà người sống sót / người chơi khác trên bản đồ (khóa = id nhà). */

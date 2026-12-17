@@ -28,6 +28,7 @@ import { Avatar } from '../components/Avatar';
 import { Icon, type IconName } from '../components/Icon';
 import { ChatFab } from '../components/ChatPanel';
 import { NightReportModal } from '../components/NightReportModal';
+import { StoryEvents } from '../components/StoryEvents';
 import { ProfileModal } from '../components/ProfileModal';
 import { SettingsModal } from '../components/SettingsModal';
 import { DaySplash } from '../components/DaySplash';
@@ -246,6 +247,7 @@ export function AppShell() {
       <ChestReveal />
       <NightReportModal />
       <DaySplash />
+      <StoryEvents />
       <LevelUpOverlay />
       <CharacterModal />
       <Toasts />

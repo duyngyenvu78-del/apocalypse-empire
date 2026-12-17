@@ -1,11 +1,12 @@
 import { create } from 'zustand';
 import { persist, type PersistStorage } from 'zustand/middleware';
-import type { Result } from '@/core/result';
-import { BALANCE, FRAGMENT_DROP, IDLE, maxHpOf, type ChestId } from '@/core/balance';
+import { fail, ok, type Result } from '@/core/result';
+import { BALANCE, FRAGMENT_DROP, IDLE, fenceSideMaxOf, maxHpOf, type ChestId } from '@/core/balance';
 import { getWeapon } from '@/data/weapons';
 import { addResources, createInitialState, migrateGame } from '@/core/stateUtils';
 import type { AdPlacement, BuildingId, CropId, Gender, GameState, LocationId, MachineKind, ResourceId, Settings, WearSlot } from '@/core/types';
 import type { ShopOffer } from '@/data/shop';
+import { STORY_CHOICES } from '@/data/story';
 import { playSfx, weaponSfx, type Sfx } from '@/audio/audio';
 import { allianceService, chatService, leaderboardService, paymentService, saveStorage, showRewardedAd, territoryService } from '@/services';
 import { SAVE_KEY, flushSave, setSaveNotifier, setSaveQuiet } from '@/services/storage/localStorageAdapter';
@@ -117,6 +118,8 @@ interface GameActions {
   claimObjective: () => void;
   dismissOnboarding: () => void;
   markPrologueSeen: () => void;
+  queueStoryEvent: (id: string) => void;
+  resolveStoryEvent: (id: string, choiceId: string) => void;
   /** Kết thúc hướng dẫn: luôn đặt seenTutorial; chỉ hoàn thành lần đầu mới tặng vàng. */
   finishTutorial: (completed: boolean) => void;
   buildMachine: (kind: MachineKind, slot: number) => void;
@@ -432,6 +435,31 @@ export const useGameStore = create<GameStore>()(
         sweep: (k) => void apply((g) => sweepRaid(g, k), 'gold'),
         claimObjective: () => void (apply(claimObjective) && playSfx('gold')),
         markPrologueSeen: () => { if (!get().game.seenPrologue) set({ game: { ...get().game, seenPrologue: true } }); },
+        queueStoryEvent: (id) => {
+          const g = get().game;
+          if (g.storyEvents.pending || g.storyEvents.seen.includes(id)) return;
+          set({ game: { ...g, storyEvents: { ...g.storyEvents, pending: id } } });
+          flushSave();
+        },
+        resolveStoryEvent: (id, choiceId) => void apply((g) => {
+          if (g.storyEvents.pending !== id) return fail('Sự kiện này không còn chờ xử lý.');
+          const choice = STORY_CHOICES.find((x) => x.id === choiceId);
+          if (!choice) return fail('Lựa chọn không hợp lệ.');
+          if (Object.entries(choice.cost).some(([resource, amount]) => g.resources[resource as ResourceId] < (amount ?? 0))) return fail('Không đủ vật phẩm để thực hiện lựa chọn này.');
+          const resources = addResources(addResources(g.resources, choice.cost, -1), choice.reward);
+          const sideMax = fenceSideMaxOf(g.day, g.fenceLv);
+          const fenceSides = choice.fenceRepairPct > 0
+            ? g.fenceSides.map((hp) => Math.min(sideMax, hp + sideMax * choice.fenceRepairPct))
+            : g.fenceSides;
+          const daySeen = id.startsWith('day:') ? Math.max(g.storyEvents.daySeen, Number(id.slice(4)) || 1) : g.storyEvents.daySeen;
+          return ok({
+            ...g,
+            resources,
+            gold: g.gold + choice.gold,
+            fenceSides,
+            storyEvents: { seen: [...new Set([...g.storyEvents.seen, id])], pending: '', daySeen },
+          }, `📖 ${choice.label}: ${choice.consequence}`);
+        }, 'confirm'),
         finishTutorial: (completed) => {
           const g = get().game;
           if (!g.seenTutorial) {

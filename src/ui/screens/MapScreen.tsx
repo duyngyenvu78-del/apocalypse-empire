@@ -32,6 +32,7 @@ import type { WorldState } from '@/core/types';
 import { getDpr, localSize, mapClientPoint } from '../format';
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const HOME_NEIGHBOR_RADIUS = 14;
 
 interface View { cx: number; cy: number; zoom: number; vx: number; vy: number }
 const MINI = 112;
@@ -78,7 +79,7 @@ function MapScreenInner() {
   const wrap = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
   const mini = useRef<HTMLCanvasElement>(null);
-  const view = useRef<View>({ cx: WORLD.home.x + 0.5, cy: WORLD.home.y + 0.5, zoom: BALANCE.mapFx.zoomStart, vx: 0, vy: 0 });
+  const view = useRef<View>({ cx: WORLD.home.x + 0.5, cy: WORLD.home.y + 0.5, zoom: 16, vx: 0, vy: 0 });
   const live = useRef<Live>(null!);
   const heroA = useGame((g) => g);
   const A = appearanceOf(heroA), ofId = A.outfitId;
@@ -159,6 +160,8 @@ function MapScreenInner() {
     const canvas = cv.current!, box = wrap.current!, ctx = canvas.getContext('2d')!, mc = mini.current!, mctx = mc.getContext('2d')!, tip = tipEl.current!;
     const v = view.current, FX = BALANCE.mapFx, CH = FX.chunk, CPX = FX.chunkPx, CELLS = WORLD.cols * WORLD.rows;
     let w = 1, h = 1, raf = 0, need = true, lastDraw = 0, goal: { x: number; y: number } | null = null;
+    let introAt = performance.now();
+    const introZoom = Math.min(FX.zoomStart, 20);
     /** Vị trí đội (ô, tâm ô) do draw() cập nhật: camera bám theo. */
     let partyPt: { x: number; y: number } | null = null;
     /** Phím WASD / mũi tên: lái camera + tâm ngắm (Enter/Space/E để chọn thứ dưới tâm). */
@@ -180,7 +183,7 @@ function MapScreenInner() {
       v.zoom = Math.max(FX.zoomMin, Math.min(FX.zoomMax, v.zoom));
       const hw = w / 2 / v.zoom, hh = h / 2 / v.zoom;
       v.cx = hw * 2 >= WORLD.cols ? WORLD.cols / 2 : Math.max(hw, Math.min(WORLD.cols - hw, v.cx));
-      v.cy = hh * 2 >= WORLD.rows ? WORLD.rows / 2 : Math.max(hh, Math.min(WORLD.rows - hh, v.cy));
+      v.cy = hh * 2 >= WORLD.rows ? WORLD.home.y + 0.5 : Math.max(hh, Math.min(Math.max(WORLD.rows - hh, WORLD.home.y + 0.5), v.cy));
     };
     const toScreen = (x: number, y: number) => [(x - v.cx) * v.zoom + w / 2, (y - v.cy) * v.zoom + h / 2] as const;
     const toWorld = (sx: number, sy: number) => [(sx - w / 2) / v.zoom + v.cx, (sy - h / 2) / v.zoom + v.cy] as const;
@@ -448,8 +451,9 @@ function MapScreenInner() {
       for (const { h: hs, rel } of L.houses) {
         if (hs.x < x0 - 2 || hs.x > x1 + 1 || hs.y < y0 - 3 || hs.y > y1 + 1) continue;
         const hi = idx(hs.x, hs.y);
-        if (!sig.has(hi) && !seen.has(hi)) continue;
-        if (!seen.has(hi)) { badge(hs.x, hs.y, '?', '#8a93a0', hs.id === L.selHouse, true); continue; }
+        const nearHome = Math.hypot(hs.x - WORLD.home.x, hs.y - WORLD.home.y) <= HOME_NEIGHBOR_RADIUS;
+        if (!sig.has(hi) && !seen.has(hi) && !nearHome) continue;
+        if (!seen.has(hi) && !nearHome) { badge(hs.x, hs.y, '?', '#8a93a0', hs.id === L.selHouse, true); continue; }
         const [sx, sy] = toScreen(hs.x + 0.5, hs.y + 0.5), s = Math.max(8, z * 0.42), selH = hs.id === L.selHouse;
         const col = rel === 'welcome' ? '#9be58a' : rel === 'friendly' ? '#ffd25a' : '#9aa7b8', dark = 1 - light0;
         shadow(sx, sy, s * 0.9);
@@ -493,8 +497,11 @@ function MapScreenInner() {
       }
       // nhà
       const home = WORLD.home, [hx, hy] = toScreen(home.x + 0.5, home.y + 0.5), pulse = 0.5 + 0.5 * Math.sin(t / 380);
-      const g = ctx.createRadialGradient(hx, hy, 0, hx, hy, z * (1.1 + pulse * 0.5));
-      g.addColorStop(0, 'rgba(255,225,120,.9)'); g.addColorStop(1, 'rgba(255,225,120,0)');
+      const aura = ctx.createRadialGradient(hx, hy, 0, hx, hy, z * (5.5 + pulse));
+      aura.addColorStop(0, 'rgba(255,225,120,.22)'); aura.addColorStop(0.35, 'rgba(255,205,100,.12)'); aura.addColorStop(1, 'rgba(255,205,100,0)');
+      ctx.fillStyle = aura; ctx.fillRect(hx - z * 7, hy - z * 7, z * 14, z * 14);
+      const g = ctx.createRadialGradient(hx, hy, 0, hx, hy, z * (1.4 + pulse * 0.5));
+      g.addColorStop(0, 'rgba(255,235,150,.95)'); g.addColorStop(1, 'rgba(255,225,120,0)');
       ctx.fillStyle = g; ctx.fillRect(hx - z * 2, hy - z * 2, z * 4, z * 4);
       badge(home.x, home.y, '🏠', '#ffd25a', false);
       // đội đang đi (có đồng đội nối đuôi theo lộ trình)
@@ -553,6 +560,12 @@ function MapScreenInner() {
       if (canvas.width <= 1 && box.clientWidth > 1) fit();
       const L = live.current, dt = Math.min(50, t - lastT || 16); lastT = t;
       let moving = ptr.size > 0 || ripples.length > 0 || !!L.world.march || !isAtHome(L.world);
+      if (introAt > 0) {
+        const p = Math.min(1, (t - introAt) / 1100), eased = p * p * (3 - 2 * p);
+        v.zoom = 16 + (introZoom - 16) * eased;
+        if (p >= 1) introAt = 0;
+        clamp(); moving = true;
+      }
       if (Math.abs(v.vx) + Math.abs(v.vy) > 0.0005 && ptr.size === 0) { v.cx += v.vx * dt; v.cy += v.vy * dt; const k = Math.pow(FX.friction, dt); v.vx *= k; v.vy *= k; clamp(); moving = true; }
       // WASD / mũi tên: tăng tốc mượt, thả phím thì giảm tốc dần
       const kx = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0), ky = (keys.has('d') ? 1 : 0) - (keys.has('u') ? 1 : 0);
@@ -599,7 +612,7 @@ function MapScreenInner() {
       const L = live.current, reach = Math.max(0.7, 22 / v.zoom);
       if (Math.hypot(wx - WORLD.home.x - 0.5, wy - WORLD.home.y - 0.5) < reach) return { home: true as const };
       let hb: HouseDef | null = null, hd = reach;
-      for (const { h: q } of L.houses) { const d = Math.hypot(wx - q.x - 0.5, wy - q.y - 0.5); if (d < hd && sig.has(idx(q.x, q.y))) { hb = q; hd = d; } }
+      for (const { h: q } of L.houses) { const d = Math.hypot(wx - q.x - 0.5, wy - q.y - 0.5); if (d < hd && (sig.has(idx(q.x, q.y)) || Math.hypot(q.x - WORLD.home.x, q.y - WORLD.home.y) <= HOME_NEIGHBOR_RADIUS)) { hb = q; hd = d; } }
       if (hb) return { house: hb };
       let best: Poi | null = null, bd = reach;
       for (const q of L.pois) { const d = Math.hypot(wx - q.x - 0.5, wy - q.y - 0.5); if (d < bd && sig.has(idx(q.x, q.y))) { best = q; bd = d; } }
@@ -765,7 +778,7 @@ function MapScreenInner() {
         />
       )}
       {selHouseDef && !sel && !cell && !report && !march && (
-        <HouseSheet h={selHouseDef} explored={isExplored(world, selHouseDef.x, selHouseDef.y)} rel={relationOf(heroA, selHouseDef)} from={partyOf(world)} energy={energy}
+        <HouseSheet h={selHouseDef} explored={isExplored(world, selHouseDef.x, selHouseDef.y) || Math.hypot(selHouseDef.x - WORLD.home.x, selHouseDef.y - WORLD.home.y) <= HOME_NEIGHBOR_RADIUS} rel={relationOf(heroA, selHouseDef)} from={partyOf(world)} energy={energy}
           onKnock={() => { setVisit(selHouseDef); setSelHouse(null); }} onGo={() => { act.walkTo(selHouseDef.x, selHouseDef.y); setSelHouse(null); setFollow(true); }} onClose={() => setSelHouse(null)} />
       )}
       {expOpen && <ExpeditionModal onClose={() => setExpOpen(false)} />}
@@ -780,7 +793,7 @@ function MapScreenInner() {
 
       {scene && report && <PoiScene poi={scene.poi} report={report} squad={scene.squad} onLeave={() => { setScene(null); act.dismissReport(); }} />}
       {raid && raid.items === null && <RaidPrep poi={raid.poi} onCancel={() => setRaid(null)} onStart={(items) => setRaid({ poi: raid.poi, items })} />}
-      {raid && raid.items && <RaidScene loc={raid.poi.kind as RaidKind} items={raid.items} onEnd={() => { setRaid(null); setSelId(null); }} />}
+      {raid && raid.items && <RaidScene loc={raid.poi.kind as RaidKind} locationName={raid.poi.name} items={raid.items} onEnd={() => { setRaid(null); setSelId(null); }} />}
       {pick && <SquadPicker poi={pick} onCancel={() => setPick(null)} onGo={(ids) => { act.startTrip(pick, ids); setPick(null); setSelId(null); }} />}
 
       {report && !scene && (

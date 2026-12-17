@@ -20,7 +20,7 @@ import type { LeaderboardEntry } from '@/services/remote/types';
  *  6 – thêm territory (đóng góp tuần cho điểm chiến lược); save cũ lấy mặc định.
  *  7 – ngày sinh tồn = ngày thật (dayKey/weekKey/adsDate), chu kỳ ngày-đêm (cycle), rào (fenceHp), cây lớn theo giây (plots.grown).
  *      Save cũ: giữ `day` làm điểm bắt đầu, đặt dayKey/weekKey hôm nay, reset trạng thái nhận hôm nay.
- *  8 – thêm onboarding (mục tiêu người mới), stats.plants/trips/nights; 3 ô máy miễn phí mở sẵn (1, 4, 7).
+ *  8 – thêm onboarding (mục tiêu người mới), stats.plants/trips/nights; ô máy miễn phí mở sẵn.
  *  9 – thêm allianceShop (chợ Liên minh: điểm đã tiêu + lượt mua tuần); save cũ lấy mặc định.
  * 10 – ngày tính theo GAME_TIMEZONE (giờ VN); profile.createdAt (ngày bắt đầu chơi), save cũ lấy mặc định = hôm nay.
  * 11 – thêm survivors (dân sống sót); save cũ lấy mặc định.
@@ -33,15 +33,17 @@ import type { LeaderboardEntry } from '@/services/remote/types';
  * 18 – profile.gender/hairStyle (giới tính + kiểu tóc); equipped có thể rỗng (tay không); save cũ mặc định Nam, tóc 0.
  * 19 – thêm houses (thiện cảm, quyền vào nhà, lịch sử tin nhắn từng ngôi nhà người sống sót); save cũ lấy mặc định {}.
  * 20 – thêm camp (hộp tiếp tế + thám hiểm hẹn giờ); save cũ có sẵn 1 hộp.
+ * 21 – mở sẵn 4 ô máy, mỗi cạnh rào một ô (1, 4, 7, 10).
+ * 22 – thêm nhật ký sự kiện trại và lựa chọn tình huống; save cũ không phát lại sự kiện đã qua.
  * Đổi cấu trúc save: tăng số này và bổ sung bước vào migrateGame().
  * Đây là MỘT nguồn phiên bản duy nhất: chỉ createInitialState/migrateGame ghi `game.version`; lớp lưu trữ đọc lại từ đó.
  */
-export const SAVE_VERSION = 20;
+export const SAVE_VERSION = 22;
 
 export const DEFAULT_SETTINGS: Settings = { quality: 'auto', reduceMotion: false, leftHand: false, btnSize: 'md', autoAim: true, fontSize: 'md', hints: true };
 
-/** 3 ô máy miễn phí mở sẵn: giữa cạnh trên, phải, dưới (mỗi cạnh một ô để có phòng thủ nhiều hướng). */
-export const FREE_SLOTS = [1, 4, 7];
+/** 4 ô máy miễn phí mở sẵn: giữa mỗi cạnh rào (trên, phải, dưới, trái). */
+export const FREE_SLOTS = [1, 4, 7, 10];
 
 export const emptyGear = (): GameState['gear'] => ({ slots: { helmet: '', armor: '', boots: '', accessory: '', sidearm: '' }, lv: {}, dur: {} });
 export const emptyBuildings = (): GameState['buildings'] => ({ levels: {}, queue: null });
@@ -93,6 +95,7 @@ export function createInitialState(): GameState {
     onboarding: { claimed: 0, dismissed: false },
     seenPrologue: false,
     seenTutorial: false,
+    storyEvents: { seen: [], pending: '', daySeen: 1 },
     settings: { ...DEFAULT_SETTINGS },
     allianceShop: { weekKey: weekKeyOf(), spent: 0, bought: {} },
     survivors: { count: BALANCE.survivors.start, workers: 0, guards: 0 },
@@ -135,6 +138,16 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     version: SAVE_VERSION,
     seenPrologue: old.seenPrologue ?? true,
     seenTutorial: old.seenTutorial ?? true,
+    storyEvents: {
+      seen: Array.isArray(old.storyEvents?.seen)
+        ? [...new Set(old.storyEvents.seen.filter((id): id is string => typeof id === 'string'))]
+        : [
+            ...Object.entries(old.buildings?.levels ?? {}).filter(([, lv]) => Number.isFinite(lv) && (lv ?? 0) > 0).map(([id]) => `building:${id}`),
+            ...Object.keys(old.houses ?? {}).map((id) => `neighbor:${id}`),
+          ],
+      pending: typeof old.storyEvents?.pending === 'string' ? old.storyEvents.pending : '',
+      daySeen: Number.isInteger(old.storyEvents?.daySeen) ? Math.max(1, old.storyEvents!.daySeen) : Math.max(1, old.day ?? 1),
+    },
     settings: { ...DEFAULT_SETTINGS, ...old.settings },
     profile: {
       ...d.profile, ...old.profile, createdAt: old.profile?.createdAt ?? Date.now(),
@@ -318,8 +331,8 @@ function migrateMachines(m: Partial<GameState['machines']> | undefined): GameSta
   const list = m?.list ?? [];
   const open = new Set<number>(m?.open ?? Array.from({ length: m?.slots ?? 0 }, (_, i) => i));
   for (const x of list) open.add(x.slot);
-  // Đảm bảo luôn có đủ ô miễn phí đã mở (save cũ chưa chọn ô nào sẽ thấy toàn 🔒).
-  for (const i of FREE_SLOTS) if (open.size < BALANCE.machines.slotsInitial) open.add(i);
+  // Save cũ cũng được mở đủ một ô miễn phí trên mỗi cạnh rào.
+  for (const i of FREE_SLOTS) open.add(i);
   for (let i = 0; open.size < BALANCE.machines.slotsInitial && i < BALANCE.machines.slotsMax; i++) open.add(i);
   const arr = [...open].filter((i) => i >= 0 && i < BALANCE.machines.slotsMax).sort((a, b) => a - b);
   return { slots: arr.length, open: arr, list, stock: (m?.stock ?? []).map((x) => ({ ...x, upgrade: null })) };

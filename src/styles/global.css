@@ -168,6 +168,8 @@ button.plot { color: inherit; }
 @keyframes pop { from { opacity: 0; transform: translateY(-8px); } }
 .ad-screen { position: absolute; inset: 0; z-index: 100; background: #08080c; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 24px; }
 .ad-fake { width: 85%; aspect-ratio: 16/10; border-radius: var(--r-lg); background: linear-gradient(135deg, #5a2fa0, #1f6fb8); display: grid; place-items: center; font-size: 56px; }
+.ad-progress { width: min(85%, 420px); height: 8px; overflow: hidden; border-radius: var(--r-pill); background: #ffffff22; }
+.ad-progress > i { display: block; width: 100%; height: 100%; transform-origin: left center; border-radius: inherit; background: var(--accent); transition: transform .1s linear; }
 .ad-x { position: absolute; top: 14px; right: 14px; }
 .empty { text-align: center; color: var(--muted); padding: 18px 0; font-size: 13px; }
 
@@ -504,11 +506,19 @@ html[data-gfx='medium'] .inv-stats, html[data-gfx='low'] .inv-stats { background
 [data-motion='reduce'] .levelup-rays, [data-motion='reduce'] .levelup-card { animation: none; }
 
 /* Chế độ Tiêu diệt Zombie */
-.raid-scene { position: absolute; inset: 0; z-index: 60; background: #0c110c; user-select: none; -webkit-user-select: none; }
-.raid-hud { position: absolute; top: 6px; left: 8px; right: 8px; display: flex; gap: 10px; align-items: flex-start; pointer-events: none; text-shadow: 0 1px 2px #000; }
+.raid-scene { position: absolute; inset: 0; z-index: 60; background: radial-gradient(ellipse at 50% 40%, #20291d 0%, #0c110c 78%); user-select: none; -webkit-user-select: none; }
+.raid-location { position: absolute; z-index: 4; top: 5px; left: 8px; right: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 30px; pointer-events: none; text-shadow: 0 1px 3px #000; }
+.raid-location > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.raid-location .raid-retreat { pointer-events: auto; }
+.raid-hud { position: absolute; top: 39px; left: 8px; width: min(280px, 44vw); display: grid; gap: 4px; align-items: start; pointer-events: none; text-shadow: 0 1px 2px #000; }
+.raid-stage-badge { justify-self: start; padding: 3px 8px; border: 1px solid #ffffff35; border-radius: var(--r-pill); background: rgba(0,0,0,.68); font-size: 11px; font-weight: 800; white-space: nowrap; }
+.raid-resources { display: flex; gap: 8px; flex-wrap: wrap; font-size: 10px; line-height: 1.2; }
 .raid-bar { position: relative; height: 18px; border-radius: var(--r-sm); background: #000a; border: 1px solid var(--line); overflow: hidden; }
 .raid-bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#d9534a, #a8382c); }
 .raid-bar span { position: relative; font-size: 12px; font-weight: 700; padding-left: 8px; line-height: 18px; }
+.raid-retreat { min-height: 30px; padding: 3px 9px; border: 1px solid #ffffff40; border-radius: var(--r-sm); background: rgba(0,0,0,.62); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.raid-attack { position: absolute; z-index: 5; right: 14px; bottom: 14px; width: 58px; height: 58px; border: 1px solid #ffffff65; border-radius: 50%; background: rgba(20,25,18,.62); color: #fff; font-size: 26px; box-shadow: 0 2px 10px #0008; touch-action: none; }
+.raid-attack:active { transform: scale(.94); background: rgba(90,105,45,.8); }
 .raid-prompt { position: absolute; left: 0; right: 0; bottom: 96px; text-align: center; font-weight: 700; font-size: 13px; pointer-events: none; text-shadow: 0 1px 3px #000; }
 .raid-items { position: absolute; display: flex; gap: 10px; }
 .raid-items button { position: relative; border-radius: 50%; border: 2px solid #9bb83a; background: rgba(30,40,20,.85); display: flex; align-items: center; justify-content: center; touch-action: none; }
@@ -613,8 +623,7 @@ h2.section::after { content: ''; flex: 1; height: 1px; background: linear-gradie
 .raid-banner .sub { font-size: 16px; color: #ffe28a; }
 @keyframes raidBlink { to { opacity: .65; } }
 .raid-gift { position: absolute; left: 8px; right: 8px; top: 124px; text-align: center; pointer-events: none; font-weight: 800; font-size: 13px; color: #ffe9a0; background: rgba(40,28,6,.82); border: 1px solid #c98a2a; border-radius: var(--r-sm); padding: 6px 8px; text-shadow: 0 1px 2px #000; }
-.raid-retreat { position: absolute; left: 8px; bottom: 16px; background: #000a; color: #fff; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 10px; font-size: 12px; font-weight: 700; }
-html[data-hand="left"] .raid-retreat { left: auto; right: 8px; }
+.raid-retreat { position: static; background: rgba(0,0,0,.62); color: #fff; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 3px 9px; font-size: 11px; font-weight: 700; }
 .raid-prep-stages { font-size: 12px; background: #0008; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 8px; margin: 6px 0; display: grid; gap: 2px; }
 
 /* ---------- Balo gọn cho điện thoại ---------- */
@@ -1029,6 +1038,35 @@ html, body { overflow: hidden; position: fixed; inset: 0; width: 100%; overscrol
 @media (orientation: portrait) and (max-width: 900px) {
   :root { --sw: 100dvh; --sh: 100dvw; --safe-t: env(safe-area-inset-right); --safe-l: env(safe-area-inset-top); --safe-r: env(safe-area-inset-bottom); }
   .app-landscape-root { inset: auto; top: 0; left: 0; width: 100dvh; height: 100dvw; transform-origin: 0 0; transform: translateX(100dvw) rotate(90deg); }
+  :root:has(#root input:focus, #root textarea:focus, #root [contenteditable="true"]:focus) {
+    --sw: 100vw; --sh: 100dvh; --safe-t: env(safe-area-inset-top); --safe-l: env(safe-area-inset-left); --safe-r: env(safe-area-inset-right);
+  }
+  :root:has(#root input:focus, #root textarea:focus, #root [contenteditable="true"]:focus) .app-landscape-root {
+    inset: 0; width: 100vw; height: 100dvh; transform: none;
+  }
+  :root:has(#root input:focus, #root textarea:focus, #root [contenteditable="true"]:focus) #root .app {
+    display: flex; flex-direction: column; grid-template: none;
+  }
+  :root:has(#root input:focus, #root textarea:focus, #root [contenteditable="true"]:focus) #root .app > .topbar {
+    flex: 0 0 auto; height: auto; min-height: calc(44px + var(--safe-t)); padding: var(--safe-t) calc(8px + var(--safe-r)) 0 calc(8px + var(--safe-l));
+  }
+  :root:has(#root input:focus, #root textarea:focus, #root [contenteditable="true"]:focus) #root .app > .content {
+    flex: 1 1 auto; grid-column: auto; grid-row: auto; min-height: 0; overflow-y: auto; padding: 8px 12px 20px;
+  }
+  :root:has(#root input:focus, #root textarea:focus, #root [contenteditable="true"]:focus) #root .app > .content.map { overflow: hidden; }
+  :root:has(#root input:focus, #root textarea:focus, #root [contenteditable="true"]:focus) #root .app > .tabbar {
+    flex: 0 0 auto; flex-direction: row; width: auto; height: calc(var(--tab-h) + env(safe-area-inset-bottom)); padding: 0 var(--safe-r) env(safe-area-inset-bottom) var(--safe-l);
+    border: 0; border-top: 1px solid var(--line); overflow-x: auto; overflow-y: hidden;
+  }
+  :root:has(#root input:focus, #root textarea:focus, #root [contenteditable="true"]:focus) #root .tabbar button {
+    flex: 1 0 44px; width: auto; max-height: none; flex-direction: column;
+  }
+  :root:has(#root input:focus, #root textarea:focus, #root [contenteditable="true"]:focus) #root .overlay {
+    position: fixed; overflow-y: auto; align-items: flex-start; padding: 8px calc(12px + var(--safe-r)) 8px calc(12px + var(--safe-l));
+  }
+  :root:has(#root input:focus, #root textarea:focus, #root [contenteditable="true"]:focus) #root .modal {
+    max-height: calc(100dvh - 16px); margin: auto;
+  }
 }
 #root .app { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; border: 0; border-radius: 0;
   display: grid; grid-template-columns: 60px minmax(0, 1fr); grid-template-rows: 36px minmax(0, 1fr); }
@@ -1083,6 +1121,36 @@ html, body { overflow: hidden; position: fixed; inset: 0; width: 100%; overscrol
 #root .modal { max-height: none; margin: auto; max-width: min(640px, 92%); }
 .gate { max-width: none; }
 
+.entry-poster { display: grid; grid-template-columns: minmax(0, .9fr) minmax(280px, 1.1fr); grid-template-rows: 1fr; align-items: center; justify-items: stretch; gap: 0; padding: 5vh 8vw max(5vh, env(safe-area-inset-bottom)); }
+.entry-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; max-width: 620px; }
+.entry-emblem { width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid #e8b74e; color: #ffe3a0; background: #10130d99; font-size: 15px; font-weight: 900; box-shadow: 0 0 22px #e8843c55; }
+.entry-poster .gate-title { text-align: left; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(36px, 8vh, 68px); line-height: .96; color: #fff0c8; text-shadow: 0 2px 2px #190c07, 0 0 28px #e77a3555; }
+.entry-poster .entry-tag { text-align: left; font-size: 15px; white-space: nowrap; }
+.entry-actions { display: grid; gap: 9px; width: min(360px, 100%); margin-top: 8px; }
+.entry-poster .enter-btn { min-height: 50px; padding: 12px 18px; letter-spacing: .06em; font-size: 13px; }
+.entry-secondary { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.entry-secondary .btn { min-height: 40px; background: rgba(8,12,10,.72); border-color: #ffffff50; font-size: 12px; }
+.entry-survivor { align-self: end; justify-self: center; width: min(44vw, 430px); height: min(88dvh, 520px); display: grid; align-items: end; filter: drop-shadow(0 10px 24px #000b); pointer-events: none; }
+.entry-survivor .c3d { width: 100%; height: 100% !important; }
+.entry-survivor .entry-person { width: 100%; height: 100%; }
+.story-event-backdrop { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; overflow-y: auto; padding: 16px; background: rgba(3,6,4,.72); }
+.story-event { width: min(520px, 100%); padding: 20px; border: 1px solid #bd9650; border-radius: var(--r-md); background: linear-gradient(145deg, #20271e, #111611 72%); box-shadow: 0 18px 60px #000c; }
+.story-event-kicker { color: #efc96b; font-size: 10px; font-weight: 900; }
+.story-event h2 { margin: 8px 0; color: #fff0ca; font-family: Georgia, 'Times New Roman', serif; font-size: 24px; }
+.story-event p { margin: 0 0 14px; color: #d7ddce; line-height: 1.5; }
+.story-event-choices { display: grid; gap: 8px; }
+.story-event-choice { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid #ffffff2e; border-radius: var(--r-sm); background: #ffffff09; color: var(--text); text-align: left; }
+.story-event-choice:disabled { opacity: .42; }
+.story-event-choice span { color: #d1bd8b; font-size: 12px; }
+@media (max-width: 700px) and (orientation: landscape) {
+  .entry-poster { grid-template-columns: minmax(0, .9fr) minmax(180px, 1.1fr); padding: 4vh 5vw; }
+  .entry-emblem { width: 34px; height: 34px; }
+  .entry-poster .gate-title { font-size: clamp(30px, 7vh, 48px); }
+  .entry-poster .entry-tag { font-size: 12px; }
+  .entry-survivor { width: min(45vw, 320px); height: min(88dvh, 390px); }
+}
+@media (prefers-reduced-motion: reduce) { .entry-emblem, .story-event { animation: none; } }
+
 /* Mục tiêu: 1 dòng */
 #root .objective { padding: 3px 8px; gap: 6px; margin-bottom: 6px; min-height: 0; flex-wrap: nowrap; }
 #root .objective .obj-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; line-height: 1.3; }
@@ -1103,8 +1171,9 @@ html, body { overflow: hidden; position: fixed; inset: 0; width: 100%; overscrol
 #root .machine-card { font-size: 11px; }
 
 /* Bản đồ: cột công cụ 36px bên phải, minimap bên trái */
-#root .wm-tools { top: 6px; right: calc(6px + var(--safe-t)); left: auto; flex-direction: column; gap: 4px; width: 36px; }
-#root .wm-tools .btn { width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; font-size: 16px; position: relative; display: grid; place-items: center; }
+#root .wm-tools { top: 6px; left: calc(6px + var(--safe-l)); right: calc(56px + var(--safe-r)); flex-direction: row; gap: 4px; width: auto; overflow-x: auto; scrollbar-width: none; }
+#root .wm-tools::-webkit-scrollbar { display: none; }
+#root .wm-tools .btn { flex: 0 0 34px; width: 34px; min-width: 34px; height: 34px; min-height: 34px; padding: 0; font-size: 15px; position: relative; display: grid; place-items: center; }
 #root .wm-tools .btn .dot { position: absolute; top: 2px; right: 2px; margin: 0; }
 #root .wm-mini { top: 6px; left: 6px; right: auto; width: 84px; height: 84px; opacity: .9; }
 #root .wm-contrib { top: 94px; left: 6px; right: auto; font-size: 11px; }
