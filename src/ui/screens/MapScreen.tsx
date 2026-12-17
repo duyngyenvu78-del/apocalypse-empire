@@ -188,7 +188,7 @@ function MapScreenInner() {
       v.zoom = Math.max(FX.zoomMin, Math.min(FX.zoomMax, v.zoom));
       const hw = w / 2 / v.zoom, hh = h / 2 / v.zoom;
       v.cx = hw * 2 >= WORLD.cols ? WORLD.cols / 2 : Math.max(hw, Math.min(WORLD.cols - hw, v.cx));
-      v.cy = hh * 2 >= WORLD.rows ? WORLD.home.y + 0.5 : Math.max(hh, Math.min(Math.max(WORLD.rows - hh, WORLD.home.y + 0.5), v.cy));
+      v.cy = hh * 2 >= WORLD.rows ? WORLD.rows / 2 : Math.max(hh, Math.min(WORLD.rows - hh, v.cy));
     };
     const toScreen = (x: number, y: number) => [(x - v.cx) * v.zoom + w / 2, (y - v.cy) * v.zoom + h / 2] as const;
     const toWorld = (sx: number, sy: number) => [(sx - w / 2) / v.zoom + v.cx, (sy - h / 2) / v.zoom + v.cy] as const;
