@@ -170,11 +170,10 @@ function MapScreenInner() {
     const ripples: { x: number; y: number; t0: number }[] = [];
     const fit = () => {
       const dpr = getDpr();
-      const rect = box.getBoundingClientRect();
-      const rotated = box.offsetWidth > box.offsetHeight && rect.height > rect.width;
-      w = Math.max(1, rotated ? rect.height : rect.width);
-      h = Math.max(1, rotated ? rect.width : rect.height);
-      const cw = Math.max(1, Math.floor(w * dpr)), ch = Math.max(1, Math.floor(h * dpr));
+      w = Math.max(1, window.innerWidth - 72);
+      h = Math.max(1, window.innerHeight - 48);
+      const cw = Math.max(1, Math.floor((window.innerWidth - 72) * dpr));
+      const ch = Math.max(1, Math.floor((window.innerHeight - 48) * dpr));
       if (canvas.width !== cw) canvas.width = cw;
       if (canvas.height !== ch) canvas.height = ch;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -732,8 +731,8 @@ function MapScreenInner() {
   const report = world.report;
 
   return (
-    <div className="wm map-viewport" ref={wrap}>
-      <canvas ref={cv} className="wm-canvas" />
+    <div className="wm map-viewport" ref={wrap} style={{ position: 'fixed', top: 48, left: 72, right: 0, bottom: 0, width: 'calc(100vw - 72px)', height: 'calc(100vh - 48px)', overflow: 'hidden', zIndex: 1 }}>
+      <canvas ref={cv} className="wm-canvas" style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', display: 'block' }} />
       <div className="wm-tip" ref={tipEl} />
       <div className="wm-tools">
         <button className="btn primary" aria-label="Về căn cứ" title="Về căn cứ" onClick={() => setTab('base')}>🏠</button>
