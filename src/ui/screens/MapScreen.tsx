@@ -176,7 +176,9 @@ function MapScreenInner() {
       const cw = Math.max(1, Math.floor(w * dpr)), ch = Math.max(1, Math.floor(h * dpr));
       if (canvas.width !== cw) canvas.width = cw;
       if (canvas.height !== ch) canvas.height = ch;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); need = true;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      console.log('MAP SIZE', box.clientWidth, box.clientHeight, canvas.width, canvas.height);
+      need = true;
     };
     fit();
     const ro = new ResizeObserver(fit); ro.observe(box);
