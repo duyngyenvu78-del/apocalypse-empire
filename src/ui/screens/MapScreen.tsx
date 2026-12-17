@@ -161,7 +161,7 @@ function MapScreenInner() {
     const v = view.current, FX = BALANCE.mapFx, CH = FX.chunk, CPX = FX.chunkPx, CELLS = WORLD.cols * WORLD.rows;
     let w = 1, h = 1, raf = 0, need = true, lastDraw = 0, goal: { x: number; y: number } | null = null;
     let introAt = performance.now();
-    const introZoom = Math.min(FX.zoomStart, 20);
+    const introZoom = Math.min(FX.zoomMax, Math.max(24, FX.zoomStart));
     /** Vị trí đội (ô, tâm ô) do draw() cập nhật: camera bám theo. */
     let partyPt: { x: number; y: number } | null = null;
     /** Phím WASD / mũi tên: lái camera + tâm ngắm (Enter/Space/E để chọn thứ dưới tâm). */

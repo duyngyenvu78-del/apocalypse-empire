@@ -63,7 +63,7 @@ function OfferCard({ o, onPreview }: { o: ShopOffer; onPreview?: () => void }) {
   const chest = o.reward.kind === 'chest' ? o.reward.chest : null;
   const money = <Money kind={o.currency === 'gold' ? 'gold' : 'gem'} value={fmt(price)} />;
   return (
-    <div className={`shop-card ${o.tag?.tone ?? ''}`} style={chest ? { borderColor: CHESTS[chest].color } : undefined}>
+    <div className={`shop-card ${o.tag?.tone ?? ''} ${o.currency}${chest ? ' chest' : ''}`} style={chest ? { borderColor: CHESTS[chest].color } : undefined}>
       {o.tag && <span className={`shop-tag ${o.tag.tone}`}>{o.tag.text}</span>}
       <div className="sc-ico" style={chest ? { filter: `drop-shadow(0 0 10px ${CHESTS[chest].color})` } : undefined}><Glyph g={o.icon} size={44} /></div>
       <b className="sc-name">{o.name}</b>

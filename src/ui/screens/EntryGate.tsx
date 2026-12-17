@@ -7,7 +7,6 @@ import {
 import { Intro } from './Intro';
 import { Backdrop } from './Backdrop';
 import { Story } from './Story';
-import { SilhouetteArt } from '../components/SilhouetteArt';
 import { GAME_TAGLINE } from '@/data/story';
 import { useGameStore } from '@/store/gameStore';
 import { Character3D } from '../components/Character3D';
@@ -175,11 +174,22 @@ export function EntryGate({ children }: { children: ReactNode }) {
   if (stage === 'tap') {
     return (
       <div className="gate tap entry entry-poster">
-        <SilhouetteArt kind="entry" className="entry-art" />
+        <div className="entry-scene" aria-hidden="true">
+          <div className="entry-sun" />
+          <div className="entry-smoke smoke-a" />
+          <div className="entry-smoke smoke-b" />
+          <div className="entry-city entry-city-far" />
+          <div className="entry-city entry-city-near" />
+          <div className="entry-ground" />
+          <div className="entry-fire-glow" />
+          <div className="entry-campfire"><i /><i /><b /></div>
+          <div className="entry-embers"><i /><i /><i /><i /><i /><i /><i /></div>
+        </div>
         <div className="entry-copy">
           <div className="entry-emblem" aria-hidden="true">AE</div>
           <h1 className="gate-title">APOCALYPSE<br />EMPIRE</h1>
           <p className="entry-tag">{GAME_TAGLINE}</p>
+          <p className="entry-status">Ngày 1 <span>•</span> Đang chờ tín hiệu</p>
           <div className="entry-actions">
             <button className="btn primary enter-btn" onClick={() => { enterFullscreenLandscape(); initAudioOnFirstGesture(); if (localStorage.getItem(INTRO_KEY)) void proceed(); else setStage('intro'); }}>VÀO TRẠI SINH TỒN</button>
             <div className="entry-secondary">

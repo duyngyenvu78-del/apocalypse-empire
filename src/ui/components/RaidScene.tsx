@@ -516,7 +516,9 @@ export function RaidScene({ loc, locationName, items, onEnd }: { loc: RaidKind; 
     const fill = (c: string | CanvasGradient) => { ctx.fillStyle = c; };
     const draw = () => {
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cw, ch);
-      fill('#0a0d0a'); ctx.fillRect(0, 0, cw, ch);
+      const field = ctx.createRadialGradient(cw / 2, ch * 0.48, Math.min(cw, ch) * 0.12, cw / 2, ch * 0.48, Math.max(cw, ch) * 0.72);
+      field.addColorStop(0, '#20291d'); field.addColorStop(0.58, '#121910'); field.addColorStop(1, '#080b08');
+      fill(field); ctx.fillRect(0, 0, cw, ch);
       ctx.translate(ox + (shake > 0 ? (rnd() - 0.5) * shake * 14 * dpr : 0), oy + (shake > 0 ? (rnd() - 0.5) * shake * 14 * dpr : 0));
       ctx.drawImage(bg, 0, 0);
       drawRoomLights(ctx, theme, al, s, t);
