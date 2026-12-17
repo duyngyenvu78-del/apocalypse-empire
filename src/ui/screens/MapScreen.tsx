@@ -168,9 +168,9 @@ function MapScreenInner() {
     const keys = new Set<string>(); let keyAt = 0;
     const ripples: { x: number; y: number; t0: number }[] = [];
     const fit = () => {
-      const r = localSize(box), dpr = getDpr();
-      const bw = r.width > 0 ? r.width : box.clientWidth || window.innerWidth, bh = r.height > 0 ? r.height : box.clientHeight || window.innerHeight - 120;
-      w = Math.max(1, Math.min(bw, 4096 / dpr)); h = Math.max(1, Math.min(bh, 4096 / dpr));
+      const dpr = getDpr();
+      w = Math.max(1, box.clientWidth || window.innerWidth);
+      h = Math.max(1, box.clientHeight || window.innerHeight);
       const cw = Math.max(1, Math.round(w * dpr)), ch = Math.max(1, Math.round(h * dpr));
       if (canvas.width !== cw) canvas.width = cw;
       if (canvas.height !== ch) canvas.height = ch;

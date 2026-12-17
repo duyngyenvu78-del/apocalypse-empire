@@ -10,8 +10,6 @@ import { Story } from './Story';
 import { GAME_TAGLINE } from '@/data/story';
 import { useGameStore } from '@/store/gameStore';
 import { Character3D } from '../components/Character3D';
-import { CharacterCanvas } from '../components/CharacterCanvas';
-import { appearanceOf } from '@/systems/appearance';
 import { enterFullscreenLandscape } from '../format';
 
 const INTRO_KEY = 'apocalypse-empire.introSeen';
@@ -178,12 +176,13 @@ export function EntryGate({ children }: { children: ReactNode }) {
           <div className="entry-sun" />
           <div className="entry-smoke smoke-a" />
           <div className="entry-smoke smoke-b" />
+          <div className="entry-haze haze-a" />
+          <div className="entry-haze haze-b" />
           <div className="entry-city entry-city-far" />
           <div className="entry-city entry-city-near" />
           <div className="entry-ground" />
-          <div className="entry-fire-glow" />
-          <div className="entry-campfire"><i /><i /><b /></div>
-          <div className="entry-embers"><i /><i /><i /><i /><i /><i /><i /></div>
+          <div className="entry-searchlights"><i /><i /></div>
+          <div className="entry-embers"><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /></div>
         </div>
         <div className="entry-copy">
           <div className="entry-emblem" aria-hidden="true">AE</div>
@@ -197,9 +196,6 @@ export function EntryGate({ children }: { children: ReactNode }) {
               <button className="btn" onClick={() => setStage('login')}>Tài khoản</button>
             </div>
           </div>
-        </div>
-        <div className="entry-survivor" aria-hidden="true">
-          <CharacterCanvas A={appearanceOf(useGameStore.getState().game)} className="entry-person" />
         </div>
       </div>
     );
