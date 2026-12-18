@@ -30,17 +30,18 @@ function Reward({ r }: { r: QuestReward }) {
 
 interface CardProps { icon: string; title: string; reward: QuestReward; progress: number; target: number; done: boolean; claimed: boolean; onClaim: () => void; fmtVal?: (n: number) => string }
 function QuestCard({ icon, title, reward, progress, target, done, claimed, onClaim, fmtVal = fmt }: CardProps) {
+  const [details, setDetails] = useState(false);
   return (
     <div className={`quest-card ${done && !claimed ? 'ready' : ''} ${claimed ? 'claimed' : ''}`}>
-      <div className="icon-lg"><Glyph g={icon} size={34} /></div>
-      <div className="grow" style={{ minWidth: 0 }}>
-        <b>{title}</b>
-        <div className="muted"><Reward r={reward} /></div>
-        <div className="quest-bar"><ProgressBar value={progress} max={target} kind="grow" label={`${fmtVal(progress)}/${fmtVal(target)}`} /></div>
-      </div>
+      <div className="icon-lg"><Glyph g={icon} size={28} /></div>
+      <div className="quest-name"><b>{title}</b></div>
+      <div className="quest-bar"><ProgressBar value={progress} max={target} kind="grow" label={`${fmtVal(progress)}/${fmtVal(target)}`} /></div>
+      <span className="quest-reward"><Reward r={reward} /></span>
+      <button className="quest-info" aria-label={`Chi tiết ${title}`} aria-expanded={details} onClick={() => setDetails((value) => !value)}>i</button>
       <button className={`btn sm ${done && !claimed ? 'primary' : 'ghost'}`} disabled={!done || claimed} onClick={onClaim}>
         {claimed ? '✔' : done ? 'Nhận' : '…'}
       </button>
+      {details && <div className="quest-details"><Reward r={reward} /><span>{fmtVal(progress)} / {fmtVal(target)}</span></div>}
     </div>
   );
 }

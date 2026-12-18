@@ -1255,6 +1255,224 @@ html, body, #root { margin: 0; padding: 0; width: 100%; height: 100dvh; min-heig
   .entry-backdrop { width: 100dvh !important; height: 100dvw !important; }
 }
 
+/* ===== Danh sach, luoi va sheet cho cac man hinh ===== */
+#root .content {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+#root .quest-grid,
+#root .shop-grid,
+#root .show-grid,
+#root .chest-grid,
+#root .grid-cards,
+#root .inv-grid {
+  overscroll-behavior: contain;
+}
+
+#root .seg {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-bottom: 8px;
+  padding: 4px;
+}
+#root .seg::-webkit-scrollbar { display: none; }
+#root .seg button {
+  flex: 0 0 auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+#root .quest-card {
+  display: grid;
+  grid-template-columns: 32px minmax(54px, 1fr) minmax(70px, 112px) minmax(52px, auto) 44px 44px;
+  grid-template-rows: 56px;
+  align-items: center;
+  gap: 6px;
+  min-height: 56px;
+  height: 56px;
+  padding: 4px 6px;
+  overflow: hidden;
+  position: relative;
+}
+#root .quest-card .icon-lg { width: 32px; font-size: 24px; }
+#root .quest-card .icon-lg svg { width: 28px; height: 28px; }
+#root .quest-name { min-width: 0; }
+#root .quest-name b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+#root .quest-card .quest-bar { min-width: 70px; margin: 0; }
+#root .quest-card .quest-bar .bar { height: 8px; }
+#root .quest-card .quest-reward { display: flex; justify-content: flex-end; min-width: 0; font-size: 11px; }
+#root .q-reward { display: flex; gap: 4px; align-items: center; white-space: nowrap; }
+#root .quest-info { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%; background: var(--panel); font-weight: 900; }
+#root .quest-card > .btn { min-height: 44px; padding: 0 8px; }
+#root .quest-details {
+  position: absolute;
+  z-index: 4;
+  left: 8px;
+  right: 8px;
+  bottom: 52px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: #111611;
+  box-shadow: 0 8px 20px #0008;
+}
+#root .q-head { padding: 8px; }
+#root .q-head .muted.small { display: none; }
+
+#root .inv-grid,
+#root .shop-grid,
+#root #root,
+#root .show-grid,
+#root .chest-grid { gap: 8px; }
+#root .inv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#root .inv-item {
+  min-height: 88px;
+  height: 88px;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  grid-template-rows: 1fr;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 8px;
+}
+#root .inv-item .icon-lg { width: 44px; font-size: 28px; }
+#root .inv-item .inv-info { min-width: 0; }
+#root .inv-item .inv-name,
+#root .inv-item .inv-info b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#root .inv-item .small { display: none; }
+#root .inv-item > .btn { min-width: 44px; min-height: 44px; padding: 0 6px; }
+#root .inv-item .inv-off { font-size: 0; }
+#root .inv-item .inv-off::after { content: 'Tháo'; font-size: 12px; }
+#root .inv-filter { display: flex; overflow-x: auto; scrollbar-width: none; gap: 8px; margin: 8px 0; }
+#root .inv-filter::-webkit-scrollbar { display: none; }
+#root .inv-filter .btn { flex: 0 0 auto; }
+#root .inv-filter > .small { display: none; }
+
+#root .shop-grid,
+#root .shop-grid.two,
+#root .show-grid,
+#root .chest-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#root .shop-card,
+#root .show-card,
+#root .chest-card {
+  min-width: 0;
+  aspect-ratio: 1;
+  min-height: 0;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px;
+}
+#root .sc-desc,
+#root .show-sub,
+#root .cc-desc,
+#root .pity,
+#root .shop-card > .muted,
+#root .chest-card > .muted { display: none; }
+#root .sc-ico { min-height: 44px; font-size: 44px; }
+#root .sc-name,
+#root .show-name,
+#root .cc-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+#root .sc-foot,
+#root .show-foot,
+#root .cc-foot { width: 100%; display: flex; gap: 6px; margin-top: auto; }
+#root .sc-foot .btn,
+#root .show-foot .btn,
+#root .cc-foot .btn { min-height: 44px; }
+#root .gear-panel { padding: 8px; }
+#root .slot-grid {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  gap: 6px;
+}
+#root .slot-grid::-webkit-scrollbar { display: none; }
+#root .slot-grid button { flex: 0 0 auto; min-height: 44px; }
+#root .tier-bar { height: 44px; }
+#root .gp-label { display: none; }
+#root .gear-row { min-height: 56px; height: 56px; padding: 6px 8px; }
+#root .gear-row .muted.small,
+#root .gear-row .heavy-tag { display: none; }
+#root .gear-row > .grow { min-width: 0; }
+#root .gear-row > .grow b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+#root .rank-row { min-height: 56px; height: 56px; padding: 4px 8px; gap: 8px; }
+#root .rank-row .avatar { width: 38px !important; height: 38px !important; }
+#root .rank-row .grow { min-width: 0; }
+#root .rank-row .grow b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#root .rank-row .grow .muted { display: none; }
+#root .rank-pin { min-height: 56px; height: 56px; }
+#root .podium { height: 176px; }
+#root .podium .pod-medal { font-size: 16px; }
+#root .podium .muted { display: none; }
+
+#root .idle-hero { padding: 8px; }
+#root .idle-hero .row.between + * { margin-bottom: 4px; }
+#root .idle-hero .stor,
+#root .idle-hero .chips { margin-top: 6px; }
+#root .idle-hero p.empty { margin: 8px 0; }
+#root .grid-cards .poi-card { min-height: 112px; }
+#root .poi-card .muted.small { display: none; }
+#root .poi-card .row b { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+#root .wm-tools {
+  left: 8px;
+  right: auto;
+  width: 44px;
+  max-height: calc(100dvh - 64px);
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  gap: 4px;
+}
+#root .wm-tools::-webkit-scrollbar { display: none; }
+#root .wm-tools .btn { flex: 0 0 44px; width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; }
+#root .wm-mini { left: 58px; }
+#root .wm-contrib { left: 58px; }
+#root .wm-sheet {
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  max-height: 50dvh;
+  border-radius: var(--r-md) var(--r-md) 0 0;
+  padding: 8px;
+  overscroll-behavior: contain;
+}
+#root .wm-sheet p { margin: 4px 0; }
+
+@media (min-width: 560px) {
+  #root .inv-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #root .shop-grid,
+  #root .shop-grid.two,
+  #root .show-grid,
+  #root .chest-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  #root .quest-grid { grid-template-columns: 1fr; }
+  #root .quest-card { grid-template-columns: 32px minmax(72px, 1fr) minmax(90px, 180px) minmax(56px, 80px) 44px 44px; }
+  #root .shop-card,
+  #root .show-card,
+  #root .chest-card { aspect-ratio: 1.08; }
+  #root .wm-sheet { left: 60px; right: 52px; width: auto; }
+  #root .podium { display: none; }
+}
+
 /* ===== HUD compact 2026 ===== */
 :root {
   --sp-1: 4px;
