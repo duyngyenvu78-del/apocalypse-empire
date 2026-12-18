@@ -27,6 +27,7 @@ import { recipeCost, requiredArmory } from '@/systems/crafting';
 import { ProgressBar } from '../components/ProgressBar';
 import { TierBadge } from '../components/WeaponStats';
 import { idleSurvivors, survivorCap, towerCount } from '@/systems/survivors';
+import { BottomSheet } from '../components/BottomSheet';
 
 function Farm() {
   const plots = useGame((g) => g.plots);
@@ -458,42 +459,44 @@ export function BaseScreen() {
     <div className="base-layout">
       <BaseCanvas guideSlot={guideTarget === 'slot'} onSlot={(i) => { setBuildSlot(i); }} />
       {buildSlot !== null && <BuildModal slot={buildSlot} onClose={() => setBuildSlot(null)} />}
-      <div className="base-panel">
-      <div className="card base-stat">
-        <div className="bs-chips">
-          <span className={`chip ${short ? 'warn' : ''}`} title="Lương thực mỗi đêm">🥫 {g.resources.food}/{need}</span>
-          <span className={`chip ${fenceTotal(g) < fenceMax(g) * 0.4 ? 'warn' : ''}`} title="Tường rào">🧱 Rào: {Math.round(fenceTotal(g))}/{fenceMax(g)}</span>
-          <span className="chip" title="Dân sống sót">👥 Dân: {g.survivors.count}/{survivorCap(g)}</span>
-          <span className="chip" title="Kỷ lục ngày">🏆 N{g.bestDay}</span>
+      <BottomSheet
+        title="Quản lý căn cứ"
+        compact={<div className="sheet-key-row"><span title="Lương thực">🥫 {g.resources.food}</span><span title="Máu rào">🧱 {Math.round(fenceTotal(g))}</span><span title="Dân sống sót">👥 {g.survivors.count}</span><span title="Kỷ lục">🏆 N{g.bestDay}</span></div>}
+      >
+        <div className="card base-stat">
+          <div className="bs-chips">
+            <span className={`chip ${short ? 'warn' : ''}`} title="Lương thực mỗi đêm">🥫 {g.resources.food}/{need}</span>
+            <span className={`chip ${fenceTotal(g) < fenceMax(g) * 0.4 ? 'warn' : ''}`} title="Tường rào">🧱 Rào: {Math.round(fenceTotal(g))}/{fenceMax(g)}</span>
+            <span className="chip" title="Dân sống sót">👥 Dân: {g.survivors.count}/{survivorCap(g)}</span>
+            <span className="chip" title="Kỷ lục ngày">🏆 N{g.bestDay}</span>
+          </div>
+          <div className="row bs-btns">
+            <button className="btn grow" disabled={g.resources.medicine < 1 || g.hp >= maxHpOf(g.day)} onClick={act.healAtBase}>💊 Thuốc ({g.resources.medicine})</button>
+            <button className="btn primary grow" disabled={fenceTotal(g) >= fenceMax(g) - 1 || g.gold < 1} onClick={() => act.repairFence()}>🧱 Sửa rào ({fmt(Math.min(repairCost(g), g.gold))})</button>
+            <button className="btn grow" onClick={() => useUiStore.getState().setTab('idle')}>🕰️ Treo</button>
+          </div>
+          <Survivors />
+          {isCritical(g) && (
+            <button className="btn ad block" style={{ marginTop: 6 }} disabled={adsLeft(g, 'heal') <= 0} onClick={() => void act.watchAd('heal')}>
+              📺 Hồi máu ({adsLeft(g, 'heal')}/{AD_DEFS.heal.dailyLimit})
+            </button>
+          )}
         </div>
-        <div className="row bs-btns">
-          <button className="btn grow" disabled={g.resources.medicine < 1 || g.hp >= maxHpOf(g.day)} onClick={act.healAtBase}>💊 Thuốc ({g.resources.medicine})</button>
-          <button className="btn primary grow" disabled={fenceTotal(g) >= fenceMax(g) - 1 || g.gold < 1} onClick={() => act.repairFence()}>🧱 Sửa rào ({fmt(Math.min(repairCost(g), g.gold))})</button>
-          <button className="btn grow" onClick={() => useUiStore.getState().setTab('idle')}>🕰️ Treo</button>
+        <div className="seg">
+          <button type="button" className={`${sub === 'farm' ? 'on' : ''} ${guideSub === 'farm' && sub !== 'farm' ? 'guide-pulse' : ''}`} onClick={() => setSub('farm')}>🌱 Nông trại</button>
+          <button type="button" className={`${sub === 'mach' ? 'on' : ''} ${guideSub === 'mach' && sub !== 'mach' ? 'guide-pulse' : ''}`} onClick={() => setSub('mach')}>⚙️ Máy móc</button>
+          <button type="button" className={sub === 'bld' ? 'on' : ''} onClick={() => setSub('bld')}>🏗️ Công trình</button>
+          <button type="button" className={sub === 'work' ? 'on' : ''} onClick={() => setSub('work')}>🔨 Xưởng</button>
         </div>
-        <Survivors />
-        {isCritical(g) && (
-          <button className="btn ad block" style={{ marginTop: 6 }} disabled={adsLeft(g, 'heal') <= 0} onClick={() => void act.watchAd('heal')}>
-            📺 Hồi máu ({adsLeft(g, 'heal')}/{AD_DEFS.heal.dailyLimit})
-          </button>
-        )}
-      </div>
-
-      <div className="seg">
-        <button type="button" className={`${sub === 'farm' ? 'on' : ''} ${guideSub === 'farm' && sub !== 'farm' ? 'guide-pulse' : ''}`} onClick={() => setSub('farm')}>🌱 Nông trại</button>
-        <button type="button" className={`${sub === 'mach' ? 'on' : ''} ${guideSub === 'mach' && sub !== 'mach' ? 'guide-pulse' : ''}`} onClick={() => setSub('mach')}>⚙️ Máy móc</button>
-        <button type="button" className={sub === 'bld' ? 'on' : ''} onClick={() => setSub('bld')}>🏗️ Công trình</button>
-        <button type="button" className={sub === 'work' ? 'on' : ''} onClick={() => setSub('work')}>🔨 Xưởng</button>
-      </div>
-      {(() => {
-        switch (sub) {
-          case 'mach': return <Machines key="mach" onBuild={setBuildSlot} />;
-          case 'bld': return <Buildings key="bld" />;
-          case 'work': return <Workshop key="work" />;
-          default: return <Farm key="farm" />;
-        }
-      })()}
-      </div>
+        {(() => {
+          switch (sub) {
+            case 'mach': return <Machines key="mach" onBuild={setBuildSlot} />;
+            case 'bld': return <Buildings key="bld" />;
+            case 'work': return <Workshop key="work" />;
+            default: return <Farm key="farm" />;
+          }
+        })()}
+      </BottomSheet>
     </div>
     </>
   );

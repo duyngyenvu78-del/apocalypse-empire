@@ -112,6 +112,7 @@ function TopBar() {
 function QuickMenu() {
   const [open, setOpen] = useState(false);
   const [help, setHelp] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const setTab = useUiStore((s) => s.setTab);
   const setChatOpen = useUiStore((s) => s.setChatOpen);
   const quests = useClaimableQuests();
@@ -128,6 +129,7 @@ function QuickMenu() {
   }, [open]);
   const needInstall = !fs && !isStandalone();
   const items: { icon: ReactNode; label: string; dot: boolean; go: () => void }[] = [
+    { icon: <Icon name="gear" size={26} />, label: 'Cài đặt', dot: false, go: () => setSettingsOpen(true) },
     { icon: <Icon name="quest" size={26} />, label: 'Nhiệm vụ', dot: quests > 0 || crates > 0, go: () => setTab('quests') },
     { icon: <Icon name="gift" size={26} />, label: 'Quà', dot: gift, go: () => setTab('shop') },
     { icon: '✉️', label: 'Thư', dot: false, go: () => setChatOpen(true) },
@@ -150,6 +152,7 @@ function QuickMenu() {
         )}
         <button className="qm-fab" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '✕' : '☰'}{!open && anyDot && <i className="dot" />}</button>
       </div>
+      {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
       {help && (
         <Modal title="📲 Thêm vào Màn hình chính" onClose={() => setHelp(false)}>
           {isIOS()

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useActions, useGame } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
 import { currentObjective, rewardText } from '@/systems/onboarding';
@@ -7,6 +8,7 @@ import { questViews } from '@/systems/quests';
 export function ObjectiveTracker() {
   const g = useGame((s) => s);
   const act = useActions();
+  const [details, setDetails] = useState(false);
   const cur = currentObjective(g);
   if (!g.settings.hints) return null;
 
@@ -32,10 +34,11 @@ export function ObjectiveTracker() {
   };
   return (
     <div className={`objective ${done ? 'ready' : ''}`}>
-      <div className="obj-text">
-        <span className="obj-step">🎯 {index + 1}/{total}</span> <b>{def.title}</b>
-      </div>
-      <span className="obj-reward">{rewardText(def.reward)}</span>
+      <button className="objective-chip" aria-expanded={details} onClick={() => setDetails((value) => !value)}>
+        <span className="obj-step">🎯 {index + 1}/{total}</span>
+        <b>{def.title}</b>
+      </button>
+      {details && <span className="obj-reward">{rewardText(def.reward)}</span>}
       {done
         ? <button className="btn sm primary guide-pulse" onClick={act.claimObjective}>Nhận</button>
         : def.go && <button className="btn sm" onClick={go}>{def.go.label} ›</button>}
