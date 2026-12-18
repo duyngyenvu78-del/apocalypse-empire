@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { getAudioSettings, isMuted, setAudioSettings, setMusicContext, setMuted, subscribeMuted } from '@/audio/audio';
-import { BALANCE, IDLE, levelOfXp, maxHpOf } from '@/core/balance';
+import { BALANCE, IDLE, foodNeedOf, levelOfXp, maxHpOf } from '@/core/balance';
 import { crateCount, expReadyCount } from '@/systems/camp';
-import { isNightAt } from '@/systems/clock';
+import { fenceMax, fenceTotal, isNightAt } from '@/systems/clock';
 import { useActions, useGame, useGameStore } from '@/store/gameStore';
 import { Tutorial } from '../components/Tutorial';
 import { type TabId, useUiStore } from '@/store/uiStore';
@@ -36,6 +36,7 @@ import { LevelUpOverlay } from '../components/Level';
 import { CharacterModal } from '../components/CharacterModal';
 import { currentObjective, guideOf } from '@/systems/onboarding';
 import { chestStatus } from '@/systems/ads';
+import { survivorCap } from '@/systems/survivors';
 
 const TABS: { id: TabId; icon: IconName; label: string }[] = [
   { id: 'base', icon: 'home', label: 'Căn cứ' },
@@ -75,6 +76,7 @@ function TopBar() {
   const dusk = !night && C.daySec - t <= C.duskWarnSec;
   const level = levelOfXp(g.xp).level;
   const mm = `${Math.floor(phaseLeft / 60)}:${String(phaseLeft % 60).padStart(2, '0')}`;
+  const tab = useUiStore((s) => s.raid ? 'map' : s.tab);
   return (
     <>
     <header className="topbar" data-tour="topbar">
@@ -91,6 +93,14 @@ function TopBar() {
         <span>N{g.day} · <b>{mm}</b></span>
       </div>
       {(dusk || g.cycle.night?.attacking) && <span className="tb-alert" title={g.cycle.night?.attacking ? 'Rào đang bị tấn công' : 'Đêm đang đến'}>🚨</span>}
+      {tab === 'base' && (
+        <div className="base-resources" aria-label="Tài nguyên căn cứ">
+          <span title="Lương thực"><i>🥫</i><b>{g.resources.food}/{foodNeedOf(g.day)}</b></span>
+          <span title="Tường rào"><i>🧱</i><b>{Math.round(fenceTotal(g))}/{fenceMax(g)}</b></span>
+          <span title="Dân sống sót"><i>👥</i><b>{g.survivors.count}/{survivorCap(g)}</b></span>
+          <span title="Kỷ lục ngày"><i>🏆</i><b>N{g.bestDay}</b></span>
+        </div>
+      )}
       <span className="tb-gap" />
       <button className="cur cur-gold" aria-label="Nạp vàng" onClick={() => setTopupOpen(true)}><Icon name="gold" size={16} /><b>{fmt(g.gold)}</b></button>
       <button className="cur cur-gem" aria-label="Nạp kim cương" onClick={() => setTopupOpen(true)}><Icon name="gem" size={16} /><b>{fmt(g.gems)}</b></button>

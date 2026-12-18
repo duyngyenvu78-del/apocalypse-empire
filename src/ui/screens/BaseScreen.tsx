@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BALANCE, BUILDING, BUILDINGS, GEAR, STRUCT, STRUCT_SKINS, fenceArmorOf, fenceMaxOf, houseCapOf, houseEnergyOf, houseHealOf, structCost, bLv, buildingCost, foodNeedOf, maxHpOf, nightPlan, sideNeed, slotSide } from '@/core/balance';
+import { BALANCE, BUILDING, BUILDINGS, GEAR, STRUCT, STRUCT_SKINS, fenceArmorOf, fenceMaxOf, houseCapOf, houseEnergyOf, houseHealOf, structCost, bLv, buildingCost, maxHpOf, nightPlan, sideNeed, slotSide } from '@/core/balance';
 import type { GearSlot } from '@/core/types';
 import { adsUsedToday, fenceMax, fenceTotal, repairCost } from '@/systems/clock';
 import { MACHINES, MACHINE_LIST, machineUpgradeCost, machineUpgradeGold } from '@/data/machines';
@@ -450,9 +450,6 @@ export function BaseScreen() {
   const guideSub = useGame((s) => guideOf(s).sub);
   const guideTarget = useGame((s) => guideOf(s).target);
   const [buildSlot, setBuildSlot] = useState<number | null>(null);
-  const need = foodNeedOf(g.day);
-  const short = g.resources.food < need;
-
   return (
     <>
     <ObjectiveTracker />
@@ -461,15 +458,9 @@ export function BaseScreen() {
       {buildSlot !== null && <BuildModal slot={buildSlot} onClose={() => setBuildSlot(null)} />}
       <BottomSheet
         title="Quản lý căn cứ"
-        compact={<div className="sheet-key-row"><span title="Lương thực">🥫 {g.resources.food}</span><span title="Máu rào">🧱 {Math.round(fenceTotal(g))}</span><span title="Dân sống sót">👥 {g.survivors.count}</span><span title="Kỷ lục">🏆 N{g.bestDay}</span></div>}
+        compact={<span className="sheet-label">Quản lý căn cứ</span>}
       >
         <div className="card base-stat">
-          <div className="bs-chips">
-            <span className={`chip ${short ? 'warn' : ''}`} title="Lương thực mỗi đêm">🥫 {g.resources.food}/{need}</span>
-            <span className={`chip ${fenceTotal(g) < fenceMax(g) * 0.4 ? 'warn' : ''}`} title="Tường rào">🧱 Rào: {Math.round(fenceTotal(g))}/{fenceMax(g)}</span>
-            <span className="chip" title="Dân sống sót">👥 Dân: {g.survivors.count}/{survivorCap(g)}</span>
-            <span className="chip" title="Kỷ lục ngày">🏆 N{g.bestDay}</span>
-          </div>
           <div className="row bs-btns">
             <button className="btn grow" disabled={g.resources.medicine < 1 || g.hp >= maxHpOf(g.day)} onClick={act.healAtBase}>💊 Thuốc ({g.resources.medicine})</button>
             <button className="btn primary grow" disabled={fenceTotal(g) >= fenceMax(g) - 1 || g.gold < 1} onClick={() => act.repairFence()}>🧱 Sửa rào ({fmt(Math.min(repairCost(g), g.gold))})</button>

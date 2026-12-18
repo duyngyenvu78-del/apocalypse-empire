@@ -1462,6 +1462,35 @@ html, body, #root { margin: 0; padding: 0; width: 100%; height: 100dvh; min-heig
 #root .tb-ico, #root .gear-btn, #root .fs-btn, #root .tb-alert { display: none !important; }
 #root .cycle-bar { height: 2px; }
 
+#root .base-resources {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 44px;
+}
+#root .base-resources span {
+  min-width: 32px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: rgba(37, 39, 32, .92);
+  white-space: nowrap;
+}
+#root .base-resources i { font-style: normal; font-size: 12px; }
+#root .base-resources b { font-size: 10px; font-variant-numeric: tabular-nums; }
+#root .base-resources span:nth-child(2) b,
+#root .base-resources span:nth-child(3) b { max-width: 38px; overflow: hidden; text-overflow: ellipsis; }
+#root .bs-chips,
+#root .sheet-key-row { display: none !important; }
+#root .sheet-label { display: block; font-size: 13px; font-weight: 800; text-align: left; }
+
 .objective {
   min-height: 36px;
   height: 36px;
@@ -1551,7 +1580,16 @@ html, body, #root { margin: 0; padding: 0; width: 100%; height: 100dvh; min-heig
   #root .app > .topbar {
     flex: 0 0 auto;
     width: 100%;
+    gap: 4px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
   }
+  #root .app > .topbar::-webkit-scrollbar { display: none; }
+  #root .hp-wrap { flex-basis: 44px; min-width: 44px; max-width: 44px; }
+  #root .clock-chip { min-width: 44px; padding: 0 4px; }
+  #root .tb-gap { display: none; }
+  #root .cur { min-width: 36px; width: 36px; }
   #root .app > .content {
     flex: 1 1 auto;
     width: 100%;
@@ -1576,7 +1614,7 @@ html, body, #root { margin: 0; padding: 0; width: 100%; height: 100dvh; min-heig
   #root .tabbar button .ico, #root .tabbar button .ico svg { width: 24px; height: 24px; font-size: 24px; }
   #root .content:has(.base-layout) { overflow: hidden; }
   #root .base-layout { position: relative; display: block; flex: 1 1 auto; height: 100%; min-height: 0; }
-  #root .base-canvas { position: absolute; inset: 0 0 72px 0; width: 100%; height: auto; flex: none; }
+  #root .base-canvas { position: absolute; inset: 0 0 64px 0; width: 100%; height: auto; flex: none; }
   #root .bottom-sheet.collapsed { left: 8px; right: 8px; }
 }
 
