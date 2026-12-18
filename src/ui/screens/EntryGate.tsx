@@ -207,14 +207,14 @@ export function EntryGate({ children }: { children: ReactNode }) {
           </div>
         </div>
         <div className="entry-duo" aria-hidden="true">
-          <img className="entry-duo-image" src="/assets/hero/hero-fire.png" alt="" />
+          <img className="entry-duo-image" src="/assets/hero/hero-chars.png" alt="" />
         </div>
         <div className="entry-copy">
-          <p className="entry-kicker">NHẬT KÝ CUỐI CÙNG · NGÀY 01</p>
+          <p className="entry-kicker">NHẬT KÝ CUỐI CÙNG • NGÀY 01</p>
           <h1>APOCALYPSE<br />EMPIRE</h1>
           <p className="entry-subtitle">Khi tín hiệu tắt, hy vọng là thứ cuối cùng còn lại.</p>
           <button className="entry-start-cta" type="button" onClick={(e) => { e.stopPropagation(); startFromPoster(); }}>
-            NHẤN ĐỂ TIẾP TỤC <span aria-hidden="true">›</span>
+            NHẤN ĐỂ TIẾP TỤC <span aria-hidden="true">&gt;</span>
           </button>
         </div>
       </div>

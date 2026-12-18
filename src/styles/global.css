@@ -407,9 +407,9 @@ button.plot { color: inherit; }
 .entry { position: fixed; inset: 0; z-index: 999; width: 100vw; height: 100dvh; max-width: none !important; margin: 0; overflow: hidden; border-radius: 0 !important; padding: 0; background: #141112; transition: opacity .35s ease, filter .35s ease; }
 .entry::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(ellipse at center, transparent 58%, rgba(15, 10, 14, .25) 100%); }
 .entry-leaving { opacity: 0; filter: brightness(.78); pointer-events: none; }
-.entry-scene { position: absolute; inset: 0; z-index: 0; overflow: hidden; perspective: 900px; perspective-origin: 50% 58%; transform-style: preserve-3d; background: linear-gradient(180deg, #261c20 0%, #492c2a 32%, #312521 58%, #171719 100%); }
-.entry-scene::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 42% 52%, #b65b3730 0, transparent 36%), radial-gradient(ellipse at 84% 54%, #754a9c2c 0, transparent 38%), linear-gradient(180deg, #17151918 0%, #17151920 48%, #101014c9 100%); }
-.entry-scene::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 42%, #0c0d12aa 100%); pointer-events: none; }
+.entry-scene { position: absolute; inset: 0; z-index: 0; overflow: hidden; perspective: 900px; perspective-origin: 50% 58%; transform-style: preserve-3d; background: linear-gradient(180deg, #32171b 0%, #7c3730 38%, #2a1d1d 68%, #0d1013 100%); }
+.entry-scene::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 38% 48%, #b957452b 0, transparent 38%), radial-gradient(ellipse at 78% 58%, #8e4c4122 0, transparent 34%), linear-gradient(180deg, #160d12 0%, transparent 46%, #090b0d80 100%); }
+.entry-scene::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 48%, #08090baa 100%); pointer-events: none; }
 .entry-ruins { position: absolute; left: -6%; right: -6%; display: flex; align-items: flex-end; justify-content: space-around; transform-style: preserve-3d; pointer-events: none; }
 .entry-ruins i { position: relative; display: block; flex: 0 0 7%; background: linear-gradient(90deg, #111318, #252323 52%, #111317); clip-path: polygon(0 100%, 0 28%, 14% 28%, 14% 12%, 29% 18%, 29% 0, 43% 13%, 43% 31%, 57% 23%, 57% 38%, 72% 31%, 72% 18%, 87% 24%, 87% 100%); }
 .entry-ruins i::after { content: ''; position: absolute; inset: 22% 12% 8%; opacity: .42; background: repeating-linear-gradient(0deg, transparent 0 15px, #b27b5922 16px 18px), repeating-linear-gradient(90deg, transparent 0 13px, #e0a16b20 14px 16px); }
@@ -435,9 +435,9 @@ button.plot { color: inherit; }
 .entry-beacon::before { content: ''; position: absolute; top: -3px; left: -5px; width: 15px; height: 10px; background: #d39a67; box-shadow: 0 0 14px 4px #d4874b66; }
 .entry-beacon i { position: absolute; top: 0; left: 0; width: min(52vw, 620px); height: min(34vh, 260px); clip-path: polygon(0 0, 100% 0, 100% 100%, 0 0); background: linear-gradient(135deg, #d6aa7930, #d6aa7900 68%); transform-origin: 0 0; animation: beacon-sweep 12s ease-in-out infinite alternate; }
 @keyframes beacon-sweep { to { transform: rotate(28deg); opacity: .35; } }
-.entry-duo { position: absolute; top: 0; right: 0; bottom: 0; left: 44%; z-index: 3; overflow: hidden; perspective: 1000px; pointer-events: none; }
-.entry-duo-image { position: absolute; top: -8%; left: 0; display: block; width: 100%; height: 108%; object-fit: cover; object-position: right center; filter: brightness(.86) contrast(1.15) saturate(.75) drop-shadow(0 0 28px rgba(180, 30, 50, .35)) drop-shadow(0 0 40px rgba(110, 30, 180, .3)); mask-image: radial-gradient(ellipse at 58% 49%, #000 47%, rgba(0,0,0,.94) 64%, transparent 91%); -webkit-mask-image: radial-gradient(ellipse at 58% 49%, #000 47%, rgba(0,0,0,.94) 64%, transparent 91%); transform-origin: 60% 70%; animation: duo-breathe 5s ease-in-out infinite; }
-@keyframes duo-breathe { 0%, 100% { transform: perspective(1000px) translate3d(var(--near-x, 0px), 0, 0) rotateY(-1deg); } 50% { transform: perspective(1000px) translate3d(var(--near-x, 0px), -5px, 12px) rotateY(1deg); } }
+.entry-duo { position: absolute; top: 0; right: 0; bottom: 0; left: 44%; z-index: 3; overflow: hidden; pointer-events: none; }
+.entry-duo-image { position: absolute; right: 2%; bottom: -2%; display: block; width: min(56vw, 760px); height: 96%; object-fit: contain; object-position: right bottom; filter: brightness(.92) contrast(1.08) saturate(.82) drop-shadow(0 8px 12px rgba(0, 0, 0, .28)); transform-origin: 70% 90%; animation: duo-breathe 5s ease-in-out infinite; }
+@keyframes duo-breathe { 0%, 100% { transform: translate3d(var(--near-x, 0px), 0, 0); } 50% { transform: translate3d(var(--near-x, 0px), -4px, 0); } }
 .entry-embers { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
 .entry-embers i { position: absolute; left: 0; bottom: -4%; display: block; width: 3px; height: 3px; border-radius: 50%; background: #d78a56; box-shadow: 0 0 7px 2px #b85b3438; animation: ember-rise 8s linear infinite; }
 .entry-embers i:nth-child(4n + 1) { left: 12%; animation-delay: -2s; }
@@ -1188,12 +1188,12 @@ html, body { overflow: hidden; position: fixed; inset: 0; width: 100%; overscrol
   .entry-start-cta { margin-top: 14px; padding: 9px 0; }
 }
 @media (orientation: portrait) and (max-width: 900px) {
-  .entry-copy { top: 12%; left: 6%; width: 42%; }
+  .entry-copy { top: 10%; left: 6%; width: 88%; }
   .entry-copy h1 { font-size: 34px; }
   .entry-subtitle { max-width: 95%; font-size: 12px; }
   .entry-start-cta { margin-top: 14px; padding: 9px 0; font-size: 11px; }
-  .entry-duo { left: 49%; }
-  .entry-duo-image { top: -8%; height: 108%; }
+  .entry-duo { left: 8%; right: 0; top: 38%; }
+  .entry-duo-image { right: -2%; width: 94%; height: 60%; bottom: 2%; }
 }
 @media (prefers-reduced-motion: reduce) { .story-event, .entry-embers i, .entry-haze, .entry-smoke, .entry-beacon i, .entry-start-cta, .entry-duo-image { animation: none; } .entry { transition: none; } }
 
@@ -1251,8 +1251,7 @@ html, body, #root { margin: 0; padding: 0; width: 100%; height: 100dvh; min-heig
 .entry { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100dvh !important; max-width: none; overflow: hidden; }
 .entry-backdrop { position: fixed !important; inset: 0; display: block; width: 100vw !important; height: 100dvh !important; object-fit: cover; object-position: center; }
 @media (orientation: portrait) and (max-width: 900px) {
-  .entry { width: 100dvh !important; height: 100dvw !important; }
-  .entry-backdrop { width: 100dvh !important; height: 100dvw !important; }
+  .entry { width: 100vw !important; height: 100dvh !important; }
 }
 
 /* ===== Danh sach, luoi va sheet cho cac man hinh ===== */
