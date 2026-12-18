@@ -180,34 +180,10 @@ export function EntryGate({ children }: { children: ReactNode }) {
 
   if (stage === 'tap') {
     return (
-      <div className={`gate tap entry entry-poster${leavingPoster ? ' entry-leaving' : ''}`} onClick={startFromPoster}
-        onPointerMove={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          const x = (e.clientX - r.left) / r.width - 0.5;
-          e.currentTarget.style.setProperty('--far-x', `${-x * 10}px`);
-          e.currentTarget.style.setProperty('--mid-x', `${-x * 22}px`);
-          e.currentTarget.style.setProperty('--near-x', `${-x * 38}px`);
-        }}
-        onPointerLeave={(e) => {
-          e.currentTarget.style.setProperty('--far-x', '0px');
-          e.currentTarget.style.setProperty('--mid-x', '0px');
-          e.currentTarget.style.setProperty('--near-x', '0px');
-        }}>
-        <div className="entry-scene" aria-hidden="true">
-          <div className="entry-haze haze-far" />
-          <div className="entry-beacon"><i /></div>
-          <div className="entry-ruins ruins-far">{Array.from({ length: 13 }, (_, i) => <i key={i} />)}</div>
-          <div className="entry-smoke smoke-far" />
-          <div className="entry-ruins ruins-mid">{Array.from({ length: 11 }, (_, i) => <i key={i} />)}</div>
-          <div className="entry-haze haze-near" />
-          <div className="entry-ground" />
-          <div className="entry-ruins ruins-near">{Array.from({ length: 9 }, (_, i) => <i key={i} />)}</div>
-          <div className="entry-embers">
-            <i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i />
-          </div>
-        </div>
+      <div className={`gate tap entry entry-poster${leavingPoster ? ' entry-leaving' : ''}`} onClick={startFromPoster}>
+        <div className="entry-scene" aria-hidden="true" />
         <div className="entry-duo" aria-hidden="true">
-          <img className="entry-duo-image" src="/assets/hero/hero-chars.png" alt="" />
+          <img src="/assets/hero/hero-chars.png" alt="Fire and Void" />
         </div>
         <div className="entry-copy">
           <p className="entry-kicker">NHẬT KÝ CUỐI CÙNG • NGÀY 01</p>
