@@ -450,43 +450,52 @@ export function BaseScreen() {
   const guideSub = useGame((s) => guideOf(s).sub);
   const guideTarget = useGame((s) => guideOf(s).target);
   const [buildSlot, setBuildSlot] = useState<number | null>(null);
+  const panelContent = (
+    <>
+      <div className="card base-stat">
+        <div className="row bs-btns">
+          <button className="btn grow" disabled={g.resources.medicine < 1 || g.hp >= maxHpOf(g.day)} onClick={act.healAtBase}>💊 Thuốc ({g.resources.medicine})</button>
+          <button className="btn primary grow" disabled={fenceTotal(g) >= fenceMax(g) - 1 || g.gold < 1} onClick={() => act.repairFence()}>🧱 Sửa rào ({fmt(Math.min(repairCost(g), g.gold))})</button>
+          <button className="btn grow" onClick={() => useUiStore.getState().setTab('idle')}>🕰️ Treo</button>
+        </div>
+        <Survivors />
+        {isCritical(g) && (
+          <button className="btn ad block" style={{ marginTop: 6 }} disabled={adsLeft(g, 'heal') <= 0} onClick={() => void act.watchAd('heal')}>
+            📺 Hồi máu ({adsLeft(g, 'heal')}/{AD_DEFS.heal.dailyLimit})
+          </button>
+        )}
+      </div>
+      <div className="seg">
+        <button type="button" className={`${sub === 'farm' ? 'on' : ''} ${guideSub === 'farm' && sub !== 'farm' ? 'guide-pulse' : ''}`} onClick={() => setSub('farm')}>🌱 Nông trại</button>
+        <button type="button" className={`${sub === 'mach' ? 'on' : ''} ${guideSub === 'mach' && sub !== 'mach' ? 'guide-pulse' : ''}`} onClick={() => setSub('mach')}>⚙️ Máy móc</button>
+        <button type="button" className={sub === 'bld' ? 'on' : ''} onClick={() => setSub('bld')}>🏗️ Công trình</button>
+        <button type="button" className={sub === 'work' ? 'on' : ''} onClick={() => setSub('work')}>🔨 Xưởng</button>
+      </div>
+      {(() => {
+        switch (sub) {
+          case 'mach': return <Machines key="mach" onBuild={setBuildSlot} />;
+          case 'bld': return <Buildings key="bld" />;
+          case 'work': return <Workshop key="work" />;
+          default: return <Farm key="farm" />;
+        }
+      })()}
+    </>
+  );
   return (
     <>
     <ObjectiveTracker />
     <div className="base-layout">
       <BaseCanvas guideSlot={guideTarget === 'slot'} onSlot={(i) => { setBuildSlot(i); }} />
       {buildSlot !== null && <BuildModal slot={buildSlot} onClose={() => setBuildSlot(null)} />}
+      <aside className="base-desktop-panel">
+        <h2 className="base-panel-title">Quản lý căn cứ</h2>
+        {panelContent}
+      </aside>
       <BottomSheet
         title="Quản lý căn cứ"
         compact={<span className="sheet-label">Quản lý căn cứ</span>}
       >
-        <div className="card base-stat">
-          <div className="row bs-btns">
-            <button className="btn grow" disabled={g.resources.medicine < 1 || g.hp >= maxHpOf(g.day)} onClick={act.healAtBase}>💊 Thuốc ({g.resources.medicine})</button>
-            <button className="btn primary grow" disabled={fenceTotal(g) >= fenceMax(g) - 1 || g.gold < 1} onClick={() => act.repairFence()}>🧱 Sửa rào ({fmt(Math.min(repairCost(g), g.gold))})</button>
-            <button className="btn grow" onClick={() => useUiStore.getState().setTab('idle')}>🕰️ Treo</button>
-          </div>
-          <Survivors />
-          {isCritical(g) && (
-            <button className="btn ad block" style={{ marginTop: 6 }} disabled={adsLeft(g, 'heal') <= 0} onClick={() => void act.watchAd('heal')}>
-              📺 Hồi máu ({adsLeft(g, 'heal')}/{AD_DEFS.heal.dailyLimit})
-            </button>
-          )}
-        </div>
-        <div className="seg">
-          <button type="button" className={`${sub === 'farm' ? 'on' : ''} ${guideSub === 'farm' && sub !== 'farm' ? 'guide-pulse' : ''}`} onClick={() => setSub('farm')}>🌱 Nông trại</button>
-          <button type="button" className={`${sub === 'mach' ? 'on' : ''} ${guideSub === 'mach' && sub !== 'mach' ? 'guide-pulse' : ''}`} onClick={() => setSub('mach')}>⚙️ Máy móc</button>
-          <button type="button" className={sub === 'bld' ? 'on' : ''} onClick={() => setSub('bld')}>🏗️ Công trình</button>
-          <button type="button" className={sub === 'work' ? 'on' : ''} onClick={() => setSub('work')}>🔨 Xưởng</button>
-        </div>
-        {(() => {
-          switch (sub) {
-            case 'mach': return <Machines key="mach" onBuild={setBuildSlot} />;
-            case 'bld': return <Buildings key="bld" />;
-            case 'work': return <Workshop key="work" />;
-            default: return <Farm key="farm" />;
-          }
-        })()}
+        {panelContent}
       </BottomSheet>
     </div>
     </>

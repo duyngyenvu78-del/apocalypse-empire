@@ -1643,3 +1643,24 @@ html, body, #root { margin: 0; padding: 0; width: 100%; height: 100dvh; min-heig
   #root .bottom-sheet.open { left: auto; width: 38%; height: calc(100% - 8px); }
   #root .bottom-sheet-backdrop { display: none; }
 }
+
+/* Căn cứ desktop: 2 cột, panel phải cố định. */
+.base-desktop-panel { display: none; }
+@media (min-width: 768px) {
+  #root .content:has(.base-layout) { display: flex; flex-direction: column; overflow: hidden; }
+  #root .base-layout { display: flex; flex-direction: row; width: 100%; height: 100%; min-height: 0; align-items: stretch; gap: 0; overflow: hidden; }
+  #root .base-canvas { flex: 1 1 auto; width: auto; min-width: 0; height: 100%; min-height: 0; }
+  #root .base-desktop-panel { display: block; flex: 0 0 340px; width: 340px; height: 100%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-left: 1px solid var(--line); background: #171c17; padding: 8px; }
+  #root .base-desktop-panel::-webkit-scrollbar { width: 0; }
+  #root .base-panel-title { margin: 0 0 8px; font-size: 16px; line-height: 1.2; }
+  #root .base-desktop-panel .base-stat { margin-bottom: 8px; }
+  #root .base-desktop-panel .bs-btns { display: grid; grid-template-columns: 1fr; gap: 6px; }
+  #root .base-desktop-panel .bs-btns .btn { width: 100%; }
+  #root .base-desktop-panel .seg { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; }
+  #root .base-desktop-panel .seg button { width: 100%; min-width: 0; }
+  #root .base-layout > .bottom-sheet,
+  #root .base-layout > .bottom-sheet-backdrop { display: none !important; }
+}
+@media (max-width: 767px) {
+  #root .base-desktop-panel { display: none; }
+}
