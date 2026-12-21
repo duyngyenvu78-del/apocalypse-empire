@@ -36,10 +36,11 @@ import type { LeaderboardEntry } from '@/services/remote/types';
  * 21 – mở sẵn 4 ô máy, mỗi cạnh rào một ô (1, 4, 7, 10).
  * 22 – thêm nhật ký sự kiện trại và lựa chọn tình huống; save cũ không phát lại sự kiện đã qua.
  * 23 – nâng cấp công trình/rào/nhà tốn thời gian: queue.endsAt → upgradeEndTime (timestamp), thêm buildings.struct (rào/nhà đang nâng); save cũ: mặc định rỗng.
+ * 24 – thêm shopItems (vật phẩm Xây dựng/Trang trí đã mua và đã đặt); save cũ lấy mặc định rỗng.
  * Đổi cấu trúc save: tăng số này và bổ sung bước vào migrateGame().
  * Đây là MỘT nguồn phiên bản duy nhất: chỉ createInitialState/migrateGame ghi `game.version`; lớp lưu trữ đọc lại từ đó.
  */
-export const SAVE_VERSION = 23;
+export const SAVE_VERSION = 24;
 
 export const DEFAULT_SETTINGS: Settings = { quality: 'auto', reduceMotion: false, leftHand: false, btnSize: 'md', autoAim: true, fontSize: 'md', hints: true };
 
@@ -84,6 +85,7 @@ export function createInitialState(): GameState {
     freeChest: { ...DEFAULT_FREE_CHEST },
     stats: { kills: 0, expeditions: 0, deaths: 0, plants: 0, trips: 0, nights: 0, crafts: 0 },
     raidClears: {},
+    shopItems: { owned: [], placed: [] },
     cosmetics: {
       owned: [DEFAULT_COSMETICS.character, DEFAULT_COSMETICS.base, DEFAULT_COSMETICS.frame],
       equipped: { ...DEFAULT_COSMETICS },
@@ -173,6 +175,7 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     onboarding: old.onboarding ? { ...d.onboarding, ...old.onboarding } : ((old.machines?.list.length ?? 0) > 0 || (old.day ?? 1) > 3) ? { claimed: 5, dismissed: true } : d.onboarding,
     raidClears: { ...old.raidClears },
     weapons: isObj(old.weapons) ? { ...old.weapons } : d.weapons, // không trộn vũ khí khởi đầu vào save đã bán/đổi
+    shopItems: { owned: [...(old.shopItems?.owned ?? [])], placed: [...(old.shopItems?.placed ?? [])] },
     cosmetics: { owned: [...owned], equipped: { ...d.cosmetics.equipped, ...old.cosmetics?.equipped } },
     quests: legacy.quests ?? { ...d.quests, ...old.quests },
     plots: (old.plots ?? d.plots).map((p) => ({ ...p, grown: p.grown ?? (p.cropId && v < 7 ? Math.max(0, (old.day ?? 1) - (p.plantedDay ?? 0)) * BALANCE.cycle.growSecPerDay : 0) })),

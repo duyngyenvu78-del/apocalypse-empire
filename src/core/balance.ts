@@ -544,6 +544,20 @@ export const COSMETIC_PRICE: Record<string, number> = {
   frame_fire: 50, frame_diamond: 100, frame_veteran: 70,
 };
 
+/* ============================ CỬA HÀNG: XÂY DỰNG & TRANG TRÍ (mua 1 lần, thuần thẩm mỹ) ============================ */
+export interface ShopItemDef { id: string; kind: 'build' | 'decor'; name: string; icon: string; desc: string; gold: number; res: Partial<Record<ResourceId, number>> }
+export const SHOP_ITEMS: ShopItemDef[] = [
+  { id: 'b_watch', kind: 'build', name: 'Chòi canh gỗ', icon: '🗼', desc: 'Chòi gác dựng bằng ván cũ.', gold: 150, res: { wood: 8, scrap: 4 } },
+  { id: 'b_tent', kind: 'build', name: 'Lều dã chiến', icon: '⛺', desc: 'Lều vải căng sát rào.', gold: 120, res: { cloth: 6, wood: 4 } },
+  { id: 'b_well', kind: 'build', name: 'Giếng nước', icon: '🪣', desc: 'Giếng xây bằng gạch vụn.', gold: 180, res: { scrap: 8, wood: 4 } },
+  { id: 'b_shed', kind: 'build', name: 'Nhà kho tạm', icon: '🛖', desc: 'Mái tôn dựng vội.', gold: 200, res: { wood: 10, scrap: 6 } },
+  { id: 'd_wreck', kind: 'decor', name: 'Xác xe rêu phong', icon: '🚙', desc: 'Chiếc xe phủ rêu xanh.', gold: 100, res: { scrap: 6 } },
+  { id: 'd_fire', kind: 'decor', name: 'Lửa trại xanh', icon: '🔥', desc: 'Ngọn lửa xanh lạnh lẽo.', gold: 130, res: { chemical: 3, wood: 3 } },
+  { id: 'd_radio', kind: 'decor', name: 'Cột radio', icon: '📻', desc: 'Cột ăng-ten rè rè tín hiệu.', gold: 140, res: { scrap: 6, chemical: 2 } },
+  { id: 'd_light', kind: 'decor', name: 'Đèn pha', icon: '💡', desc: 'Đèn pha quét sân đêm.', gold: 160, res: { scrap: 5, chemical: 2 } },
+];
+export const SHOP_ITEM: Record<string, ShopItemDef> = Object.fromEntries(SHOP_ITEMS.map((i) => [i.id, i]));
+
 /* ============================ DỮ LIỆU MOCK (offline) cho Liên minh & BXH ============================ */
 export const MOCK = {
   /** day = baseDay + dayPerHour × số giờ kể từ lần chơi đầu → điểm tăng dần theo thời gian thực. */

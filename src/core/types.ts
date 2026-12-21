@@ -371,6 +371,8 @@ export interface GameState {
   /** Số lần đã dọn sạch từng công trình ở chế độ Tiêu diệt Zombie. */
   raidClears: Partial<Record<string, number>>;
   /** Trang trí đã mua + đang mặc (thuần thẩm mỹ). */
+  /** Vật phẩm Cửa hàng (Xây dựng/Trang trí): đã sở hữu và đang đặt vào căn cứ. */
+  shopItems: { owned: string[]; placed: string[] };
   cosmetics: { owned: string[]; equipped: { character: string; base: string; frame: string } };
   /** Nhiệm vụ hằng ngày: `date` là ngày địa phương (YYYY-MM-DD), qua ngày thì làm mới. */
   quests: { date: string; progress: Record<string, number>; claimed: string[]; /** Mốc rương ngày đã nhận (số nhiệm vụ cần xong). */ ms?: number[] };

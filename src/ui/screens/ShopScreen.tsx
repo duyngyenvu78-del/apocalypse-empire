@@ -4,7 +4,9 @@ import { featureLockError, playerLevel } from '@/systems/progress';
 import { GEAR, TIERS, TIER_ORDER } from '@/core/balance';
 import type { GearSlot, WeaponTier } from '@/core/types';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { COSMETIC_PRICE } from '@/core/balance';
+import { COSMETIC_PRICE, SHOP_ITEMS, type ShopItemDef } from '@/core/balance';
+import { SHOP_SLOTS } from '@/game/base-layout';
+import { hasResources } from '@/core/stateUtils';
 import { byKind, priceOf, type Cosmetic } from '@/data/cosmetics';
 import { Avatar, Portrait } from '../components/Avatar';
 import { Character3D } from '../components/Character3D';
@@ -454,6 +456,39 @@ function DecorTab() {
   );
 }
 
+/** Tab Xây dựng / Trang trí: lưới thẻ 2 cột, mua 1 lần (1/1), đặt vào ô cố định trong căn cứ. Chỉ thẩm mỹ. */
+function BaseItemsTab({ kind }: { kind: ShopItemDef['kind'] }) {
+  const ask = useAsk();
+  const g = useGame((s) => s);
+  const act = useActions();
+  const list = SHOP_ITEMS.filter((i) => i.kind === kind && SHOP_SLOTS[i.id]);
+  return (
+    <>
+      <div className="muted small" style={{ marginBottom: 8 }}>{kind === 'build' ? 'Công trình phụ chỉ để làm đẹp căn cứ, không đổi chỉ số.' : 'Đồ trang trí chỉ thẩm mỹ, không đổi chỉ số.'} Mỗi món mua 1 lần.</div>
+      <div className="show-grid">
+        {list.map((i) => {
+          const owned = g.shopItems.owned.includes(i.id), placed = g.shopItems.placed.includes(i.id);
+          const can = g.gold >= i.gold && hasResources(g.resources, i.res);
+          const cost = <span className="cost-line"><Money kind="gold" value={fmt(i.gold)} />{Object.entries(i.res).map(([k, n]) => <span key={k}> {RESOURCES[k as keyof typeof RESOURCES].icon}{n}</span>)}</span>;
+          return (
+            <ShowCard key={i.id} worn={placed}
+              vis={<span style={{ fontSize: 52 }}>{i.icon}</span>}
+              name={i.name}
+              sub={<>{i.desc}<br />{owned ? '1/1' : '0/1'} · {owned ? 'Đã sở hữu' : 'Chưa sở hữu'}</>}
+              action={owned ? (
+                <button className="btn sm primary grow" onClick={() => act.placeShopItem(i.id, !placed)}>{placed ? 'Cất đi' : 'Đặt vào căn cứ'}</button>
+              ) : (
+                <button className="btn sm gold grow" disabled={!can} onClick={() => ask(i.name, cost, () => act.buyShopItem(i.id))}>{cost}</button>
+              )} />
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+const SHOP_CSS = `.seg{max-width:100%}.shop-card,.show-card,.card,.item{min-width:0;max-width:100%;overflow-wrap:anywhere}.shop-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sc-foot,.show-foot{flex-wrap:wrap;min-width:0}.show-foot .btn,.sc-foot .btn{min-width:0;white-space:normal}.cost-line{display:inline-flex;flex-wrap:wrap;gap:2px 4px;justify-content:center;font-size:12px}.chest-grid,.list{min-width:0}.modal{max-width:100%}`;
+
 function OfferGrid({ offers }: { offers: ShopOffer[] }) {
   const [prev, setPrev] = useState<ShopOffer | null>(null);
   return (
@@ -465,10 +500,11 @@ function OfferGrid({ offers }: { offers: ShopOffer[] }) {
 }
 
 export function ShopScreen() {
-  const [tab, setTab] = useState<'deals' | 'gold' | 'gems' | 'gear' | 'decor' | 'ads'>('deals');
+  const [tab, setTab] = useState<'deals' | 'gold' | 'gems' | 'gear' | 'build' | 'decor' | 'ads'>('deals');
   const [pend, setPend] = useState<{ name: string; price: ReactNode; run: () => void } | null>(null);
   return (
     <AskCtx.Provider value={(name, price, run) => setPend({ name, price, run })}>
+      <style>{SHOP_CSS}</style>
       {pend && (
         <Modal title="Xác nhận mua" onClose={() => setPend(null)}>
           <p className="buy-ask"><b>{pend.name}</b></p>
@@ -484,6 +520,7 @@ export function ShopScreen() {
         <button className={tab === 'gold' ? 'on' : ''} onClick={() => setTab('gold')}><Icon name="gold" size={15} /> Vàng</button>
         <button className={tab === 'gems' ? 'on' : ''} onClick={() => setTab('gems')}><Icon name="gem" size={15} /> Kim cương</button>
         <button className={tab === 'gear' ? 'on' : ''} onClick={() => setTab('gear')}>⚔️ Trang bị</button>
+        <button className={tab === 'build' ? 'on' : ''} onClick={() => setTab('build')}>🏗️ Xây dựng</button>
         <button className={tab === 'decor' ? 'on' : ''} onClick={() => setTab('decor')}>🎨 Trang trí</button>
         <button className={tab === 'ads' ? 'on' : ''} onClick={() => setTab('ads')}>🎁 Rương</button>
       </div>
@@ -493,8 +530,10 @@ export function ShopScreen() {
         <ChestsTab />
       ) : tab === 'gear' ? (
         <GearShop />
+      ) : tab === 'build' ? (
+        <BaseItemsTab kind="build" />
       ) : tab === 'decor' ? (
-        <DecorTab />
+        <><BaseItemsTab kind="decor" /><DecorTab /></>
       ) : (
         <OfferGrid offers={tab === 'gold' ? GOLD_OFFERS : GEM_OFFERS} />
       )}

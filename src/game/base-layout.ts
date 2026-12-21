@@ -59,6 +59,12 @@ export const DECOR: readonly { p: N2; kind: DecorKind }[] = [
   { p: [0.36, 0.95], kind: 'barrel' }, { p: [0.66, 0.94], kind: 'crate' },
 ];
 
+/** Ô đặt cố định cho vật phẩm Cửa hàng (Xây dựng / Trang trí), mỗi vật một ô; chỉ thẩm mỹ. */
+export const SHOP_SLOTS: Readonly<Record<string, N2>> = {
+  b_watch: [0.16, 0.45], b_tent: [0.84, 0.45], b_well: [0.16, 0.7], b_shed: [0.84, 0.7],
+  d_wreck: [0.25, 0.9], d_fire: [0.42, 0.44], d_radio: [0.78, 0.4], d_light: [0.6, 0.4],
+};
+
 /** Nguồn sáng/hạt: tia đèn quét đặt ở góc rào trái-trên. */
 export const SEARCHLIGHT: N2 = [YARD.x0 - 0.02, YARD.y0 - 0.02];
 

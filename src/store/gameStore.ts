@@ -13,6 +13,7 @@ import { SAVE_KEY, flushSave, setSaveNotifier, setSaveQuiet } from '@/services/s
 import { applyAdReward, adsLeft } from '@/systems/ads';
 import { craft } from '@/systems/crafting';
 import { buyAllianceItem } from '@/systems/allianceShop';
+import { buyShopItem, placeShopItem } from '@/systems/shopItems';
 import { buyCosmetic, equipCosmetic, renameProfile } from '@/systems/cosmetics';
 import { claimAllQuests, claimQuest, trackQuests } from '@/systems/quests';
 import type { Drop } from '@/systems/chests';
@@ -110,6 +111,8 @@ interface GameActions {
   buyOutfit: (id: string) => void;
   equipOutfit: (id: string) => void;
   selectCharacter: (id: string) => void;
+  buyShopItem: (id: string) => void;
+  placeShopItem: (id: string, on: boolean) => void;
   buyCosmetic: (id: string) => void;
   equipCosmetic: (id: string) => void;
   buyAllianceItem: (id: string) => void;
@@ -429,6 +432,8 @@ export const useGameStore = create<GameStore>()(
         buyOutfit: (id) => void apply((g) => buyOutfit(g, id), 'buy'),
         equipOutfit: (id) => void apply((g) => equipOutfit(g, id), 'equip'),
         selectCharacter: (id) => void apply((g) => selectCharacter(g, id), 'equip'),
+        buyShopItem: (id) => void apply((g) => buyShopItem(g, id), 'buy'),
+        placeShopItem: (id, on) => void apply((g) => placeShopItem(g, id, on), 'equip'),
         buyCosmetic: (id) => void apply((g) => buyCosmetic(g, id), 'buy'),
         equipCosmetic: (id) => void apply((g) => equipCosmetic(g, id), 'equip'),
         buyAllianceItem: (id) => void apply((g) => buyAllianceItem(g, id), 'buy'),
