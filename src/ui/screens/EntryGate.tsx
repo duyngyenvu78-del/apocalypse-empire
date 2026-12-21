@@ -343,7 +343,7 @@ export function EntryGate({ children }: { children: ReactNode }) {
   if (stage === 'tap') return <Poster leaving={leavingPoster} onStart={startFromPoster} />;
   if (stage === 'intro') return <Intro onDone={afterIntro} />;
   if (stage === 'login' || stage === 'sync' || stage === 'enter') {
-    return (
+    return createPortal(
       <div className={`gate-stack${fromIntro ? ' fade-in' : ''}`}>
         <Backdrop from={fromIntro ? 0 : 0.6} />
         {stage === 'login' && <Login recovery={recovery} onDone={() => { setRecovery(false); void proceed(); }} />}
@@ -356,7 +356,8 @@ export function EntryGate({ children }: { children: ReactNode }) {
         ) : (
           <Story onStart={() => { enterFullscreenLandscape(); useGameStore.getState().actions.markPrologueSeen(); setStage('game'); }} />
         ))}
-      </div>
+      </div>,
+      document.body,
     );
   }
   return (

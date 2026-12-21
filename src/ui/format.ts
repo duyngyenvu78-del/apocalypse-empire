@@ -67,7 +67,7 @@ export function subscribeFullscreen(cb: () => void): () => void {
 /** Điện thoại đang cầm dọc: cạnh ngắn < 600px và cao hơn rộng. */
 
 /** Khung game đang bị xoay 90° (điện thoại cầm dọc, CSS rotate) – khớp media query trong global.css. */
-export const isRotatedStage = (): boolean => typeof window !== 'undefined' && !!window.matchMedia?.('(orientation: portrait) and (max-width: 900px)').matches;
+export const isRotatedStage = (): boolean => false; // khung game không còn bị xoay bằng CSS
 /** Đổi toạ độ chạm (clientX/Y) sang toạ độ cục bộ của phần tử, kể cả khi khung bị xoay 90° theo chiều kim đồng hồ.
  *  `rect` = getBoundingClientRect() của phần tử (hộp bao sau xoay). */
 export function mapClientPoint(clientX: number, clientY: number, rect: DOMRect): { x: number; y: number } {
