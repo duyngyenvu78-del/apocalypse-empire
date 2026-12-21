@@ -5,6 +5,7 @@ import { POI_KIND, zoneAt } from '@/data/worldMap';
 import { getWeapon } from '@/data/weapons';
 import { useActions, useGame } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
+import { EmptyState } from '../components/ui';
 import type { ResourceId } from '@/core/types';
 import { efficiencyOf, idleBoostLeft, idleCapMs, idleDoubleLeft, idlePoiOf, idlePois, idleRatePerHour, idleReward, idleSync } from '@/systems/idle';
 import { fmt, fmtDur } from '../format';
@@ -82,7 +83,7 @@ export function IdleScreen() {
       </div>
 
       <h2 className="section">Chọn khu vực</h2>
-      {list.length === 0 && <p className="empty">Chưa có địa điểm. Hãy trinh sát bản đồ.</p>}
+      {list.length === 0 && <EmptyState text="Chưa có địa điểm. Hãy trinh sát bản đồ." action={{ label: 'Mở bản đồ', onClick: () => setTab('map') }} />}
       <div className="idle-rail">
         {list.map(({ p, eff, r }) => {
           const on = g.idle?.poiId === p.id;

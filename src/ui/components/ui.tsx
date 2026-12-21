@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 
 /** Thành phần dùng chung của "Dark Ember". Chỉ là lớp mỏng trên class trong global.css (chưa áp dụng vào từng màn). */
 const cx = (...p: (string | false | undefined)[]) => p.filter(Boolean).join(' ');
@@ -27,11 +27,33 @@ export function Skeleton({ width, height = 14 }: { width?: number | string; heig
   return <div className="skeleton" style={{ width, height }} aria-hidden="true" />;
 }
 
-export function EmptyState({ text }: { text: string }) {
+export function EmptyState({ text, action }: { text: string; action?: { label: string; onClick: () => void } }) {
   return (
     <div className="empty">
-      <svg className="empty-art" viewBox="0 0 64 64" fill="currentColor" aria-hidden="true"><circle cx="32" cy="18" r="10" /><path d="M12 60c0-16 8-26 20-26s20 10 20 26z" /></svg>
+      <svg className="empty-art" viewBox="0 0 64 64" fill="currentColor" aria-hidden="true"><circle cx="32" cy="16" r="9" /><path d="M20 60V34c0-5 5-9 12-9s12 4 12 9v26h-7V44h-2v16h-6V44h-2v16z" /><path d="M10 60h44v2H10z" opacity=".5" /></svg>
       <span>{text}</span>
+      {action && <button type="button" className="btn sm" onClick={action.onClick}>{action.label}</button>}
+    </div>
+  );
+}
+
+const TIPS = [
+  'Dựng rào trước khi trời tối để qua đêm an toàn.',
+  'Nhớ thu hoạch cây trồng — lương thực không tự đầy.',
+  'Mang đủ năng lượng trước khi thám hiểm xa.',
+  'Chế tạo vũ khí tốt hơn để hạ quái nhanh hơn.',
+  'Nhận thưởng nhiệm vụ đều đặn để lên cấp sớm.',
+];
+/** Màn tải: logo, thanh tiến độ (không xác định — không giả số %), 1 mẹo xoay vòng chậm. */
+export function LoadingScreen({ label = 'Đang đồng bộ tiến độ…' }: { label?: string }) {
+  const [i, setI] = useState(() => Math.floor(Math.random() * TIPS.length));
+  useEffect(() => { const t = setInterval(() => setI((n) => (n + 1) % TIPS.length), 3500); return () => clearInterval(t); }, []);
+  return (
+    <div className="gate transparent loading-screen" role="status" aria-live="polite">
+      <h1 className="gate-title">APOCALYPSE<br />EMPIRE</h1>
+      <div className="load-bar" aria-hidden="true"><i /></div>
+      <div className="tap-hint">{label}</div>
+      <p className="load-tip" key={i}>💡 {TIPS[i]}</p>
     </div>
   );
 }

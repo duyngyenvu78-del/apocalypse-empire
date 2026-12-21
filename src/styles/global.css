@@ -2025,3 +2025,24 @@ html[data-motion='reduce'] #root .podium .pod-medal { animation: none; }
 #root .wm .bottom-sheet-body p { margin: 4px 0; }
 #root .wm .danger-skulls { color: #ff5a4d; text-shadow: 0 0 8px rgba(255, 90, 77, .7); letter-spacing: 1px; }
 @media (orientation: landscape) and (max-height: 500px) { #root .wm .bottom-sheet.open { height: calc(100% - 8px); } }
+
+/* ===== Phản hồi thao tác · nhận thưởng · màn tải ===== */
+button:not(:disabled):active, .tabbar button:active, .cur:active, .qm-item:active, .qm-fab:active { transform: scale(.96); }
+button { transition: transform .08s ease-out; }
+.reward-fx { position: fixed; inset: 0; z-index: 95; pointer-events: none; overflow: hidden; }
+.reward-fly { position: absolute; font-size: 20px; line-height: 1; margin: -10px 0 0 -10px; opacity: 0; animation: reward-fly .75s cubic-bezier(.5, 0, .3, 1) both; will-change: transform; }
+@keyframes reward-fly { 0% { opacity: 0; transform: translate(0, 0) scale(.5); } 15% { opacity: 1; transform: translate(0, -18px) scale(1.15); } 85% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.6); } }
+.reward-spark { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2px; border-radius: 50%; background: #ffe27a; opacity: 0; animation: reward-spark .5s ease-out both; }
+@keyframes reward-spark { 0% { opacity: .9; transform: translate(0, 0) scale(1); } 100% { opacity: 0; transform: translate(10px, -14px) scale(.2); } }
+.cur-pop { animation: cur-pop .3s ease-out; }
+@keyframes cur-pop { 40% { transform: scale(1.1); } }
+.levelup-card::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: radial-gradient(circle, #ffe27a88, transparent 65%); opacity: 0; animation: lu-flash .7s ease-out 1; }
+@keyframes lu-flash { 0% { opacity: 0; transform: scale(.4); } 30% { opacity: .8; } 100% { opacity: 0; transform: scale(1.6); } }
+.load-bar { width: min(240px, 70%); height: 6px; border-radius: 3px; background: var(--surface-3, #222); overflow: hidden; }
+.load-bar i { display: block; width: 40%; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #c8402a, #ffb02e); animation: load-slide 1.4s ease-in-out infinite; }
+@keyframes load-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.load-tip { margin: 0; max-width: 280px; text-align: center; font-size: 13px; color: var(--muted); animation: de-fade .5s; }
+html[data-motion='reduce'] .reward-fx, html[data-motion='reduce'] .levelup-card::after { display: none; }
+html[data-motion='reduce'] .load-bar i { animation: none; width: 60%; }
+html[data-gfx='low'] .levelup-card::after { display: none; }
+@media (prefers-reduced-motion: reduce) { .reward-fx, .levelup-card::after { display: none; } .load-bar i { animation: none; width: 60%; } button { transition: none; } button:not(:disabled):active { transform: none; } }

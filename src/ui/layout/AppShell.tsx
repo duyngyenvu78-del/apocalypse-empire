@@ -8,7 +8,7 @@ import { Tutorial } from '../components/Tutorial';
 import { type TabId, useUiStore } from '@/store/uiStore';
 import { AdOverlay } from '../components/AdOverlay';
 import { ProgressBar } from '../components/ProgressBar';
-import { Toasts } from '../components/Toasts';
+import { RewardFx, Toasts, useCountUp } from '../components/Toasts';
 import { canFullscreen, fmt, isIOS, isStandalone, isWeakDevice, toggleFullscreen, isFullscreenNow, subscribeFullscreen } from '../format';
 import { Modal } from '../components/Modal';
 import { BaseScreen } from '../screens/BaseScreen';
@@ -70,6 +70,7 @@ function TopBar() {
   const setEnergyOpen = useUiStore((s) => s.setEnergyOpen);
   const setTopupOpen = useUiStore((s) => s.setTopupOpen);
   const isFs = useIsFullscreen();
+  const goldShown = useCountUp(g.gold), gemsShown = useCountUp(g.gems);
   const max = maxHpOf(g.day);
   const C = BALANCE.cycle, t = g.cycle.t, night = isNightAt(t);
   const phaseLeft = Math.max(0, Math.ceil((night ? C.daySec + C.nightSec - t : C.daySec - t)));
@@ -102,8 +103,8 @@ function TopBar() {
         </div>
       )}
       <span className="tb-gap" />
-      <button className="cur cur-gold" aria-label="Nạp vàng" onClick={() => setTopupOpen(true)}><Icon name="gold" size={16} /><b>{fmt(g.gold)}</b></button>
-      <button className="cur cur-gem" aria-label="Nạp kim cương" onClick={() => setTopupOpen(true)}><Icon name="gem" size={16} /><b>{fmt(g.gems)}</b></button>
+      <button className="cur cur-gold" aria-label="Nạp vàng" onClick={() => setTopupOpen(true)}><Icon name="gold" size={16} /><b>{fmt(goldShown)}</b></button>
+      <button className="cur cur-gem" aria-label="Nạp kim cương" onClick={() => setTopupOpen(true)}><Icon name="gem" size={16} /><b>{fmt(gemsShown)}</b></button>
       <button className="cur cur-energy" aria-label="Thêm năng lượng" onClick={() => setEnergyOpen(true)}><Icon name="energy" size={16} /><b>{g.energy}</b></button>
       <button className="tb-ico" aria-label="Bật/tắt nhạc nền" aria-pressed={musicOn && !muted} onClick={() => { if (muted) setMuted(false); setAudioSettings({ musicOn: !musicOn || muted }); }}>{musicOn && !muted ? '🎵' : '🔕'}</button>
       {fsOk && <button className="tb-ico fs-btn" aria-label={isFs ? 'Thoát toàn màn hình' : 'Toàn màn hình'} onClick={toggleFullscreen}>{isFs ? '⤡' : '⛶'}</button>}
@@ -188,6 +189,15 @@ export function AppShell() {
     setMusicContext(inRun ? (bossRun ? 'boss' : 'battle') : tab === 'map' ? 'map' : night ? 'base-night' : 'base-day');
   }, [inRun, bossRun, tab, night]);
   useApplySettings();
+  // Rung ngắn khi chạm nút (nếu thiết bị hỗ trợ và đã bật "Rung" trong Cài đặt).
+  useEffect(() => {
+    const h = (e: PointerEvent) => {
+      const b = (e.target as Element | null)?.closest?.('button:not(:disabled)');
+      if (b && getAudioSettings().vibrate && !isMuted() && 'vibrate' in navigator) try { navigator.vibrate(5); } catch { /* bỏ qua */ }
+    };
+    document.addEventListener('pointerdown', h, true);
+    return () => document.removeEventListener('pointerdown', h, true);
+  }, []);
   const isFs = useIsFullscreen();
   useEffect(() => {
     document.documentElement.dataset.fullscreen = isFs ? 'true' : 'false';
@@ -264,6 +274,7 @@ export function AppShell() {
       <LevelUpOverlay />
       <CharacterModal />
       <Toasts />
+      <RewardFx />
       <AdOverlay />
       {tutorialOpen && <Tutorial />}
     </div>

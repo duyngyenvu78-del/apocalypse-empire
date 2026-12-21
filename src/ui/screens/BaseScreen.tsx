@@ -12,6 +12,7 @@ import { RESOURCES } from '@/data/resources';
 import { SLOT_ORDER, WEAPONS, gearStatParts, getWeapon } from '@/data/weapons';
 import { useActions, useGame } from '@/store/gameStore';
 import { useUiStore } from '@/store/uiStore';
+import { EmptyState } from '../components/ui';
 import { nextPlotCost, plotStatus } from '@/systems/farming';
 import { hasResources } from '@/core/stateUtils';
 import { BaseCanvas } from '../components/BaseCanvas';
@@ -211,7 +212,7 @@ function Machines({ onBuild }: { onBuild: (slot: number) => void }) {
         </div>
       </div>
       <div className="card" style={{ padding: '4px 12px', marginTop: 10 }}>
-        {views.length === 0 && <div className="empty">Chưa có máy nào. Đặt máy vào ô quanh rào!</div>}
+        {views.length === 0 && <EmptyState text="Chưa có máy nào. Đặt máy vào ô quanh rào!" action={{ label: 'Xem cửa hàng', onClick: () => useUiStore.getState().setTab('shop') }} />}
         {views.map(({ m, status }) => {
           const d = MACHINES[m.kind];
           const up = machineUpgradeCost(d, m.level), gold = machineUpgradeGold(d, m.level);
@@ -298,7 +299,7 @@ function Workshop() {
         </div>
       ) : (
         <div className="card" style={{ padding: '4px 12px' }}>
-          {owned.length === 0 && <div className="empty">Chưa có món nào ở ô này.</div>}
+          {owned.length === 0 && <EmptyState text="Chưa có món nào ở ô này." action={{ label: 'Xem cửa hàng', onClick: () => useUiStore.getState().setTab('shop') }} />}
           {owned.map((w) => {
             const L = gearLevel(g, w.id), dur = gearDur(g, w.id), up = upgradeCost(g, w.id), fix = gearRepairCost(g, w.id);
             const atCap = L >= upgradeCap(g);

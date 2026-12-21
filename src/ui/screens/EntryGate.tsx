@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
+import { LoadingScreen } from '../components/ui';
 import { createPortal } from 'react-dom';
 import { initAudioOnFirstGesture, isMuted, playSfx, setMuted, startIntroMusic, subscribeMuted } from '@/audio/audio';
 import { useUiStore } from '@/store/uiStore';
@@ -343,7 +344,7 @@ export function EntryGate({ children }: { children: ReactNode }) {
       <div className={`gate-stack${fromIntro ? ' fade-in' : ''}`}>
         <Backdrop from={fromIntro ? 0 : 0.6} />
         {stage === 'login' && <Login recovery={recovery} onDone={() => { setRecovery(false); void proceed(); }} />}
-        {stage === 'sync' && <div className="gate transparent"><div className="tap-hint">Đang đồng bộ tiến độ…</div></div>}
+        {stage === 'sync' && <LoadingScreen />}
         {stage === 'enter' && (useGameStore.getState().game.seenPrologue ? (
           <div className="gate transparent enter">
             <h1 className="gate-title">APOCALYPSE<br />EMPIRE</h1>
