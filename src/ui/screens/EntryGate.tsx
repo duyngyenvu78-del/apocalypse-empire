@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type SyntheticEvent, type ReactNode } from 'react';
 import { LoadingScreen } from '../components/ui';
 import { createPortal } from 'react-dom';
 import { initAudioOnFirstGesture, isMuted, playSfx, setMuted, startIntroMusic, subscribeMuted } from '@/audio/audio';
@@ -195,6 +195,9 @@ function runParticles(canvas: HTMLCanvasElement, fireEl: HTMLElement, voidEl: HT
   return () => { stop(); window.clearTimeout(lay); window.removeEventListener('resize', layout); document.removeEventListener('visibilitychange', vis); };
 }
 
+/** Thiếu ảnh nhân vật → ẩn <img>, hiện bóng đen tạm. */
+const missing = (e: SyntheticEvent<HTMLImageElement>) => { const t = e.currentTarget; t.style.display = 'none'; t.closest('.entry-hero')?.classList.add('hero-missing'); };
+
 function Poster({ leaving, onStart }: { leaving: boolean; onStart: () => void }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -230,8 +233,8 @@ function Poster({ leaving, onStart }: { leaving: boolean; onStart: () => void })
           <i className="hero-shadow" />
           <div className="hero-bob">
             <i className="hero-aura hero-aura-fire" />
-            <img className="hero-img" src="/assets/hero/fire.webp" alt="" width={579} height={839} fetchPriority="high" decoding="async" draggable={false} />
-            <img className="hero-refl" src="/assets/hero/fire.webp" alt="" decoding="async" draggable={false} />
+            <img className="hero-img" src="/assets/hero/fire.png" alt="" width={579} height={839} fetchPriority="high" decoding="async" draggable={false} onError={missing} />
+            <img className="hero-refl" src="/assets/hero/fire.png" alt="" decoding="async" draggable={false} onError={missing} />
           </div>
         </div>
         <div ref={voidRef} className="entry-hero entry-hero-void">
@@ -240,8 +243,8 @@ function Poster({ leaving, onStart }: { leaving: boolean; onStart: () => void })
             <i className="hero-aura hero-aura-void" />
             <i className="hero-smoke hero-smoke-1" />
             <i className="hero-smoke hero-smoke-2" />
-            <img className="hero-img" src="/assets/hero/void.webp" alt="" width={468} height={757} fetchPriority="high" decoding="async" draggable={false} />
-            <img className="hero-refl" src="/assets/hero/void.webp" alt="" decoding="async" draggable={false} />
+            <img className="hero-img" src="/assets/hero/void.png" alt="" width={468} height={757} fetchPriority="high" decoding="async" draggable={false} onError={missing} />
+            <img className="hero-refl" src="/assets/hero/void.png" alt="" decoding="async" draggable={false} onError={missing} />
           </div>
         </div>
       </div>
