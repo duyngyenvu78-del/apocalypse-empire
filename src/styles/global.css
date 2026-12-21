@@ -2046,3 +2046,54 @@ html[data-motion='reduce'] .reward-fx, html[data-motion='reduce'] .levelup-card:
 html[data-motion='reduce'] .load-bar i { animation: none; width: 60%; }
 html[data-gfx='low'] .levelup-card::after { display: none; }
 @media (prefers-reduced-motion: reduce) { .reward-fx, .levelup-card::after { display: none; } .load-bar i { animation: none; width: 60%; } button { transition: none; } button:not(:disabled):active { transform: none; } }
+
+/* ===== ĐIỆN THOẠI (LUÔN Ở CUỐI FILE): khung cố định, không lệch, safe-area, 1 hàng thanh trên, 5 tab dưới ===== */
+@media (max-width: 699px), (max-height: 500px) {
+  html, body, #root { position: fixed; inset: 0; width: 100%; height: 100dvh; margin: 0; padding: 0; overflow: hidden; overscroll-behavior: none; }
+  .app.app-shell {
+    position: fixed !important; inset: 0 !important; width: auto !important; max-width: none !important;
+    height: 100dvh !important; max-height: none !important; margin: 0 !important; padding: 0 !important;
+    transform: none !important; translate: none !important; border: 0 !important; border-radius: 0 !important;
+    overflow: hidden !important; box-sizing: border-box;
+  }
+  .app-shell > .topbar {
+    position: relative; box-sizing: border-box; display: flex !important; flex-direction: row; flex-wrap: nowrap !important; align-items: center; gap: 4px;
+    height: calc(44px + var(--safe-t)); min-height: 0; flex: 0 0 auto; overflow: hidden;
+    padding: var(--safe-t) calc(6px + var(--safe-r)) 0 calc(6px + var(--safe-l));
+  }
+  .app-shell > .topbar > * { flex-shrink: 0; min-width: 0; }
+  .topbar .avatar-btn { min-width: 44px; min-height: 44px; }
+  .topbar .hp-wrap { flex: 1 1 52px; width: auto; min-width: 40px; max-width: 140px; flex-shrink: 1; }
+  .topbar .hp-num span { display: none; }
+  .topbar .clock-chip { margin: 0; min-height: 36px; padding: 0 6px; font-size: 12px; gap: 3px; }
+  .topbar .tb-gap { flex: 0 0 0; }
+  .topbar .cur { flex: 0 1 auto; min-width: 44px; min-height: 44px; padding: 0 6px; gap: 3px; background: transparent; border: 0; }
+  .topbar .cur b { flex: 0 1 auto; font-size: 12px; }
+  .topbar .tb-ico, .topbar .gear-btn { flex: 0 0 auto; min-width: 44px; min-height: 44px; width: 44px; height: 44px; }
+  .topbar .base-resources, .topbar .fs-btn { display: none !important; }
+  .topbar .cycle-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; margin: 0; }
+  .app-shell > .content {
+    flex: 1 1 0; min-height: 0; min-width: 0; margin: 0; transform: none;
+    overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+    padding-left: calc(var(--sp-3) + var(--safe-l)); padding-right: calc(var(--sp-3) + var(--safe-r));
+  }
+  .app-shell > .content.map { padding: 0 var(--safe-r) 0 var(--safe-l); overflow: hidden; }
+  .app-shell > .content > * { max-width: 100%; margin-left: 0; margin-right: 0; }
+  .app-shell .overlay, .app-shell .modal { overscroll-behavior: contain; max-width: 100%; }
+  .overlay { overflow-y: auto; padding-left: calc(12px + var(--safe-l)); padding-right: calc(12px + var(--safe-r)); }
+}
+@media (max-width: 699px) and (orientation: portrait) {
+  :root { --tab-h: 54px; }
+  .app-shell { display: flex !important; flex-direction: column; }
+  .app-shell > .tabbar {
+    box-sizing: border-box; flex: 0 0 auto; height: calc(var(--tab-h) + env(safe-area-inset-bottom)); width: 100%;
+    padding: 0 var(--safe-r) env(safe-area-inset-bottom) var(--safe-l); flex-direction: row;
+  }
+  .app-shell > .tabbar button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 2px; font-size: 10px; gap: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .app-shell > .tabbar button .ico { font-size: 22px; line-height: 1; }
+  .app-shell > .tabbar button .ico svg { width: 22px; height: 22px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .app-shell > .topbar { padding-left: calc(6px + var(--safe-l)); padding-right: calc(6px + var(--safe-r)); }
+  .app-shell > .tabbar { padding-left: var(--safe-l); }
+}

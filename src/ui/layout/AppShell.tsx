@@ -234,6 +234,7 @@ export function AppShell() {
   return (
     <div
       className="app app-shell"
+      data-screen={tab}
       data-fullscreen={isFs ? 'true' : 'false'}
     >
       <TopBar />
@@ -251,7 +252,7 @@ export function AppShell() {
             {tab === 'social' && <SocialScreen />}
             {tab === 'profile' && <ProfileScreen />}
           </main>
-          <nav className="tabbar">
+          <nav className="tabbar" aria-label="Điều hướng chính">
             {TABS.map((t) => (
               <button key={t.id} data-tour={`tab-${t.id}`} className={`${tab === t.id ? 'on' : ''} ${!raid && guideTab === t.id && tab !== t.id ? 'guide-pulse' : ''}`} aria-current={tab === t.id ? 'page' : undefined} disabled={!!raid && t.id !== 'map'} onClick={() => setTab(t.id)}>
                 <span className="ico"><Icon name={t.icon} size={22} /></span>
