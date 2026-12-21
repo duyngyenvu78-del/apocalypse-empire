@@ -4,7 +4,7 @@ import { BALANCE, IDLE, foodNeedOf, levelOfXp, maxHpOf } from '@/core/balance';
 import { crateCount, expReadyCount } from '@/systems/camp';
 import { fenceMax, fenceTotal, isNightAt } from '@/systems/clock';
 import { useActions, useGame, useGameStore } from '@/store/gameStore';
-import { Tutorial } from '../components/Tutorial';
+import { GuideDialogue, Tutorial } from '../components/Tutorial';
 import { type TabId, useUiStore } from '@/store/uiStore';
 import { AdOverlay } from '../components/AdOverlay';
 import { ProgressBar } from '../components/ProgressBar';
@@ -278,6 +278,7 @@ export function AppShell() {
       <RewardFx />
       <AdOverlay />
       {tutorialOpen && <Tutorial />}
+      {!inRun && <GuideDialogue />}
     </div>
   );
 }
