@@ -165,6 +165,8 @@ interface GameStore {
   actions: GameActions;
 }
 
+let lastIdleFlush = 0;
+
 export const useGameStore = create<GameStore>()(
   persist(
     (set, get) => {
@@ -295,9 +297,12 @@ export const useGameStore = create<GameStore>()(
         syncTime: () => {
           const now = Date.now(), g0 = get().game;
           const e = settleEnergy(g0, now);
-          const { state, gapMs } = idleSync(settleCamp(e, now), now);
+          const { state } = idleSync(settleCamp(e, now), now);
           if (state !== g0) setQuiet({ game: state });
-          if (gapMs >= IDLE.popupGapSec * 1000 && (state.idle?.banked ?? 0) >= IDLE.claimMinSec * 1000) useUiStore.getState().setIdlePopup(true);
+          // Phần thưởng chờ nhận nằm trong save: thấy là hiện popup (kể cả sau khi tải lại trang).
+          if (state.idle?.welcome) useUiStore.getState().setIdlePopup(true);
+          // Lưu mốc lastSeen mỗi ~45 giây (không ghi mỗi giây); vào nền/đóng trang đã có flush riêng.
+          if (now - lastIdleFlush >= 45_000) { lastIdleFlush = now; flushSave(); }
         },
         startIdle: (id) => void apply((g) => startIdle(g, id)),
         stopIdle: () => void apply(stopIdle),
@@ -309,7 +314,7 @@ export const useGameStore = create<GameStore>()(
             if (claimIdle(get().game, false).ok === false) return void apply((g) => claimIdle(g, false));
             if (!(await showRewardedAd('idleDouble'))) return ui.toast('Bạn cần xem đủ quảng cáo để nhận thưởng.', 'error');
           }
-          if (apply((g) => claimIdle(g, double))) { playSfx('gold'); ui.setIdlePopup(false); }
+          if (apply((g) => claimIdle(g, double))) { playSfx('gold'); ui.setIdlePopup(false); flushSave(); }
         },
         claimCrate: async (double) => {
           const ui = useUiStore.getState();

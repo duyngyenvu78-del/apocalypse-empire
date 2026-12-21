@@ -345,7 +345,7 @@ export interface GameState {
   /** Kinh nghiệm (thưởng từ Treo). */
   xp: number;
   /** Treo: null = không treo. banked = ms đã tích lũy (≤ trần); lastSeen = mốc thật lần cuối cập nhật; eff = hiệu suất chụp theo trang bị. */
-  idle: { poiId: string; banked: number; lastSeen: number; eff: number } | null;
+  idle: { poiId: string; banked: number; lastSeen: number; eff: number; /** Phần thưởng chờ nhận sau khi vắng mặt (lưu trong save): còn tồn tại = popup "Chào mừng trở lại" còn phải hiện; chỉ xóa khi bấm Nhận. awayMs = thời gian vắng (≤ 12 giờ). */ welcome?: { awayMs: number } } | null;
   /** Trại: hộp tiếp tế (mốc tích lũy, mỗi 2 giờ 1 hộp, tối đa 3) + thám hiểm hẹn giờ (rương nằm lại tới khi nhận) + kim cương thám hiểm đã nhận hôm nay. */
   camp: { crateSince: number; exps: CampExp[]; gemDate: string; gemToday: number };
   /** Mua bằng tiền thật (gói mua một lần). */

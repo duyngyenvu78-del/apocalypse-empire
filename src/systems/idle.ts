@@ -61,11 +61,16 @@ export const rewardParts = (r: IdleReward): string[] => [
 export function idleSync(s: GameState, now = Date.now()): { state: GameState; gapMs: number } {
   const i = s.idle;
   if (!i) return { state: s, gapMs: 0 };
-  const gap = Math.max(0, now - i.lastSeen);
+  // Vắng mặt tối đa 12 giờ; đồng hồ chạy lùi → 0.
+  const gap = Math.min(IDLE.maxCapHours * 3600_000, Math.max(0, now - i.lastSeen));
   // Thẻ tăng tốc: phần thời gian trùng với hiệu lực thẻ được nhân hệ số.
-  const boosted = Math.max(0, Math.min(now, s.shop.idleBoostUntil) - i.lastSeen);
+  const boosted = Math.min(gap, Math.max(0, Math.min(now, s.shop.idleBoostUntil) - i.lastSeen));
   const banked = Math.min(idleCapMs(s), i.banked + gap + boosted * (IDLE_BOOST.mult - 1));
-  return { state: { ...s, idle: { ...i, banked, lastSeen: now } }, gapMs: gap };
+  // Vắng đủ lâu: ghi "phần thưởng chờ nhận" vào save (cộng dồn nếu lần trước chưa nhận). Chỉ claimIdle mới xóa.
+  const welcome = gap >= IDLE.popupGapSec * 1000 && banked >= IDLE.claimMinSec * 1000
+    ? { awayMs: Math.min(IDLE.maxCapHours * 3600_000, (i.welcome?.awayMs ?? 0) + gap) }
+    : i.welcome;
+  return { state: { ...s, idle: { ...i, banked, lastSeen: now, ...(welcome ? { welcome } : {}) } }, gapMs: gap };
 }
 
 /** Thời gian còn lại (ms) của thẻ tăng tốc Treo. */
@@ -106,7 +111,7 @@ export function claimIdle(s: GameState, double: boolean, now = Date.now()): Resu
     ...synced, gold: synced.gold + r.gold, xp: synced.xp + r.xp, resources: addResources(synced.resources, r.res),
     ...(double ? { adsDate: dayKeyOf(now), adsToday: { ...used, idleDouble: (used.idleDouble ?? 0) + 1 } } : {}),
     // Sau khi nhận: làm lại hiệu suất theo trang bị hiện tại.
-    idle: { ...i, banked: 0, lastSeen: now, eff: efficiencyOf(synced, poi) },
+    idle: { poiId: i.poiId, banked: 0, lastSeen: now, eff: efficiencyOf(synced, poi) }, // bỏ welcome = đã nhận
   };
   const lv0 = levelOfXp(synced.xp).level, lv1 = levelOfXp(next.xp).level;
   return ok(next, `🕰️ Thu hoạch${double ? ' ×2' : ''}: ${rewardParts(r).join(' · ')}${lv1 > lv0 ? ` · 🎉 Cấp ${lv1}!` : ''}`);

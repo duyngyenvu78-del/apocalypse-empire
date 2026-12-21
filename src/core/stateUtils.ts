@@ -1,4 +1,4 @@
-import { BALANCE, BUILDING, CAMP, DEFAULT_CHARACTER, DEFAULT_SKIN, ENERGY_SHOP, LIMITS, STRUCT, STRUCT_SKIN, fenceMaxOf, fenceSideMaxOf, maxHpOf, levelOfXp } from './balance';
+import { BALANCE, BUILDING, IDLE, CAMP, DEFAULT_CHARACTER, DEFAULT_SKIN, ENERGY_SHOP, LIMITS, STRUCT, STRUCT_SKIN, fenceMaxOf, fenceSideMaxOf, maxHpOf, levelOfXp } from './balance';
 import type { BuildingId, GameState, Gender, Resources, ResourceId, Settings } from './types';
 import { DEFAULT_COSMETICS } from '@/data/cosmetics';
 import { getCharacter, getOutfit } from '@/data/characters';
@@ -123,6 +123,17 @@ export function createInitialState(): GameState {
  * Chuyển save cũ (mọi phiên bản) sang cấu trúc hiện tại: giữ nguyên dữ liệu có sẵn,
  * trường mới/thiếu lấy giá trị mặc định. An toàn khi gọi nhiều lần.
  */
+/** Treo: chặn dữ liệu hỏng (mốc tương lai/đồng hồ lùi, banked âm hoặc quá trần, welcome sai kiểu). */
+function migrateIdle(i: GameState['idle'] | undefined): GameState['idle'] {
+  if (!i || typeof i.poiId !== 'string') return null;
+  const now = Date.now(), cap = IDLE.maxCapHours * 3600_000, num = (n: unknown, d: number) => (Number.isFinite(n) ? (n as number) : d);
+  const out: NonNullable<GameState['idle']> = {
+    poiId: i.poiId, banked: Math.min(cap, Math.max(0, num(i.banked, 0))), lastSeen: Math.min(now, num(i.lastSeen, now)), eff: Math.min(1, Math.max(0, num(i.eff, 1))),
+  };
+  if (i.welcome && Number.isFinite(i.welcome.awayMs) && i.welcome.awayMs > 0 && out.banked > 0) out.welcome = { awayMs: Math.min(cap, i.welcome.awayMs) };
+  return out;
+}
+
 export function migrateGame(old: Partial<GameState> | undefined): GameState {
   const d = createInitialState();
   if (!old) return d;
@@ -164,6 +175,7 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     questsWeek: { ...d.questsWeek, ...old.questsWeek },
     achv: Array.isArray(old.achv) ? old.achv.filter((x) => typeof x === 'string') : [],
     shop: { ...d.shop, ...old.shop, keys: Number.isFinite(old.shop?.keys) ? Math.max(0, old.shop!.keys) : 0, bought: { ...old.shop?.bought }, pity: { ...old.shop?.pity }, once: [...(old.shop?.once ?? [])] },
+    idle: migrateIdle(old.idle),
     resources: { ...d.resources, ...old.resources }, // tài nguyên mới (mảnh ghép) = 0
     // Save cũ chưa có bộ đếm: suy ra từ dữ liệu sẵn có để người chơi cũ không bị bắt làm lại từ đầu.
     stats: {
