@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, DAILY_MILESTONES, QUESTS, WEEKLY_QUESTS, levelOfXp, type AchDef, type AchMetric, type QuestDef, type QuestMetric, type QuestReward } from '@/core/balance';
+import { ACHIEVEMENTS, DAILY_MILESTONES, WEEKLY_MILESTONES, QUESTS, WEEKLY_QUESTS, levelOfXp, type AchDef, type AchMetric, type QuestDef, type QuestMetric, type QuestReward } from '@/core/balance';
 import { fail, ok, type Result } from '@/core/result';
 import type { GameState } from '@/core/types';
 import { dayKeyOf, weekKeyOf } from './clock';
@@ -52,13 +52,18 @@ export const milestoneViews = (s: GameState, now = Date.now()): MilestoneView[] 
   const q = questsToday(s, now), n = questViews(s, now).filter((v) => v.done).length;
   return DAILY_MILESTONES.map((m) => ({ ...m, done: n >= m.at, claimed: (q.ms ?? []).includes(m.at) }));
 };
+export const weeklyMilestoneViews = (s: GameState, now = Date.now()): MilestoneView[] => {
+  const q = questsWeek(s, now), n = weeklyViews(s, now).filter((v) => v.done).length;
+  return WEEKLY_MILESTONES.map((m) => ({ ...m, done: n >= m.at, claimed: (q.ms ?? []).includes(m.at) }));
+};
 
 /** Tổng số mục đã xong chưa nhận (chấm đỏ trên tab). */
 export const claimableCount = (s: GameState, now = Date.now()): number =>
   questViews(s, now).filter((v) => v.done && !v.claimed).length +
   weeklyViews(s, now).filter((v) => v.done && !v.claimed).length +
   achViews(s).filter((v) => v.done && !v.claimed).length +
-  milestoneViews(s, now).filter((v) => v.done && !v.claimed).length;
+  milestoneViews(s, now).filter((v) => v.done && !v.claimed).length +
+  weeklyMilestoneViews(s, now).filter((v) => v.done && !v.claimed).length;
 
 /** Lượng tăng của từng chỉ số giữa hai trạng thái (suy ra từ state, không cần móc vào từng hệ thống). */
 function deltas(a: GameState, b: GameState): Record<QuestMetric, number> {
@@ -96,6 +101,13 @@ export function trackQuests(before: GameState, after: GameState, now = Date.now(
 function claimOne(s: GameState, id: string, now: number): { state: GameState; reward: QuestReward; title: string } | string {
   const daily = QUESTS.find((x) => x.id === id), weekly = WEEKLY_QUESTS.find((x) => x.id === id), a = ACHIEVEMENTS.find((x) => x.id === id);
   const m = /^m_(\d+)$/.exec(id) ? DAILY_MILESTONES.find((x) => `m_${x.at}` === id) : undefined;
+  const wm = /^wm_(\d+)$/.exec(id) ? WEEKLY_MILESTONES.find((x) => `wm_${x.at}` === id) : undefined;
+  if (wm) {
+    const q = questsWeek(s, now);
+    if ((q.ms ?? []).includes(wm.at)) return 'Đã nhận mốc này rồi.';
+    if (weeklyViews(s, now).filter((v) => v.done).length < wm.at) return 'Chưa đủ nhiệm vụ để mở mốc.';
+    return { state: { ...s, questsWeek: { ...q, ms: [...(q.ms ?? []), wm.at] } }, reward: wm.reward, title: `Rương tuần (${wm.at} nhiệm vụ)` };
+  }
   if (daily) {
     const q = questsToday(s, now);
     if (q.claimed.includes(id)) return 'Đã nhận thưởng rồi.';
@@ -135,6 +147,7 @@ export function claimAllQuests(s: GameState, now = Date.now()): DropResult {
     ...questViews(s, now).filter((v) => v.done && !v.claimed).map((v) => v.def.id),
     ...milestoneViews(s, now).filter((v) => v.done && !v.claimed).map((v) => `m_${v.at}`),
     ...weeklyViews(s, now).filter((v) => v.done && !v.claimed).map((v) => v.def.id),
+    ...weeklyMilestoneViews(s, now).filter((v) => v.done && !v.claimed).map((v) => `wm_${v.at}`),
     ...achViews(s).filter((v) => v.done && !v.claimed).map((v) => v.def.id),
   ];
   if (!ids.length) return fail('Chưa có phần thưởng nào để nhận.');

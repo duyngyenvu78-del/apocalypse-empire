@@ -2119,3 +2119,13 @@ html[data-gfx='low'] .levelup-card::after { display: none; }
 /* Căn cứ: canvas phủ kín vùng chơi cạnh menu trái, không viền/mảng đen (nội dung scale cover trong BaseScene). */
 #root .base-canvas { background: #0b0d0a; border-radius: 0; border: 0; }
 #root .base-canvas canvas { width: 100%; height: 100%; }
+
+/* --- Nhiệm vụ: thẻ gọn (tên 1 dòng · 0/6 · thưởng · Đi/Nhận) --- */
+#root .quest-card { grid-template-columns: 32px minmax(0, 1fr) auto auto 56px; }
+#root .quest-card .qc-prog { font-size: var(--fs-1); font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#root .quest-card .qc-claim { background: #5ed18a; border-color: #5ed18a; color: #08210f; font-weight: 800; box-shadow: 0 0 10px rgba(94, 209, 138, .35); }
+#root .quest-card.ready { border-color: rgba(94, 209, 138, .6); }
+#root .quest-card.claimed { opacity: .5; }
+#root .q-head { padding: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-2); }
+#root .q-head .ms-track { margin: 22px 18px 22px 6px; }
+.ms-label { font-size: var(--fs-2); }

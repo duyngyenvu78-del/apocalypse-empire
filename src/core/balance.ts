@@ -484,6 +484,13 @@ export const DAILY_MILESTONES: { at: number; icon: string; reward: QuestReward }
   { at: 6, icon: '📦', reward: { chest: 'daily' } },
   { at: 8, icon: '🎁', reward: { gems: 5, chest: 'daily' } },
 ];
+/** Mốc rương thưởng tuần: số nhiệm vụ tuần đã HOÀN THÀNH để mở. */
+export const WEEKLY_MILESTONES: { at: number; icon: string; reward: QuestReward }[] = [
+  { at: 2, icon: '🪙', reward: { gold: 500 } },
+  { at: 4, icon: '💎', reward: { gems: 8, resources: { medicine: 4 } } },
+  { at: 6, icon: '📦', reward: { chest: 'epic' } },
+  { at: 8, icon: '🎁', reward: { gems: 15, chest: 'epic' } },
+];
 /** Nhiệm vụ TUẦN (làm mới thứ Hai): mốc lớn, thưởng Kim cương & Rương. */
 export const WEEKLY_QUESTS: QuestDef[] = [
   { id: 'w_kills', title: 'Hạ gục 250 zombie', icon: '🧟', metric: 'kills', target: 250, reward: { gems: 6, chest: 'daily' } },

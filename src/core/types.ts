@@ -377,7 +377,7 @@ export interface GameState {
   /** Nhiệm vụ hằng ngày: `date` là ngày địa phương (YYYY-MM-DD), qua ngày thì làm mới. */
   quests: { date: string; progress: Record<string, number>; claimed: string[]; /** Mốc rương ngày đã nhận (số nhiệm vụ cần xong). */ ms?: number[] };
   /** Nhiệm vụ tuần: `week` = weekKey (thứ Hai) của tuần đang tính. */
-  questsWeek: { week: string; progress: Record<string, number>; claimed: string[] };
+  questsWeek: { week: string; progress: Record<string, number>; claimed: string[]; /** Mốc rương tuần đã nhận. */ ms?: number[] };
   /** Thành tựu vĩnh viễn đã nhận thưởng. */
   achv: string[];
   /** Cửa hàng: giới hạn mua theo ngày/một lần, bộ đếm bảo hiểm rương, thẻ tăng tốc Treo (mốc ms), vé càn quét. */
