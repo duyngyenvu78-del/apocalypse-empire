@@ -2103,3 +2103,14 @@ html[data-gfx='low'] .levelup-card::after { display: none; }
   .app-shell > .topbar { padding-left: calc(6px + var(--safe-l)); padding-right: calc(6px + var(--safe-r)); }
   .app-shell > .tabbar { padding-left: var(--safe-l); }
 }
+
+/* ===== Dark Ember · bổ sung component dùng chung ===== */
+.de-progress { height: 6px; overflow: hidden; }
+.de-progress > i { box-shadow: 0 0 8px currentColor; }
+.de-progress.hp { color: rgba(200, 40, 58, .7); } .de-progress.enemy { color: rgba(139, 92, 246, .7); }
+.de-progress.grow { color: rgba(255, 106, 61, .7); } .de-progress.ok { color: rgba(94, 209, 138, .6); }
+.de-progress > span { display: none; }
+.de-badge-wrap { position: relative; display: inline-flex; }
+.de-badge-pos { position: absolute; top: -2px; right: -2px; pointer-events: none; }
+.bottom-sheet.collapsed { height: 64px; }
+.item-frame[data-tier='mythic'], .item-frame[data-tier='divine'] { border-width: 2px; }

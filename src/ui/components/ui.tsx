@@ -72,3 +72,26 @@ export type Tier = 'common' | 'rare' | 'epic' | 'mythic' | 'divine';
 export function ItemFrame({ tier = 'common', children }: { tier?: Tier; children: ReactNode }) {
   return <div className="item-frame" data-tier={tier}>{children}</div>;
 }
+
+/** Card: gradient tối, viền 1px sáng mờ, bo 14. */
+export function Card({ children, className, claimable }: { children: ReactNode; className?: string; claimable?: boolean }) {
+  return <div className={cx('card', claimable && 'claimable', className)}>{children}</div>;
+}
+
+/** Nút biểu tượng 44px (bắt buộc aria-label). */
+export function IconButton({ label, className, type = 'button', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+  return <button type={type} aria-label={label} className={cx('btn', 'icon', className)} {...rest} />;
+}
+
+/** Tabs gạch chân phát sáng (cùng lớp .seg với Segmented). */
+export const Tabs = Segmented;
+
+/** Toast đơn lẻ; danh sách toast toàn cục vẫn do Toasts.tsx quản lý. */
+export function Toast({ children, kind }: { children: ReactNode; kind?: 'error' }) {
+  return <div className={cx('toast', 'de-toast', kind === 'error' && 'error')} role="status">{children}</div>;
+}
+
+/** Gắn chấm đỏ vào góc một phần tử (vd. nút tab, biểu tượng). */
+export function Badge({ show = true, children }: { show?: boolean; children: ReactNode }) {
+  return <span className="de-badge-wrap">{children}{show && <span className="de-badge-pos"><BadgeDot /></span>}</span>;
+}
