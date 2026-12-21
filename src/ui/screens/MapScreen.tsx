@@ -72,7 +72,7 @@ function MapScreenInner() {
   const [playerH, setPlayerH] = useState<HouseDef[]>([]);
   const [selHouse, setSelHouse] = useState<string | null>(null);
   const [visit, setVisit] = useState<HouseDef | null>(null);
-  const [follow, setFollow] = useState(true);
+  const [follow, setFollow] = useState(() => !!world.march);
   const myId = useGame((g) => g.profile.playerId);
   const tipEl = useRef<HTMLDivElement>(null);
   const endedRef = useRef(false);
@@ -80,8 +80,7 @@ function MapScreenInner() {
   const wrap = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
   const mini = useRef<HTMLCanvasElement>(null);
-  const initialParty = partyOf(world);
-  const view = useRef<View>({ cx: initialParty.x + 0.5, cy: initialParty.y + 0.5, zoom: 16, vx: 0, vy: 0 });
+    const view = useRef<View>({ cx: WORLD.home.x + 0.5, cy: WORLD.home.y + 0.5, zoom: 16, vx: 0, vy: 0 });
   const live = useRef<Live>(null!);
   const heroA = useGame((g) => g);
   const A = appearanceOf(heroA), ofId = A.outfitId;
@@ -178,7 +177,6 @@ function MapScreenInner() {
       if (canvas.width !== cw) canvas.width = cw;
       if (canvas.height !== ch) canvas.height = ch;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      console.log('MAP SIZE', box.clientWidth, box.clientHeight, canvas.width, canvas.height);
       need = true;
     };
     fit();
@@ -740,7 +738,7 @@ function MapScreenInner() {
 
   return (
     <div className="wm map-viewport" ref={wrap} style={{ position: 'fixed', top: 48, left: 72, right: 0, bottom: 0, width: 'calc(100vw - 72px)', height: 'calc(100vh - 48px)', overflow: 'hidden', zIndex: 1 }}>
-      <canvas ref={cv} className="wm-canvas" style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', display: 'block' }} />
+      <canvas ref={cv} className="wm-canvas" style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', display: 'block', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' }} />
       <div className="wm-tip" ref={tipEl} />
       <div className="wm-tools">
         <button className="btn primary" aria-label="Về căn cứ" title="Về căn cứ" onClick={() => setTab('base')}>🏠</button>
