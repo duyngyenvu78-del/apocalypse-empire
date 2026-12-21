@@ -76,7 +76,7 @@ export function buyOffer(s: GameState, offer: ShopOffer, rng: () => number = Mat
         hp: b.heal ? maxHpOf(next.day) : next.hp,
         energy: b.energy ? Math.min(Math.max(next.energy, ENERGY_SHOP.cap), next.energy + b.energy) : next.energy,
         fenceSides: b.fence ? next.fenceSides.map((h) => Math.min(fenceSideMaxOf(next.day, next.fenceLv), h + fenceSideMaxOf(next.day, next.fenceLv) * b.fence!)) : next.fenceSides,
-        buildings: b.buildCutMin && next.buildings.queue ? { ...next.buildings, queue: { ...next.buildings.queue, endsAt: Math.max(now, next.buildings.queue.endsAt - b.buildCutMin * 60_000) } } : next.buildings,
+        buildings: b.buildCutMin && next.buildings.queue ? { ...next.buildings, queue: { ...next.buildings.queue, upgradeEndTime: Math.max(now, next.buildings.queue.upgradeEndTime - b.buildCutMin * 60_000) } } : next.buildings,
         profile: b.renameReset ? { ...next.profile, renameCount: 0 } : next.profile,
         shop: { ...next.shop, keys: next.shop.keys + (b.keys ?? 0), sweep: next.shop.sweep + (b.sweep ?? 0), idleBoostUntil: b.boostH ? Math.max(now, next.shop.idleBoostUntil) + b.boostH * 3600_000 : next.shop.idleBoostUntil },
       };

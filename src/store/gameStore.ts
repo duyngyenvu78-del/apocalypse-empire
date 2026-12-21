@@ -83,7 +83,8 @@ interface GameActions {
   unequip: (slot: WearSlot | 'main') => void;
   useItem: (id: string) => void;
   build: (id: BuildingId) => void;
-  speedUpBuilding: () => Promise<void>;
+  speedUpBuilding: (target: bld.UpgradeTarget) => Promise<void>;
+  finishUpgradeGems: (target: bld.UpgradeTarget) => void;
   assignSurvivor: (role: SurvivorRole, delta: 1 | -1) => void;
   scout: (dir: number) => void;
   finishTrip: (poi: Poi) => void;
@@ -248,12 +249,13 @@ export const useGameStore = create<GameStore>()(
         unequip: (slot) => void apply((g) => unequip(g, slot)),
         useItem: (id) => void apply((g) => exp.useItem(g, id)),
         build: (id) => void apply((g) => bld.startBuilding(g, id), 'upgrade'),
-        speedUpBuilding: async () => {
-          const err = bld.canSpeedUpBuilding(get().game);
+        speedUpBuilding: async (target) => {
+          const err = bld.canSpeedUpBuilding(get().game, target);
           if (err) return useUiStore.getState().toast(err, 'error');
           if (!(await showRewardedAd('speedUp'))) return useUiStore.getState().toast('Bạn cần xem đủ quảng cáo để nhận thưởng.', 'error');
-          void apply((g) => bld.speedUpBuilding(g));
+          void apply((g) => bld.speedUpBuilding(g, target));
         },
+        finishUpgradeGems: (target) => void apply((g) => bld.finishUpgradeWithGems(g, target), 'buy'),
         assignSurvivor: (role, delta) => void apply((g) => assignSurvivor(g, role, delta)),
         scout: (dir) => void apply((g) => wm.scout(g, dir), 'depart'),
         startTrip: (poi, squad) => void apply((g) => wm.startTrip(g, poi, Date.now(), squad), 'depart'),

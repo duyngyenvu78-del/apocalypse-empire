@@ -5,7 +5,7 @@ import { MACHINES, machineDamage, machineRange } from '@/data/machines';
 import type { MachineView } from '@/systems/machines';
 import { seededRng, weightedPick } from '@/core/rng';
 import { BASE_MONSTERS, type BaseMonsterKind } from '@/data/baseMonsters';
-import { CYCLE_SEC, lightAt } from '@/systems/clock';
+import { CYCLE_SEC, lightAt, upgradeLeftMs } from '@/systems/clock';
 import { lookOf, getOutfit, type OutfitDef } from '@/data/characters';
 import type { Appearance } from '@/systems/appearance';
 import { drawCharacter, type Pose } from './characterRenderer';
@@ -120,7 +120,7 @@ export class BaseScene {
   /** Các ô đã mở. */
   open: number[] = [];
   /** Công trình căn cứ (cấp + hàng đợi) và callback khi chạm vào một công trình. */
-  buildings: GameState['buildings'] = { levels: {}, queue: null };
+  buildings: GameState['buildings'] = { levels: {}, queue: null, struct: {} };
   onBuilding: ((id: BuildingId) => void) | null = null;
   day = 1;
   /** Quái đang sống mỗi hướng ban đêm; dự báo [trên, phải, dưới, trái] trước khi tối (null = không hiện). */
@@ -473,13 +473,31 @@ export class BaseScene {
         ctx.fillStyle = '#fff'; ctx.font = '800 8px system-ui'; ctx.fillText(`L${lv}`, x - 5, y + 10.5);
       }
       if (q) {
-        const p = Math.max(0, Math.min(1, (Date.now() - q.startedAt) / Math.max(1, q.endsAt - q.startedAt)));
+        const p = Math.max(0, Math.min(1, 1 - upgradeLeftMs(q) / Math.max(1, q.upgradeEndTime - q.startedAt)));
         ctx.strokeStyle = '#ffe678'; ctx.lineWidth = 2.5;
         ctx.beginPath(); ctx.arc(x, y, 18, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); ctx.stroke();
         ctx.font = '11px system-ui'; ctx.fillText('🔨', x + 11, y - 14 + Math.sin(t * 8) * 1.5);
+        this.drawUpgradeChip(ctx, x, y - 22, upgradeLeftMs(q));
       }
     }
+    // Rào & Nhà đang nâng cấp
+    const sj = this.buildings.struct ?? {};
+    if (sj.fence) this.drawUpgradeChip(ctx, (this.fx0 + this.fx1) / 2, this.fy0 - 6, upgradeLeftMs(sj.fence));
+    if (sj.house) { const [hx, hy] = this.housePos(); this.drawUpgradeChip(ctx, hx, hy - 34, upgradeLeftMs(sj.house)); }
     ctx.textBaseline = 'alphabetic';
+  }
+
+  /** Thẻ nhỏ tối bán trong suốt + đồng hồ đếm ngược; mỗi ký tự vẽ trong ô cố định (số tabular, không nhảy khi đổi chữ số). */
+  private drawUpgradeChip(ctx: CanvasRenderingContext2D, cx: number, cy: number, leftMs: number) {
+    const s = Math.max(0, Math.ceil(leftMs / 1000));
+    const txt = s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const cell = 5.2, colon = 3, w = [...txt].reduce((a, c) => a + (c === ':' ? colon : cell), 0), bw = w + 10, bh = 11;
+    ctx.save();
+    ctx.fillStyle = 'rgba(8,10,14,0.62)'; ctx.beginPath(); ctx.roundRect(cx - bw / 2, cy - bh / 2, bw, bh, 4); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = '700 8px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    let x = cx - w / 2;
+    for (const c of txt) { const cw = c === ':' ? colon : cell; ctx.fillText(c, x + cw / 2, cy + 0.5); x += cw; }
+    ctx.restore();
   }
 
   private buildingFx(ctx: CanvasRenderingContext2D, id: BuildingId, x: number, y: number, t: number, lv: number) {

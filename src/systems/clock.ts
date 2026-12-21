@@ -29,6 +29,24 @@ export function zonedParts(now = Date.now()): ZonedParts {
 const SEEN_KEY = 'apocalypse-empire.maxday';
 let seenDay = ((): string => { try { return localStorage.getItem(SEEN_KEY) ?? ''; } catch { return ''; } })();
 
+const SEEN_MS_KEY = 'apocalypse-empire.maxms';
+let seenMs = ((): number => { try { return Number(localStorage.getItem(SEEN_MS_KEY)) || 0; } catch { return 0; } })();
+/**
+ * Giờ dùng cho đếm ngược nâng cấp: "thời điểm lớn nhất đã thấy" (cùng ý tưởng seenDay). Đồng hồ máy chỉnh lùi thì vẫn
+ * coi là mốc đã thấy → không kéo dài / không lặp lại thời gian nâng cấp. Ghi lại tối đa ~1 lần/giây.
+ */
+export const upgradeNow = (): number => {
+  const t = Date.now();
+  if (t > seenMs) {
+    const save = t - seenMs > 1000;
+    seenMs = t;
+    if (save) try { localStorage.setItem(SEEN_MS_KEY, String(t)); } catch { /* bỏ qua */ }
+  }
+  return seenMs;
+};
+/** Còn lại (ms) của một việc nâng cấp; chặn bởi tổng thời lượng để chỉnh giờ lùi không kéo dài thêm. */
+export const upgradeLeftMs = (j: { startedAt: number; upgradeEndTime: number }, now = upgradeNow()): number => Math.max(0, Math.min(j.upgradeEndTime - now, j.upgradeEndTime - j.startedAt));
+
 /**
  * Ngày (theo GAME_TIMEZONE) dạng YYYY-MM-DD (so sánh chuỗi = so sánh thời gian).
  * Chống chỉnh giờ lùi: nhớ "ngày cao nhất đã thấy"; ngày hiện tại nhỏ hơn thì vẫn coi là ngày đó

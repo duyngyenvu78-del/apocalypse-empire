@@ -8,6 +8,9 @@ export type WeaponTier = 'basic' | 'intermediate' | 'advanced' | 'rare' | 'mythi
 /** Ô trang bị: cận chiến/tầm xa dùng chung ô vũ khí; vật tiêu hao không mặc được. */
 export type GearSlot = 'melee' | 'ranged' | 'helmet' | 'armor' | 'boots' | 'accessory' | 'sidearm' | 'consumable';
 export type WearSlot = 'helmet' | 'armor' | 'boots' | 'accessory' | 'sidearm';
+export type StructKind = 'fence' | 'house';
+/** Việc nâng cấp đang chạy: `upgradeEndTime` là timestamp (ms) hoàn thành, lưu trong save. */
+export interface UpgradeJob { to: number; startedAt: number; upgradeEndTime: number }
 export type BuildingId = 'storage' | 'housing' | 'armory' | 'kitchen' | 'clinic' | 'watchtower' | 'generator' | 'purifier' | 'greenhouse' | 'radio';
 
 export type LocationId = 'supermarket' | 'store' | 'hospital';
@@ -357,7 +360,7 @@ export interface GameState {
   /** Mũ/áo/giày/phụ kiện đang mặc (id trang bị, '' = trống); cấp nâng & độ bền theo id (thiếu = cấp 0 / bền đầy). */
   gear: { slots: Record<WearSlot, string>; lv: Record<string, number>; dur: Record<string, number> };
   /** Công trình căn cứ: cấp từng loại + hàng đợi xây (1 việc một lúc). */
-  buildings: { levels: Partial<Record<BuildingId, number>>; queue: { id: BuildingId; to: number; startedAt: number; endsAt: number } | null };
+  buildings: { levels: Partial<Record<BuildingId, number>>; queue: { id: BuildingId; to: number; startedAt: number; upgradeEndTime: number } | null; /** Nâng cấp Tường rào / Nhà ở (timestamp ms; chạy song song với hàng đợi công trình). */ struct: Partial<Record<StructKind, UpgradeJob>> };
   plots: Plot[];
   adsToday: Partial<Record<AdPlacement, number>>;
   /** dayKey của `adsToday`; khác hôm nay = đã hết hạn (coi như 0 lượt). */

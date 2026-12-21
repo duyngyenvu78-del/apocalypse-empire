@@ -1,5 +1,5 @@
-import { BALANCE, CAMP, DEFAULT_CHARACTER, DEFAULT_SKIN, ENERGY_SHOP, LIMITS, STRUCT, STRUCT_SKIN, fenceMaxOf, fenceSideMaxOf, maxHpOf, levelOfXp } from './balance';
-import type { GameState, Gender, Resources, ResourceId, Settings } from './types';
+import { BALANCE, BUILDING, CAMP, DEFAULT_CHARACTER, DEFAULT_SKIN, ENERGY_SHOP, LIMITS, STRUCT, STRUCT_SKIN, fenceMaxOf, fenceSideMaxOf, maxHpOf, levelOfXp } from './balance';
+import type { BuildingId, GameState, Gender, Resources, ResourceId, Settings } from './types';
 import { DEFAULT_COSMETICS } from '@/data/cosmetics';
 import { getCharacter, getOutfit } from '@/data/characters';
 import { STARTER_WEAPON_ID } from '@/data/weapons';
@@ -35,10 +35,11 @@ import type { LeaderboardEntry } from '@/services/remote/types';
  * 20 – thêm camp (hộp tiếp tế + thám hiểm hẹn giờ); save cũ có sẵn 1 hộp.
  * 21 – mở sẵn 4 ô máy, mỗi cạnh rào một ô (1, 4, 7, 10).
  * 22 – thêm nhật ký sự kiện trại và lựa chọn tình huống; save cũ không phát lại sự kiện đã qua.
+ * 23 – nâng cấp công trình/rào/nhà tốn thời gian: queue.endsAt → upgradeEndTime (timestamp), thêm buildings.struct (rào/nhà đang nâng); save cũ: mặc định rỗng.
  * Đổi cấu trúc save: tăng số này và bổ sung bước vào migrateGame().
  * Đây là MỘT nguồn phiên bản duy nhất: chỉ createInitialState/migrateGame ghi `game.version`; lớp lưu trữ đọc lại từ đó.
  */
-export const SAVE_VERSION = 22;
+export const SAVE_VERSION = 23;
 
 export const DEFAULT_SETTINGS: Settings = { quality: 'auto', reduceMotion: false, leftHand: false, btnSize: 'md', autoAim: true, fontSize: 'md', hints: true };
 
@@ -46,7 +47,7 @@ export const DEFAULT_SETTINGS: Settings = { quality: 'auto', reduceMotion: false
 export const FREE_SLOTS = [1, 4, 7, 10];
 
 export const emptyGear = (): GameState['gear'] => ({ slots: { helmet: '', armor: '', boots: '', accessory: '', sidearm: '' }, lv: {}, dur: {} });
-export const emptyBuildings = (): GameState['buildings'] => ({ levels: {}, queue: null });
+export const emptyBuildings = (): GameState['buildings'] => ({ levels: {}, queue: null, struct: {} });
 
 export const DEFAULT_FREE_CHEST = { date: '', count: 0, readyAt: 0 };
 
@@ -268,7 +269,17 @@ function migrateBuildings(old: Partial<GameState>): GameState['buildings'] {
   const levels = { ...old.buildings?.levels };
   const tower = old.world?.tower ?? 0;
   if (tower > (levels.watchtower ?? 0)) levels.watchtower = tower;
-  return { levels, queue: old.buildings?.queue ?? null };
+  const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+  const job = (j: unknown): { to: number; startedAt: number; upgradeEndTime: number } | null => {
+    const o = j as { to?: unknown; startedAt?: unknown; upgradeEndTime?: unknown; endsAt?: unknown } | null | undefined;
+    const end = o?.upgradeEndTime ?? o?.endsAt; // save cũ ghi endsAt
+    return isObj(o) && num(o.to) && num(o.startedAt) && num(end) ? { to: o.to, startedAt: o.startedAt, upgradeEndTime: end } : null;
+  };
+  const oq = old.buildings?.queue as unknown as { id?: BuildingId } | null | undefined, qj = job(oq);
+  const queue = qj && oq?.id && oq.id in BUILDING ? { id: oq.id, ...qj } : null;
+  const struct: GameState['buildings']['struct'] = {};
+  for (const k of ['fence', 'house'] as const) { const j = job(old.buildings?.struct?.[k]); if (j) struct[k] = j; }
+  return { levels, queue, struct };
 }
 
 function migrateCamp(o: Partial<GameState['camp']> | undefined, d: GameState['camp']): GameState['camp'] {

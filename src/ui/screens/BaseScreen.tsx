@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BALANCE, BUILDING, BUILDINGS, GEAR, STRUCT, STRUCT_SKINS, fenceArmorOf, fenceMaxOf, houseCapOf, houseEnergyOf, houseHealOf, structCost, bLv, buildingCost, maxHpOf, nightPlan, sideNeed, slotSide } from '@/core/balance';
+import { BALANCE, BUILDING, BUILDINGS, GEAR, STRUCT, STRUCT_SKINS, fenceArmorOf, fenceMaxOf, houseCapOf, houseEnergyOf, houseHealOf, structCost, upgradeGemPrice, bLv, buildingCost, maxHpOf, nightPlan, sideNeed, slotSide } from '@/core/balance';
 import type { GearSlot } from '@/core/types';
 import { adsUsedToday, fenceMax, fenceTotal, repairCost } from '@/systems/clock';
 import { MACHINES, MACHINE_LIST, machineUpgradeCost, machineUpgradeGold } from '@/data/machines';
@@ -23,6 +23,8 @@ import { upgradeSec } from '@/core/balance';
 import { ObjectiveTracker } from '../components/ObjectiveTracker';
 import { guideOf } from '@/systems/onboarding';
 import { isUnlocked, skinGemPrice } from '@/systems/buildings';
+import type { UpgradeTarget } from '@/systems/buildings';
+import { upgradeLeftMs } from '@/systems/clock';
 import { gearDur, gearLevel, repairCost as gearRepairCost, upgradeCap, upgradeCost } from '@/systems/gear';
 import { recipeCost, requiredArmory } from '@/systems/crafting';
 import { ProgressBar } from '../components/ProgressBar';
@@ -326,6 +328,25 @@ function Workshop() {
 }
 
 /** Nâng cấp Tường rào / Nhà ở (chỉ số theo CẤP) + skin thẩm mỹ (không chỉ số). */
+/** Đồng hồ + nút rút ngắn (quảng cáo / Kim cương) cho một việc nâng cấp đang chạy. */
+function UpgradeTimer({ target, job, label }: { target: UpgradeTarget; job: { startedAt: number; upgradeEndTime: number }; label: string }) {
+  const g = useGame((s) => s);
+  const act = useActions();
+  const [, setTick] = useState(0);
+  useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 1000); return () => clearInterval(t); }, []);
+  const left = upgradeLeftMs(job), speedLeft = (AD_DEFS.speedUp.dailyLimit ?? 0) - (adsUsedToday(g).speedUp ?? 0), price = upgradeGemPrice(left);
+  return (
+    <div style={{ marginTop: 4 }}>
+      <div className="small">{label} · còn <b style={{ fontVariantNumeric: 'tabular-nums' }}>{mmss(left)}</b></div>
+      <ProgressBar value={Math.max(0, job.upgradeEndTime - job.startedAt - left)} max={Math.max(1, job.upgradeEndTime - job.startedAt)} kind="grow" />
+      <div className="row" style={{ gap: 6, marginTop: 6 }}>
+        <button className="btn ad sm" disabled={speedLeft <= 0} onClick={() => void act.speedUpBuilding(target)}>📺 Rút ngắn ({Math.max(0, speedLeft)}/{AD_DEFS.speedUp.dailyLimit})</button>
+        <button className="btn sm" disabled={g.gems < price} onClick={() => act.finishUpgradeGems(target)}>💎 {price} Hoàn tất</button>
+      </div>
+    </div>
+  );
+}
+
 function Structures() {
   const g = useGame((s) => s);
   const act = useActions();
@@ -337,17 +358,18 @@ function Structures() {
     <div className="card" style={{ marginBottom: 10 }}>
       <b>🏰 Tường rào & Nhà ở</b>
       {rows.map((r) => {
-        const max = r.lv >= STRUCT[r.k].maxLevel, c = structCost(r.k, r.lv + 1);
-        const can = !max && g.gold >= c.gold && hasResources(g.resources, c.res);
+        const max = r.lv >= STRUCT[r.k].maxLevel, c = structCost(r.k, r.lv + 1), job = g.buildings.struct[r.k];
+        const can = !max && !job && g.gold >= c.gold && hasResources(g.resources, c.res);
         return (
           <div className="item" key={r.k} style={{ alignItems: 'flex-start' }}>
             <div className="icon-lg">{r.icon}</div>
             <div className="grow">
               <b>{r.name}</b> <span className="badge" style={{ color: 'var(--gold)' }}>Cấp {r.lv}/{STRUCT[r.k].maxLevel}</span>
               <div className="small" style={{ color: 'var(--ok)' }}>{r.fx(r.lv)}</div>
-              {!max && <><div className="small">Cấp {r.lv + 1}: {r.fx(r.lv + 1)}</div><CostList cost={c.res} have={g.resources} /><div className="small muted">🪙 {fmt(c.gold)}</div></>}
+              {!max && <><div className="small">Cấp {r.lv + 1}: {r.fx(r.lv + 1)}</div><CostList cost={c.res} have={g.resources} /><div className="small muted">🪙 {fmt(c.gold)} · ⏱ {mmss(c.sec * 1000)}</div></>}
+              {job && <UpgradeTimer target={r.k} job={job} label={`Đang nâng lên cấp ${job.to}`} />}
             </div>
-            <button className="btn gold sm" disabled={!can} onClick={() => act.upgradeStruct(r.k)}>{max ? 'Tối đa' : '⬆️ Nâng'}</button>
+            <button className="btn gold sm" disabled={!can} onClick={() => act.upgradeStruct(r.k)}>{max ? 'Tối đa' : job ? 'Đang nâng' : '⬆️ Nâng'}</button>
           </div>
         );
       })}
@@ -374,10 +396,7 @@ function Structures() {
 function Buildings() {
   const g = useGame((s) => s);
   const act = useActions();
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   const q = g.buildings.queue;
-  const speedLeft = (AD_DEFS.speedUp.dailyLimit ?? 0) - (adsUsedToday(g).speedUp ?? 0);
   return (
     <>
       <Structures />
@@ -385,11 +404,7 @@ function Buildings() {
         <b>🏗️ Đang xây</b>
         {q ? (
           <>
-            <div className="small" style={{ marginTop: 4 }}>{BUILDING[q.id].icon} {BUILDING[q.id].name} → cấp {q.to} · còn {mmss(q.endsAt - now)}</div>
-            <ProgressBar value={now - q.startedAt} max={Math.max(1, q.endsAt - q.startedAt)} kind="grow" />
-            <button className="btn ad sm" style={{ marginTop: 6 }} disabled={speedLeft <= 0} onClick={() => void act.speedUpBuilding()}>
-              📺 Xem quảng cáo rút ngắn ({Math.max(0, speedLeft)}/{AD_DEFS.speedUp.dailyLimit})
-            </button>
+            <UpgradeTimer target={q.id} job={q} label={`${BUILDING[q.id].icon} ${BUILDING[q.id].name} → cấp ${q.to}`} />
           </>
         ) : <div className="muted">Đang rảnh</div>}
       </div>

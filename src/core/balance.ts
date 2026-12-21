@@ -235,9 +235,20 @@ export const houseCapOf = (lv: number): number => STRUCT.house.capPerLv * (lv - 
 export const houseHealOf = (lv: number): number => STRUCT.house.healPerLv * (lv - 1);
 export const houseEnergyOf = (lv: number): number => STRUCT.house.energyPerLv * (lv - 1);
 /** Chi phí nâng Tường rào / Nhà ở lên cấp `to`: vàng = gold × growth^(to-2); vật liệu = res × to. */
-export const structCost = (k: 'fence' | 'house', to: number): { gold: number; res: Partial<Record<ResourceId, number>> } => {
+/** Thời gian nâng cấp Tường rào / Nhà ở: sec = base × growth^(cấp đích − 2) (cấp 2 = base). */
+export const STRUCT_TIME = { fence: { base: 45, growth: 1.6 }, house: { base: 60, growth: 1.6 } };
+export const structSec = (k: 'fence' | 'house', to: number): number => Math.round(STRUCT_TIME[k].base * STRUCT_TIME[k].growth ** Math.max(0, to - 2));
+/** Rút ngắn nâng cấp công trình / rào / nhà: quảng cáo (giới hạn/ngày = AD_DEFS.speedUp.dailyLimit) hoặc Kim cương. */
+export const UPGRADE_SPEEDUP = {
+  adCutPct: 0.5, // mỗi quảng cáo giảm 50% thời gian còn lại
+  adCutMinSec: 60, // ... nhưng tối thiểu 60 giây
+  gemPerMin: 1, // giá gốc 💎 mỗi phút còn lại (qua gemPriceOf)
+  gemMin: 1, // giá gốc tối thiểu
+};
+export const upgradeGemPrice = (leftMs: number): number => gemPriceOf(Math.max(UPGRADE_SPEEDUP.gemMin, Math.ceil((Math.max(0, leftMs) / 60_000) * UPGRADE_SPEEDUP.gemPerMin)));
+export const structCost = (k: 'fence' | 'house', to: number): { gold: number; res: Partial<Record<ResourceId, number>>; sec: number } => {
   const d = STRUCT[k];
-  return { gold: Math.round(d.gold * d.growth ** (to - 2)), res: Object.fromEntries(Object.entries(d.res).map(([r, v]) => [r, (v ?? 0) * to])) as Partial<Record<ResourceId, number>> };
+  return { gold: Math.round(d.gold * d.growth ** (to - 2)), res: Object.fromEntries(Object.entries(d.res).map(([r, v]) => [r, (v ?? 0) * to])) as Partial<Record<ResourceId, number>>, sec: structSec(k, to) };
 };
 export const upgradeGold = (base: number, level: number): number => Math.round(base * BALANCE.machines.upgradeGoldGrowth ** (level - 1));
 export const upgradeSec = (level: number): number => Math.round(BALANCE.machines.upgradeSecBase * BALANCE.machines.upgradeSecGrowth ** (level - 1));
