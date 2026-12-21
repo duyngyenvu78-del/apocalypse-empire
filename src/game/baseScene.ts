@@ -13,6 +13,22 @@ import { baseOf, characterOf, DEFAULT_COSMETICS, type BasePalette, type Characte
 import { computePlayerHit } from '@/systems/combat';
 import { panOf, playSfx, rateOf, weaponSfx, type Sfx } from '@/audio/audio';
 import type { PlotStatus } from '@/systems/farming';
+import * as L from './base-layout';
+
+/** Ảnh nền tĩnh tùy chọn (public/assets/base/base-bg.webp). Thiếu file → null, giữ cảnh vẽ hiện tại. */
+let bgBitmap: ImageBitmap | null = null;
+let bgTried = false;
+let bgVer = 0;
+function loadBaseBg() {
+  if (bgTried) return;
+  bgTried = true;
+  fetch(`${import.meta.env.BASE_URL}assets/base/base-bg.webp`)
+    .then((r) => (r.ok && /image/.test(r.headers.get('content-type') ?? '') ? r.blob() : Promise.reject(new Error('no bg'))))
+    .then((b) => createImageBitmap(b))
+    .then((bm) => { bgBitmap = bm; bgVer++; })
+    .catch(() => {});
+}
+const DEBUG_LAYOUT = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debug') === 'layout';
 
 /** Texture lặp nạp lười từ public/assets/textures/. Thiếu file → trả null, cảnh giữ nguyên hình vẽ cũ. */
 const TEX_NAMES = ['paving', 'grass', 'dirt', 'wall', 'wood', 'steel'] as const;
@@ -85,7 +101,6 @@ const glowAmt = (n: number): number => Math.max(0, 1 - Math.abs(n - 0.5) * 2) **
 
 /** Cảnh căn cứ 2D: toàn bộ trạng thái + vẽ, không phụ thuộc React. Đơn vị thế giới ≥ 360×320. */
 /** Cổng căn cứ mở ra ngoài rào: nhân vật có thể đi ra tới đây. */
-const GATE_OUT = 14;
 
 export class BaseScene {
   W = MIN_W; H = MIN_H; scale = 1; dpr = 1;
@@ -169,6 +184,8 @@ export class BaseScene {
   private fx0 = 0; private fx1 = 0; private fy0 = 0; private fy1 = 0; private hy = 0;
 
   private cssW = 0; private cssH = 0;
+  /** Camera (đơn vị thế giới, góc trái-trên vùng nhìn) và bản vẽ nền đã dựng cho bgBitmap nào. */
+  private camX = 0; private camY = 0; private bgSeen = 0; private mist: { x: number; y: number; s: number; v: number; a: number }[] = []; private embers: { x: number; y: number; vx: number; vy: number; ttl: number; max: number }[] = [];
   private texSeen = 0;
   private dust: { x: number; y: number; s: number; p: number }[] = [];
 
@@ -196,35 +213,53 @@ export class BaseScene {
   }
 
   private buildBackground() {
+    // Lớp đệm theo hệ thế giới (độ phân giải theo màn hình, tối đa 2.5 px/đơn vị) → vẽ mỗi khung chỉ một drawImage.
+    const res = Math.min(2.5, this.dpr * this.scale);
     this.bg = document.createElement('canvas');
-    this.bg.width = Math.max(1, Math.round(this.cssW * this.dpr));
-    this.bg.height = Math.max(1, Math.round(this.cssH * this.dpr));
+    this.bg.width = Math.max(1, Math.round(this.W * res));
+    this.bg.height = Math.max(1, Math.round(this.H * res));
     const c = this.bg.getContext('2d')!;
-    c.setTransform(this.dpr * this.scale, 0, 0, this.dpr * this.scale, 0, 0);
+    if (bgBitmap) { c.drawImage(bgBitmap, 0, 0, this.bg.width, this.bg.height); this.bgSeen = bgVer; return; }
+    c.setTransform(res, 0, 0, res, 0, 0);
     this.drawBackground(c);
   }
 
   resize(cssW: number, cssH: number, dpr: number) {
-    this.dpr = dpr;
-    this.scale = Math.min(cssW / MIN_W, cssH / MIN_H);
-    this.W = cssW / this.scale;
-    this.H = cssH / this.scale;
-    this.hy = this.H * 0.2;
-    this.fx0 = this.W * 0.2; this.fx1 = this.W * 0.8;
-    this.fy0 = this.H * 0.38; this.fy1 = this.H * 0.86;
+    loadBaseBg();
+    this.dpr = Math.min(dpr, 2);
+    dpr = this.dpr;
+    // Thế giới cố định; phủ kín khung (cover, không mảng đen). Điện thoại phóng thêm, camera bám nhân vật.
+    const phone = Math.min(cssW, cssH) <= L.CAMERA.phoneMaxShort;
+    this.scale = Math.max(cssW / L.WORLD_W, cssH / L.WORLD_H) * (phone ? L.CAMERA.phoneZoom : 1);
+    this.W = L.WORLD_W; this.H = L.WORLD_H;
+    this.hy = this.H * L.HORIZON;
+    this.fx0 = this.W * L.YARD.x0; this.fx1 = this.W * L.YARD.x1;
+    this.fy0 = this.H * L.YARD.y0; this.fy1 = this.H * L.YARD.y1;
     this.cssW = cssW; this.cssH = cssH;
-    const fw = this.fx1 - this.fx0, fh = this.fy1 - this.fy0, cx = this.fx0 + fw / 2, tx = cx - fw * 0.2, ty = this.fy0 + fh * 0.3, cy = this.fy0 + fh * 0.52;
-    this.obst = [[tx - 22, ty - 7, tx + 22, ty + 3], [cx - 9, cy - 5, cx + 9, cy + 4]]; // lều, lửa trại
-    if (!this.pInit) { this.pInit = true; this.px = cx + fw * 0.2; this.py = this.fy0 + fh * 0.5; }
+    const nr = (r: L.NRect): [number, number, number, number] => [r[0] * this.W, r[1] * this.H, r[2] * this.W, r[3] * this.H];
+    this.obst = L.OBSTACLES.map(nr);
+    if (!this.pInit) { this.pInit = true; this.px = L.SPAWN[0] * this.W; this.py = L.SPAWN[1] * this.H; }
     [this.px, this.py] = this.clampYard(this.px, this.py);
+    this.camX = this.px - cssW / this.scale / 2; this.camY = this.py - cssH / this.scale / 2; this.clampCam();
     this.path = null; this.chase = null; this.wps = []; this.mark = null; this.pvx = this.pvy = 0;
     this.buildBackground();
     this.dark = document.createElement('canvas');
-    this.dark.width = this.bg!.width; this.dark.height = this.bg!.height;
+    this.dark.width = Math.max(1, Math.round(cssW * dpr)); this.dark.height = Math.max(1, Math.round(cssH * dpr));
     const sr = seededRng(11);
     this.sky.stars = Array.from({ length: 45 }, () => [sr() * this.W, sr() * this.hy * 0.85, sr()] as [number, number, number]);
     if (this.zs.length === 0 && !this.isNight) for (let i = 0; i < 2; i++) this.spawn();
     for (const z of this.zs) { z.x = Math.min(this.W - 10, z.x); z.y = Math.min(this.H - 6, Math.max(this.hy + 10, z.y)); }
+  }
+
+  private clampCam() {
+    const vw = this.cssW / this.scale, vh = this.cssH / this.scale;
+    this.camX = Math.max(0, Math.min(Math.max(0, this.W - vw), this.camX));
+    this.camY = Math.max(0, Math.min(Math.max(0, this.H - vh), this.camY));
+  }
+  private followCam(dt: number) {
+    const vw = this.cssW / this.scale, vh = this.cssH / this.scale, k = Math.min(1, dt * L.CAMERA.follow);
+    this.camX += (this.px - vw / 2 - this.camX) * k; this.camY += (this.py - vh * 0.55 - this.camY) * k;
+    this.clampCam();
   }
 
   /* ---------------- Logic ---------------- */
@@ -309,6 +344,8 @@ export class BaseScene {
     this.swing = Math.max(0, this.swing - dt * 5);
     this.cooldown -= dt;
     this.clockAcc += dt;
+    this.followCam(dt);
+    this.updateDynamic(dt);
     const night = this.isNight;
 
     for (const z of this.zs) {
@@ -405,19 +442,10 @@ export class BaseScene {
   }
 
   /** Ô 0-11: mỗi cạnh 3 ô (trên, phải, dưới, trái), từ trái sang phải / trên xuống dưới. */
-  slotPos(i: number): [number, number] {
-    const side = Math.floor(i / BALANCE.machines.sideSlots), k = i % BALANCE.machines.sideSlots;
-    // Cạnh dưới có cổng ở giữa: dời ô sang hai bên cổng (zombie đứng đánh rào ngay cổng).
-    const t = (side === 2 ? [0.1, 0.24, 0.88] : [0.2, 0.5, 0.8])[k];
-    const [a, b] = side === 0 ? [t, 0] : side === 1 ? [1, t] : side === 2 ? [t, 1] : [0, t];
-    return [this.fx0 + (this.fx1 - this.fx0) * a, this.fy0 + (this.fy1 - this.fy0) * b - 2];
-  }
+  slotPos(i: number): [number, number] { const p = L.SLOTS[i] ?? L.SLOTS[0]!; return [p[0] * this.W, p[1] * this.H]; }
 
   /** 10 ô công trình cố định: 5 ô cột trái (spot 0-4), 5 ô cột phải (spot 5-9), nằm ngoài rào. */
-  buildingPos(spot: number): [number, number] {
-    const row = spot % 5, left = spot < 5;
-    return [this.W * (left ? 0.095 : 0.905), this.fy0 + (this.fy1 - this.fy0) * (0.07 + 0.215 * row)];
-  }
+  buildingPos(spot: number): [number, number] { const p = L.BUILDING_SPOTS[spot] ?? L.BUILDING_SPOTS[0]!; return [p[0] * this.W, p[1] * this.H]; }
 
   /** Vẽ công trình: chưa mở = ổ khóa mờ, mở = ô nét đứt, đã xây = đế màu + icon + cấp + hiệu ứng chuyển động riêng. */
   private drawBuildings(ctx: CanvasRenderingContext2D) {
@@ -432,7 +460,7 @@ export class BaseScene {
         ctx.strokeStyle = unlocked ? '#8fd48a' : '#e8ece633'; ctx.lineWidth = 1.2; ctx.setLineDash(unlocked ? [3, 3] : []);
         ctx.strokeRect(x - 13, y - 13, 26, 26); ctx.setLineDash([]);
         ctx.globalAlpha = unlocked ? 0.75 : 0.5; ctx.font = '13px system-ui'; ctx.fillText(unlocked ? b.icon : '🔒', x, y + 1); ctx.globalAlpha = 1;
-        if (!unlocked) { ctx.fillStyle = '#fffa'; ctx.font = '700 7px system-ui'; ctx.fillText(`Ngày ${b.unlockDay}`, x, y + 18); }
+        if (!unlocked) { ctx.fillStyle = '#fffc'; ctx.font = '700 6px system-ui'; ctx.fillText(`N${b.unlockDay}`, x, y + 17); }
         continue;
       }
       // hiệu ứng riêng của từng công trình (chỉ khi đã xây)
@@ -649,14 +677,14 @@ export class BaseScene {
 
   /** Vị trí đứng được: trong sân, không đè lên lều/lửa trại. */
   private blocked(x: number, y: number): boolean {
-    const r = BALANCE.player.radius, gate = Math.abs(x - (this.fx0 + this.fx1) / 2) < 14;
-    if (x < this.fx0 + 8 || x > this.fx1 - 8 || y < this.fy0 + 6 || y > this.fy1 + (gate ? GATE_OUT : -4)) return true;
+    const r = BALANCE.player.radius, gate = Math.abs(x - L.GATE.x * this.W) < L.GATE.halfW * this.W;
+    if (x < this.fx0 + 8 || x > this.fx1 - 8 || y < this.fy0 + 6 || y > this.fy1 + (gate ? L.GATE.out * this.H : -4)) return true;
     return this.obst.some(([a, b, c, d]) => x > a - r && x < c + r && y > b - r * 0.6 && y < d + r * 0.6);
   }
   /** Điểm đứng được gần (x, y) nhất. */
   private clampYard(x: number, y: number): [number, number] {
     x = Math.max(this.fx0 + 8, Math.min(this.fx1 - 8, x));
-    y = Math.max(this.fy0 + 6, Math.min(this.fy1 + (Math.abs(x - (this.fx0 + this.fx1) / 2) < 14 ? GATE_OUT : -4), y));
+    y = Math.max(this.fy0 + 6, Math.min(this.fy1 + (Math.abs(x - L.GATE.x * this.W) < L.GATE.halfW * this.W ? L.GATE.out * this.H : -4), y));
     const r = BALANCE.player.radius;
     for (const [a, b, c, d] of this.obst) {
       if (!(x > a - r && x < c + r && y > b - r * 0.6 && y < d + r * 0.6)) continue;
@@ -668,11 +696,11 @@ export class BaseScene {
 
   /** Ô luống cây `i` (góc trái-trên + cạnh), dùng chung cho vẽ và bấm. */
   private plotRect(i: number): [number, number, number] {
-    const { fx0, fx1, fy0, fy1 } = this, w = fx1 - fx0, h = fy1 - fy0, cols = 3, rows = Math.ceil(this.plots.length / cols);
-    const areaTop = fy0 + h * 0.68, areaH = fy1 - 8 - areaTop;
-    const size = Math.min(26, areaH / rows - 4, w / cols - 8);
-    const gx = fx0 + w / 2 - (cols * (size + 4)) / 2;
-    return [gx + (i % cols) * (size + 4) + 2, areaTop + Math.floor(i / cols) * (size + 4), size];
+    const { fx0, fx1, fy0, fy1 } = this, w = fx1 - fx0, h = fy1 - fy0, { cols, topFrac, maxSize, gap } = L.FARM, rows = Math.max(1, Math.ceil(this.plots.length / cols));
+    const areaTop = fy0 + h * topFrac, areaH = fy1 - 8 - areaTop;
+    const size = Math.min(maxSize, areaH / rows - gap, w / cols - 8);
+    const gx = fx0 + w / 2 - (cols * (size + gap)) / 2;
+    return [gx + (i % cols) * (size + gap) + 2, areaTop + Math.floor(i / cols) * (size + gap), size];
   }
 
   private updatePlayer(dt: number) {
@@ -739,7 +767,7 @@ export class BaseScene {
 
   /** Bấm vào cảnh (toạ độ CSS px trong canvas). Ưu tiên: ô máy/công trình > luống chín > quái > cạnh rào hỏng > mặt đất. */
   pointerDown(cssX: number, cssY: number): boolean {
-    const x = cssX / this.scale, y = cssY / this.scale;
+    const x = cssX / this.scale + this.camX, y = cssY / this.scale + this.camY;
     for (const v of this.machines) {
       const [sx, sy] = this.slotPos(v.m.slot);
       if (Math.hypot(x - sx, y - sy) <= 16) { this.select(v.m.slot); return true; }
@@ -851,25 +879,29 @@ export class BaseScene {
   /* ---------------- Vẽ ---------------- */
 
   draw(ctx: CanvasRenderingContext2D) {
-    const k = this.dpr * this.scale;
+    // Canvas luôn đúng cssW×cssH×dpr (dpr ≤ 2); k = điểm ảnh canvas trên mỗi đơn vị thế giới.
+    const cw = Math.max(1, Math.round(this.cssW * this.dpr)), ch = Math.max(1, Math.round(this.cssH * this.dpr));
+    if (ctx.canvas.width !== cw || ctx.canvas.height !== ch) { ctx.canvas.width = cw; ctx.canvas.height = ch; }
+    const k = cw / this.cssW * this.scale, ox = -this.camX * k, oy = -this.camY * k;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    ctx.setTransform(k, 0, 0, k, 0, 0);
-    this.drawSky(ctx);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (texVer !== this.texSeen) { this.texSeen = texVer; this.buildBackground(); }
-    if (this.bg) ctx.drawImage(this.bg, 0, 0);
+    ctx.clearRect(0, 0, cw, ch);
+    if (texVer !== this.texSeen || bgVer !== this.bgSeen) { this.texSeen = texVer; this.buildBackground(); }
+    if (!bgBitmap) { ctx.setTransform(k, 0, 0, k, ox, oy); this.drawSky(ctx); } // ảnh nền tĩnh đã gồm cả trời
+    ctx.setTransform(k, 0, 0, k, ox, oy);
+    if (this.bg) ctx.drawImage(this.bg, 0, 0, this.W, this.H);
     const sh = this.shake;
-    ctx.setTransform(k, 0, 0, k, sh ? rnd(-sh, sh) * k : 0, sh ? rnd(-sh, sh) * k : 0);
+    ctx.setTransform(k, 0, 0, k, ox + (sh ? rnd(-sh, sh) * k : 0), oy + (sh ? rnd(-sh, sh) * k : 0));
 
     this.drawSunShadow(ctx);
     this.drawYard(ctx);
     this.drawFarm(ctx);
     this.drawBuildings(ctx);
+    this.drawMist(ctx);
 
     // Vẽ theo độ sâu: mọi vật đứng trên mặt đất sắp theo y (chân vật).
     const { fx0, fx1, fy0, fy1 } = this, items: { y: number; fn: () => void }[] = [];
     for (const z of this.zs) items.push({ y: z.y, fn: () => this.drawZombie(ctx, z) });
+    for (const d of L.DECOR) items.push({ y: d.p[1] * this.H, fn: () => this.drawDecor(ctx, d.kind, d.p[0] * this.W, d.p[1] * this.H) });
     items.push({ y: this.py, fn: () => { this.drawOutfitFx(ctx, this.px, this.py); this.drawPlayer(ctx, this.px, this.py); } });
     const [[, tb], [, fb]] = [this.obst[0], this.obst[1]];
     items.push({ y: tb + 7, fn: () => this.drawHouse(ctx) });
@@ -883,6 +915,8 @@ export class BaseScene {
     this.drawRange(ctx);
     this.drawBeams(ctx);
     this.drawFx(ctx);
+    this.drawSearchlight(ctx);
+    this.drawEmbers(ctx);
     this.drawAmbient(ctx);
     this.drawAtmosphere(ctx);
     this.drawNightShade(ctx, k);
@@ -914,6 +948,7 @@ export class BaseScene {
     }
     ctx.globalAlpha = 1;
     this.drawDuskWarning(ctx);
+    if (DEBUG_LAYOUT) L.debugLayout(ctx, this.plots.map((_, i) => this.plotRect(i)));
   }
 
   /** Vẽ chung cho mọi loại máy: ô + đế màu + icon + cấp + cảnh báo trạng thái. */
@@ -1209,7 +1244,7 @@ export class BaseScene {
     d.globalCompositeOperation = 'source-over';
     d.setTransform(1, 0, 0, 1, 0, 0); d.clearRect(0, 0, dk.width, dk.height);
     d.fillStyle = `rgba(5,9,26,${a})`; d.fillRect(0, 0, dk.width, dk.height);
-    d.setTransform(k, 0, 0, k, 0, 0);
+    d.setTransform(k, 0, 0, k, -this.camX * k, -this.camY * k);
     d.globalCompositeOperation = 'destination-out';
     const hs = this.sprite('hole', () => ['0,0,0', 1] as [string, number]);
     const hole = (x: number, y: number, r: number, s: number) => { d.globalAlpha = s; d.drawImage(hs, x - r, y - r, r * 2, r * 2); d.globalAlpha = 1; };
@@ -1413,6 +1448,50 @@ export class BaseScene {
       ctx.fillStyle = mixHex('#7a7f84', '#fff3c4', n); ctx.fillRect(x - 2, y - h - 5, 4, 3); // đèn pha
       if (tier >= 5) { ctx.fillStyle = '#e0b23c'; for (let k = 0; k < 3; k++) ctx.fillRect(x - 4, y - h + 5 + k * 6, 8, 1.5); }
     }
+  }
+
+  /** Hạt động: sương trôi, tàn lửa bay lên từ lửa trại. Ít hạt hơn trên điện thoại. */
+  private updateDynamic(dt: number) {
+    const phone = Math.min(this.cssW, this.cssH) <= L.CAMERA.phoneMaxShort;
+    if (this.mist.length === 0) for (let i = 0; i < (phone ? 4 : 7); i++) this.mist.push({ x: Math.random() * this.W, y: this.H * (0.42 + Math.random() * 0.5), s: 90 + Math.random() * 90, v: 3 + Math.random() * 5, a: 0.05 + Math.random() * 0.06 });
+    for (const m of this.mist) { m.x += m.v * dt; if (m.x - m.s > this.W) m.x = -m.s; }
+    const [cx, cy] = [L.CAMP[0] * this.W, L.CAMP[1] * this.H];
+    if (this.embers.length < (phone ? 10 : 22) && Math.random() < dt * 14) this.embers.push({ x: cx + rnd(-6, 6), y: cy - 6, vx: rnd(-6, 6), vy: -rnd(14, 30), ttl: 0, max: rnd(1.6, 3) });
+    for (let i = this.embers.length - 1; i >= 0; i--) {
+      const e = this.embers[i]!; e.ttl += dt; e.x += (e.vx + Math.sin(e.ttl * 3 + i) * 6) * dt; e.y += e.vy * dt;
+      if (e.ttl >= e.max) this.embers.splice(i, 1);
+    }
+  }
+  private drawMist(ctx: CanvasRenderingContext2D) {
+    const sp = this.sprite('mist', () => ['190,200,210', 1]);
+    const n = 1 - this.nightAmt * 0.5;
+    for (const m of this.mist) { ctx.globalAlpha = m.a * n; ctx.drawImage(sp, m.x - m.s, m.y - m.s * 0.28, m.s * 2, m.s * 0.56); }
+    ctx.globalAlpha = 1;
+  }
+  private drawEmbers(ctx: CanvasRenderingContext2D) {
+    const sp = this.sprite('ember', () => ['255,140,50', 1]);
+    ctx.globalCompositeOperation = 'lighter';
+    for (const e of this.embers) { ctx.globalAlpha = Math.sin((e.ttl / e.max) * Math.PI) * 0.9; ctx.drawImage(sp, e.x - 2.5, e.y - 2.5, 5, 5); }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  }
+  /** Tia đèn quét từ góc rào: nón sáng mờ xoay qua lại (đậm hơn ban đêm). */
+  private drawSearchlight(ctx: CanvasRenderingContext2D) {
+    const a = 0.05 + this.nightAmt * 0.16, ang = Math.PI * 0.32 + Math.sin(this.t * 0.45) * 0.55, len = this.W * 0.5;
+    ctx.save(); ctx.translate(L.SEARCHLIGHT[0] * this.W, L.SEARCHLIGHT[1] * this.H); ctx.rotate(ang);
+    const g = ctx.createLinearGradient(0, 0, len, 0);
+    g.addColorStop(0, `rgba(255,244,210,${a * 2})`); g.addColorStop(1, 'rgba(255,244,210,0)');
+    ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(len, -len * 0.16); ctx.lineTo(len, len * 0.16); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  /** Đồ trang trí đơn giản (thùng, hộp, lốp, đá vụn, cột đèn) tại các điểm của base-layout. */
+  private drawDecor(ctx: CanvasRenderingContext2D, kind: L.DecorKind, x: number, y: number) {
+    ctx.fillStyle = '#0005'; ctx.beginPath(); ctx.ellipse(x, y + 1, 9, 3, 0, 0, 6.3); ctx.fill();
+    if (kind === 'barrel') { ctx.fillStyle = '#6b3b2a'; ctx.fillRect(x - 5, y - 11, 10, 12); ctx.fillStyle = '#2a1a14'; ctx.fillRect(x - 5, y - 8, 10, 1.5); ctx.fillRect(x - 5, y - 3, 10, 1.5); }
+    else if (kind === 'crate') { ctx.fillStyle = '#7a5a34'; ctx.fillRect(x - 7, y - 10, 14, 11); ctx.strokeStyle = '#3b2a16'; ctx.lineWidth = 1; ctx.strokeRect(x - 7, y - 10, 14, 11); ctx.beginPath(); ctx.moveTo(x - 7, y - 10); ctx.lineTo(x + 7, y + 1); ctx.stroke(); }
+    else if (kind === 'tire') { ctx.strokeStyle = '#15151a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(x, y - 4, 7, 5, 0, 0, 6.3); ctx.stroke(); }
+    else if (kind === 'rubble') { ctx.fillStyle = '#4a4a46'; ctx.beginPath(); ctx.moveTo(x - 9, y); ctx.lineTo(x - 4, y - 7); ctx.lineTo(x + 1, y - 3); ctx.lineTo(x + 5, y - 9); ctx.lineTo(x + 10, y); ctx.closePath(); ctx.fill(); }
+    else { ctx.fillStyle = '#2c2c30'; ctx.fillRect(x - 1, y - 24, 2, 25); ctx.fillStyle = '#ffd98a'; ctx.globalAlpha = 0.6 + Math.sin(this.t * 3 + x) * 0.2; ctx.fillRect(x - 3, y - 27, 6, 3); ctx.globalAlpha = 1; }
   }
 
   /** Cổng ra vào ở giữa cạnh dưới: hai cánh sắt, hai trụ bê tông, đèn; mở hé ban ngày, đóng ban đêm. */

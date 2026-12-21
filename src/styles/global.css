@@ -2115,3 +2115,7 @@ html[data-gfx='low'] .levelup-card::after { display: none; }
 .de-badge-pos { position: absolute; top: -2px; right: -2px; pointer-events: none; }
 .bottom-sheet.collapsed { height: 64px; }
 .item-frame[data-tier='mythic'], .item-frame[data-tier='divine'] { border-width: 2px; }
+
+/* Căn cứ: canvas phủ kín vùng chơi cạnh menu trái, không viền/mảng đen (nội dung scale cover trong BaseScene). */
+#root .base-canvas { background: #0b0d0a; border-radius: 0; border: 0; }
+#root .base-canvas canvas { width: 100%; height: 100%; }
