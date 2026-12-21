@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { levelOfXp } from '@/core/balance';
 import { leaderboardEntryOf, powerOf } from '@/systems/survivors';
 import { allianceService, leaderboardService } from '@/services';
 import type { Alliance, LeaderboardEntry } from '@/services/remote/types';
@@ -33,18 +32,15 @@ function Leaderboard() {
   const ava = (e: LeaderboardEntry, size: number) => e.playerId === me
     ? <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} female={g.profile.gender === 'female'} own size={size} />
     : <Avatar frameId={e.frameId} characterId={e.characterId} imageUrl={e.avatarUrl} size={size} />;
-  const lvOf = (e: LeaderboardEntry) => e.level ?? Math.max(1, Math.round(e.bestDay * 1.1));
   return (
     <>
       <div className="podium">
         {podium.map((e, i) => e && (
           <div key={e.playerId} className={`pod p${place[i]} ${e.playerId === me ? 'me' : ''}`}>
-            <span className="pod-medal">{medal[i]}</span>
+            <span className="pod-medal" aria-label={`Hạng ${place[i]}`}>{medal[i]}</span>
             {ava(e, place[i] === 1 ? 72 : 56)}
             <b className="pod-name">{e.name}</b>
-            <span className="muted">⭐ Cấp {lvOf(e)}</span>
             <span className="power">💪 {fmt(e.power ?? 0)}</span>
-            <span className="muted">📅 {e.bestDay} ngày</span>
             <div className="pod-base">{place[i]}</div>
           </div>
         ))}
@@ -55,8 +51,7 @@ function Leaderboard() {
             <span className="rank-no">{i + 4}</span>
             {ava(e, 42)}
             <div className="grow">
-              <b>{e.name}</b>{e.playerId === me && <span className="muted"> · bạn</span>}
-              <div className="muted">⭐ Cấp {lvOf(e)} · <span className="power">💪 {fmt(e.power ?? 0)}</span></div>
+              <b>{e.name}</b>
             </div>
             <b style={{ color: 'var(--accent)' }}>Ngày {e.bestDay}</b>
           </div>
@@ -67,7 +62,7 @@ function Leaderboard() {
         <div className="rank-pin">
           <span className="rank-no">{myIdx >= 0 ? `#${myIdx + 1}` : '50+'}</span>
           <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} female={g.profile.gender === 'female'} own size={38} />
-          <div className="grow"><b>{g.profile.name}</b> <span className="muted">· Bạn</span><div className="muted">⭐ Cấp {levelOfXp(g.xp).level} · 💪 {fmt(powerOf(g))}</div></div>
+          <div className="grow"><b>{g.profile.name}</b><div className="rp-label">Hạng của bạn · 💪 {fmt(powerOf(g))}</div></div>
           <b style={{ color: 'var(--accent)' }}>Ngày {g.bestDay}</b>
         </div>
       )}
@@ -100,7 +95,7 @@ function Alliances() {
           <Avatar frameId={g.cosmetics.equipped.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} female={g.profile.gender === 'female'} own size={48} />
           <div className="grow">
             <b>{g.profile.name}</b>
-            <div className="muted">{mine ? `Liên minh: ${mine.name}` : 'Chưa có liên minh'}</div>
+            <div className="muted">{mine ? mine.name : 'Chưa có liên minh'}</div>
           </div>
           {mine && <button className="btn sm ghost" onClick={() => void run(() => allianceService.leave(playerId))}>Rời</button>}
         </div>
@@ -112,7 +107,7 @@ function Alliances() {
         )}
         {err && <div className="small" style={{ color: '#ffb0a6', marginTop: 6 }}>{err}</div>}
       </div>
-      <h2 className="section">Bảng xếp hạng liên minh</h2>
+      <h2 className="section">Liên minh</h2>
       <div className="card" style={{ padding: '4px 12px' }}>
         {list.map((a, i) => (
           <div className={`item rank-row ${mine?.id === a.id ? 'me' : ''}`} key={a.id}>
@@ -120,8 +115,9 @@ function Alliances() {
             <div className="icon-lg">🏴</div>
             <div className="grow">
               <b>{a.name}</b>
-              <div className="muted">👥 {a.memberCount} thành viên · ⭐ {fmt(a.score ?? 0)}</div>
             </div>
+            <span className="chip">👥 {a.memberCount}</span>
+            <span className="chip">⭐ {fmt(a.score ?? 0)}</span>
             {mine?.id !== a.id && !mine && <button className="btn sm primary" onClick={() => void run(() => allianceService.join(playerId, a.id))}>Gia nhập</button>}
             {mine?.id === a.id && <span className="badge" style={{ color: 'var(--accent)' }}>Của bạn</span>}
           </div>

@@ -9,6 +9,28 @@ import { fmt } from '../format';
 import { Glyph, Money } from '../components/Icon';
 import { ProgressBar } from '../components/ProgressBar';
 import { CrateCard } from '../components/CampPanel';
+import { currentObjective } from '@/systems/onboarding';
+
+const DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
+/** Banner chương (tên + tiến độ) và dải 7 ngày trong tuần, ngày hôm nay sáng lên. */
+function ChapterBanner({ now }: { now: number }) {
+  const g = useGame((s) => s);
+  const obj = currentObjective(g);
+  const today = (new Date(now).getDay() + 6) % 7;
+  return (
+    <div className="q-banner">
+      <div className="qb-top">
+        <b className="qb-title">{obj ? `Chương mở đầu · ${obj.def.title}` : 'Chương mở đầu hoàn tất'}</b>
+        {obj && <span className="chip">{obj.index}/{obj.total}</span>}
+      </div>
+      <ProgressBar kind="grow" value={obj ? obj.index : 1} max={obj ? obj.total : 1} />
+      <div className="q-week" aria-label="Tuần này">
+        {DAYS.map((d, i) => <span key={d} className={i === today ? 'today' : i < today ? 'past' : ''}>{d}</span>)}
+      </div>
+    </div>
+  );
+}
 
 /** Hook: số mục đã xong chưa nhận (chấm đỏ trên tab). */
 export function useClaimableQuests(): number {
@@ -34,14 +56,16 @@ function QuestCard({ icon, title, reward, progress, target, done, claimed, onCla
   return (
     <div className={`quest-card ${done && !claimed ? 'ready' : ''} ${claimed ? 'claimed' : ''}`}>
       <div className="icon-lg"><Glyph g={icon} size={28} /></div>
-      <div className="quest-name"><b>{title}</b></div>
-      <div className="quest-bar"><ProgressBar value={progress} max={target} kind="grow" label={`${fmtVal(progress)}/${fmtVal(target)}`} /></div>
-      <span className="quest-reward"><Reward r={reward} /></span>
+      <div className="qc-main">
+        <b>{title}</b>
+        <ProgressBar value={progress} max={target} kind="grow" />
+      </div>
+      <span className="qc-reward"><Reward r={reward} /></span>
       <button className="quest-info" aria-label={`Chi tiết ${title}`} aria-expanded={details} onClick={() => setDetails((value) => !value)}>i</button>
-      <button className={`btn sm ${done && !claimed ? 'primary' : 'ghost'}`} disabled={!done || claimed} onClick={onClaim}>
-        {claimed ? '✔' : done ? 'Nhận' : '…'}
+      <button className={`btn sm qc-btn ${done && !claimed ? 'primary' : 'ghost'}`} disabled={!done || claimed} onClick={onClaim}>
+        {claimed ? '✔' : done ? 'Nhận' : `${Math.min(100, Math.floor((progress / target) * 100))}%`}
       </button>
-      {details && <div className="quest-details"><Reward r={reward} /><span>{fmtVal(progress)} / {fmtVal(target)}</span></div>}
+      {details && <div className="quest-details"><span>{title}: {fmtVal(progress)} / {fmtVal(target)}</span></div>}
     </div>
   );
 }
@@ -70,6 +94,7 @@ export function QuestsScreen() {
 
   return (
     <>
+      <ChapterBanner now={now} />
       <div className="seg">
         <button className={tab === 'day' ? 'on' : ''} onClick={() => setTab('day')}>🌅 Ngày{count(daily) + count(ms) > 0 && <i className="dot" />}</button>
         <button className={tab === 'week' ? 'on' : ''} onClick={() => setTab('week')}>📅 Tuần{count(weekly) > 0 && <i className="dot" />}</button>
@@ -84,8 +109,8 @@ export function QuestsScreen() {
           <CrateCard />
           <div className="card q-head">
             <div className="row between">
-              <h2 className="section" style={{ margin: 0 }}>Hằng ngày</h2>
-              <span className="muted">⏳ {countdown(leftDay)}</span>
+              <h2 className="section" style={{ margin: 0 }}>Rương hoạt động</h2>
+              <span className="chip">⏳ {countdown(leftDay)}</span>
             </div>
             <div className="ms-track">
               <div className="ms-fill" style={{ width: `${(doneN / daily.length) * 100}%` }} />
@@ -97,7 +122,7 @@ export function QuestsScreen() {
                 </button>
               ))}
             </div>
-            <div className="muted small" style={{ marginTop: 6 }}>✔ <b>{doneN}/{daily.length}</b></div>
+            <div className="muted small" style={{ marginTop: 2 }}>✔ <b>{doneN}/{daily.length}</b> nhiệm vụ</div>
           </div>
           <div className="quest-grid">
             {daily.map((q) => <QuestCard key={q.def.id} icon={q.def.icon} title={q.def.title} reward={q.def.reward} progress={q.progress} target={q.def.target} done={q.done} claimed={q.claimed} onClaim={() => act.claimQuest(q.def.id)} />)}
@@ -109,7 +134,7 @@ export function QuestsScreen() {
         <>
           <div className="card q-head row between">
             <div><h2 className="section" style={{ margin: 0 }}>Hằng tuần</h2></div>
-            <span className="muted">⏳ {countdown(leftWeek)}</span>
+            <span className="chip">⏳ {countdown(leftWeek)}</span>
           </div>
           <div className="quest-grid">
             {weekly.map((q) => <QuestCard key={q.def.id} icon={q.def.icon} title={q.def.title} reward={q.def.reward} progress={q.progress} target={q.def.target} done={q.done} claimed={q.claimed} onClaim={() => act.claimQuest(q.def.id)} />)}

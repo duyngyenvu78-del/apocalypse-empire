@@ -1,5 +1,5 @@
 import { getCharacter } from '@/data/characters';
-import { baseOf, characterOf, getCosmetic, priceOf, type Cosmetic } from '@/data/cosmetics';
+import { baseOf, characterOf, getCosmetic, type Cosmetic } from '@/data/cosmetics';
 import { useActions, useGame } from '@/store/gameStore';
 import { Avatar } from '../components/Avatar';
 import { fmt } from '../format';
@@ -14,22 +14,19 @@ export function ProfileScreen() {
 
   return (
     <>
-      <div className="card">
-        <div className="who">
-          <Avatar frameId={eq.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} female={g.profile.gender === 'female'} own size={76} />
-          <div className="grow">
-            <div className="row">
-              <b style={{ fontSize: 18 }}>{g.profile.name}</b>
-            </div>
-            <div className="muted" style={{ marginTop: 4 }}>Kỷ lục Ngày {g.bestDay} · ⚔️ {fmt(g.stats.kills)} · 🗺️ {g.stats.expeditions} chuyến · ☠️ {g.stats.deaths}</div>
-            <div className="muted">
-              {getCharacter(g.equippedCharacter)?.name} · {getCosmetic(eq.base)?.name} · {getCosmetic(eq.frame)?.name}
-            </div>
-            <span className="swatch">
-              {[c.body, c.skin, c.hair, c.accent, b.tent, b.fenceTop].map((col, i) => <b key={i} style={{ background: col }} />)}
-            </span>
-          </div>
+      <div className="card pf-hero">
+        <div className="pf-halo"><Avatar frameId={eq.frame} characterId={g.equippedCharacter} outfitId={g.equippedOutfit} imageUrl={g.profile.avatarUrl} female={g.profile.gender === 'female'} own size={132} /></div>
+        <b className="pf-name">{g.profile.name}</b>
+        <div className="muted">{getCharacter(g.equippedCharacter)?.name}</div>
+        <div className="chips pf-stats">
+          <span className="chip">📅 Ngày {g.bestDay}</span>
+          <span className="chip">⚔️ {fmt(g.stats.kills)}</span>
+          <span className="chip">🗺️ {g.stats.expeditions}</span>
+          <span className="chip">☠️ {g.stats.deaths}</span>
         </div>
+        <span className="swatch">
+          {[c.body, c.skin, c.hair, c.accent, b.tent, b.fenceTop].map((col, i) => <b key={i} style={{ background: col }} />)}
+        </span>
       </div>
       {(['base', 'frame'] as const).map((k) => (
         <div key={k}>
@@ -38,15 +35,14 @@ export function ProfileScreen() {
             {owned(k).map((x) => (
               <div className="item" key={x.id}>
                 <div className="icon-lg">{x.icon}</div>
-                <div className="grow"><b>{x.name}</b>{priceOf(x.id) === 0 && <span className="muted"> · mặc định</span>}</div>
+                <div className="grow"><b>{x.name}</b></div>
                 <button className="btn sm primary" disabled={eq[k] === x.id} onClick={() => act.equipCosmetic(x.id)}>{eq[k] === x.id ? 'Đang mặc' : 'Mặc'}</button>
               </div>
             ))}
           </div>
         </div>
       ))}
-      <p className="muted">Muốn thêm trang phục? Vào Cửa hàng → 🎨 Trang trí.</p>
+      <p className="muted small">Thêm trang phục: Cửa hàng → 🎨.</p>
     </>
   );
 }
-

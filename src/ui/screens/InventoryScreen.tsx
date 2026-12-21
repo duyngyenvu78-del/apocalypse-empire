@@ -11,6 +11,34 @@ import { CostList } from '../components/CostList';
 import { TierBadge, WeaponStats } from '../components/WeaponStats';
 import { CharacterCanvas } from '../components/CharacterCanvas';
 import { appearanceOf } from '@/systems/appearance';
+import { BottomSheet } from '../components/BottomSheet';
+import type { WeaponDef } from '@/core/types';
+
+const CMP: { k: 'atk' | 'def' | 'dodge' | 'critRate' | 'move' | 'regen'; label: string; pct: boolean }[] = [
+  { k: 'atk', label: 'ATK', pct: false }, { k: 'def', label: 'Giáp', pct: true }, { k: 'dodge', label: 'Né', pct: true },
+  { k: 'critRate', label: 'Chí mạng', pct: true }, { k: 'move', label: 'Tốc chạy', pct: true }, { k: 'regen', label: 'Hồi/kill', pct: true },
+];
+
+/** So sánh với món đang mặc cùng ô: chỉ hiện chỉ số có ở một trong hai món. */
+function Compare({ w, cur }: { w: WeaponDef; cur: WeaponDef | null }) {
+  const fmtV = (v: number, pct: boolean) => (pct ? `${Math.round(v * 100)}%` : `${v}`);
+  const rows = CMP.filter((c) => w[c.k] || (cur && cur[c.k]));
+  if (!rows.length) return null;
+  return (
+    <div className="cmp">
+      <div className="cmp-h"><span /><b>{cur ? 'Đang mặc' : 'Trống'}</b><b>Món này</b><b /></div>
+      {rows.map((c) => {
+        const a = cur ? cur[c.k] : 0, b = w[c.k], d = b - a;
+        return (
+          <div className="cmp-r" key={c.k}>
+            <span>{c.label}</span><span>{fmtV(a, c.pct)}</span><span>{fmtV(b, c.pct)}</span>
+            <em className={d > 0 ? 'up' : d < 0 ? 'down' : ''}>{d === 0 ? '=' : `${d > 0 ? '▲' : '▼'} ${fmtV(Math.abs(Math.round(d * 1000) / 1000), c.pct)}`}</em>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 const BONUS: Record<string, string> = { atkPct: 'ATK', crit: 'Chí mạng', dodge: 'Né', def: 'Giáp', regen: 'Hồi/kill', fire: 'Cháy', bleed: 'Chảy máu', stun: 'Choáng' };
 
@@ -101,29 +129,30 @@ export function InventoryScreen() {
   const modal = openW && (() => {
     const w = openW, worn = isWorn(w.id), count = weapons[w.id], slot = w.slot;
     const L = gearLevel(g, w.id), cap = upgradeCap(g), up = upgradeCost(g, w.id), canUp = w.durability > 0 && L < cap;
+    const curId = slot === 'consumable' ? '' : isWeaponSlot(slot) ? equipped : g.gear.slots[slot as WearSlot];
+    const cur = curId && curId !== w.id && weapons[curId] ? getWeapon(curId) : null;
     return (
-      <div className="overlay" onClick={closeBtn}>
-        <div className="modal inv-modal" onClick={(e) => e.stopPropagation()} style={{ ['--tc' as string]: TIER_INFO[w.tier].color }}>
-          <div className="row" style={{ gap: 10, alignItems: 'center' }}>
-            <GearIcon tpl={w.tpl} slot={w.slot} tier={w.tier} size={48} />
-            <div className="grow"><b>{w.name}</b> <TierBadge tier={w.tier} />{count > 1 && <span className="muted"> ×{count}</span>}<WeaponStats w={w} /></div>
-            <button className="btn sm ghost" aria-label="Đóng" onClick={closeBtn}>✕</button>
-          </div>
-          <div className="inv-detail">{gearStatParts(w).map((x) => <span className="badge" key={x}>{x}</span>)}</div>
-          {w.durability > 0 && <div className="small">Cấp +{L}/{cap} · 🛠️ Độ bền {gearDur(g, w.id)}/{w.durability}</div>}
-          {canUp && <><CostList cost={up} have={resources} /><div style={{ height: 6 }} /></>}
-          {w.durability > 0 && !canUp && <div className="small muted">{L >= GEAR.upgrade.max ? 'Đã nâng tối đa.' : 'Nâng Xưởng vũ khí để nâng tiếp.'}</div>}
-          <div className="inv-modal-actions">
-            {slot === 'consumable'
-              ? <button className="btn primary" disabled={w.heal <= 0} onClick={() => { act.useItem(w.id); if (count <= 1) closeBtn(); }}>{w.heal > 0 ? 'Dùng' : 'Ném khi đánh'}</button>
-              : worn
-                ? <button className="btn" disabled={!!g.run} onClick={() => { act.unequip(isWeaponSlot(slot) ? 'main' : (slot as WearSlot)); closeBtn(); }}>Tháo</button>
-                : <button className="btn primary" disabled={!!g.run} onClick={() => { act.equip(w.id); closeBtn(); }}>Mặc</button>}
-            {w.durability > 0 && <button className="btn gold" disabled={!canUp || !hasResources(resources, up)} onClick={() => act.upgradeGear(w.id)}>⬆️ Nâng cấp</button>}
-            <button className="btn" disabled={worn && count === 1} onClick={() => { act.sellWeapon(w.id); if (count <= 1) closeBtn(); }}>Bán 🪙{w.sellPrice}</button>
-          </div>
+      <BottomSheet key={w.id} defaultOpen onClose={closeBtn} title={w.name}
+        compact={<span className="inv-sheet-c" style={{ ['--tc' as string]: TIER_INFO[w.tier].color }}><GearIcon tpl={w.tpl} slot={w.slot} tier={w.tier} size={28} /> <b>{w.name}</b> <TierBadge tier={w.tier} /></span>}>
+        <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+          <GearIcon tpl={w.tpl} slot={w.slot} tier={w.tier} size={48} />
+          <div className="grow"><TierBadge tier={w.tier} />{count > 1 && <span className="muted"> ×{count}</span>}<WeaponStats w={w} /></div>
         </div>
-      </div>
+        <div className="inv-detail">{gearStatParts(w).map((x) => <span className="badge" key={x}>{x}</span>)}</div>
+        {!worn && slot !== 'consumable' && <Compare w={w} cur={cur} />}
+        {w.durability > 0 && <div className="small">Cấp +{L}/{cap} · 🛠️ Độ bền {gearDur(g, w.id)}/{w.durability}</div>}
+        {canUp && <><CostList cost={up} have={resources} /><div style={{ height: 6 }} /></>}
+        {w.durability > 0 && !canUp && <div className="small muted">{L >= GEAR.upgrade.max ? 'Đã nâng tối đa.' : 'Nâng Xưởng vũ khí để nâng tiếp.'}</div>}
+        <div className="inv-modal-actions">
+          {slot === 'consumable'
+            ? <button className="btn primary" disabled={w.heal <= 0} onClick={() => { act.useItem(w.id); if (count <= 1) closeBtn(); }}>{w.heal > 0 ? 'Dùng' : 'Ném khi đánh'}</button>
+            : worn
+              ? <button className="btn" disabled={!!g.run} onClick={() => { act.unequip(isWeaponSlot(slot) ? 'main' : (slot as WearSlot)); closeBtn(); }}>Tháo</button>
+              : <button className="btn primary" disabled={!!g.run} onClick={() => { act.equip(w.id); closeBtn(); }}>Mặc</button>}
+          {w.durability > 0 && <button className="btn gold" disabled={!canUp || !hasResources(resources, up)} onClick={() => act.upgradeGear(w.id)}>⬆️ Nâng cấp</button>}
+          <button className="btn" disabled={worn && count === 1} onClick={() => { act.sellWeapon(w.id); if (count <= 1) closeBtn(); }}>Bán 🪙{w.sellPrice}</button>
+        </div>
+      </BottomSheet>
     );
   })();
 
@@ -154,18 +183,18 @@ export function InventoryScreen() {
 
       <div className="inv-tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'gear'} className={`btn ${tab === 'gear' ? 'primary' : 'ghost'}`} onClick={() => setTab('gear')}>⚔️ Trang bị</button>
-        <button role="tab" aria-selected={tab === 'items'} className={`btn ${tab === 'items' ? 'primary' : 'ghost'}`} onClick={() => setTab('items')}>🎒 Vật phẩm & Nguyên liệu</button>
+        <button role="tab" aria-selected={tab === 'items'} className={`btn ${tab === 'items' ? 'primary' : 'ghost'}`} onClick={() => setTab('items')}>🎒 Vật phẩm</button>
       </div>
 
       {tab === 'gear' && (
         <>
           <div className="inv-filter">
             <button className={`btn sm ${sel === null ? 'primary' : 'ghost'}`} onClick={() => setSel(null)}>Tất cả</button>
-            <span className="small muted">{sel ? `Lọc: ${SLOT_LAYOUT.find((x) => x.key === sel)!.label}` : 'Chạm ô trang bị để lọc.'}</span>
+            <span className="small muted">{sel ? SLOT_LAYOUT.find((x) => x.key === sel)!.label : 'Chạm ô để lọc'}</span>
           </div>
           {SLOT_ORDER.filter((slot) => slot !== 'consumable' && matches(sel, slot)).map((slot) => {
             const list = WEAPONS.filter((w) => w.slot === slot && weapons[w.id]);
-            if (list.length === 0) return sel ? <div className="muted small" key={slot} style={{ padding: 8 }}>Chưa có món {GEAR.slots[slot].label.toLowerCase()} nào — mua ở Cửa hàng hoặc chế tạo ở Xưởng.</div> : null;
+            if (list.length === 0) return sel ? <div className="muted small" key={slot} style={{ padding: 8 }}>Chưa có {GEAR.slots[slot].label.toLowerCase()}.</div> : null;
             return (
               <div key={slot}>
                 <h2 className="section">{GEAR.slots[slot].icon} {GEAR.slots[slot].label} ({list.length})</h2>
@@ -173,16 +202,13 @@ export function InventoryScreen() {
                   {list.map((w) => {
                     const worn = isWorn(w.id), count = weapons[w.id];
                     return (
-                      <div className="card inv-item" key={w.id} role="button" tabIndex={0} onClick={() => setOpen(w.id)} onKeyDown={(e) => { if (e.key === 'Enter') setOpen(w.id); }} style={{ ['--tc' as string]: TIER_INFO[w.tier].color }}>
-                        <div className="icon-lg"><GearIcon tpl={w.tpl} slot={w.slot} tier={w.tier} size={36} /></div>
-                        <div className="grow inv-info">
-                          <b className="inv-name">{w.name}</b> <TierBadge tier={w.tier} />{count > 1 && <span className="muted"> ×{count}</span>}
-                          <div className="small muted">{gearStatParts(w)[0] ?? ''}{w.durability > 0 ? ` · +${gearLevel(g, w.id)}` : ''}</div>
-                        </div>
-                        {worn
-                          ? <button className="btn ghost sm inv-off" disabled={!!g.run} onClick={(e) => { e.stopPropagation(); act.unequip(isWeaponSlot(slot) ? 'main' : (slot as WearSlot)); }}>Tháo</button>
-                          : <button className="btn primary sm" disabled={!!g.run} onClick={(e) => { e.stopPropagation(); act.equip(w.id); }}>Mặc</button>}
-                      </div>
+                      <button className={`inv-tile${worn ? ' worn' : ''}`} key={w.id} onClick={() => setOpen(w.id)} style={{ ['--tc' as string]: TIER_INFO[w.tier].color }}>
+                        <GearIcon tpl={w.tpl} slot={w.slot} tier={w.tier} size={40} />
+                        <b className="it-name">{w.name}</b>
+                        {count > 1 && <span className="it-n">×{count}</span>}
+                        {worn && <span className="it-on">Mặc</span>}
+                        {w.durability > 0 && gearLevel(g, w.id) > 0 && <span className="it-lv">+{gearLevel(g, w.id)}</span>}
+                      </button>
                     );
                   })}
                 </div>
@@ -197,11 +223,11 @@ export function InventoryScreen() {
           {WEAPONS.some((w) => w.slot === 'consumable' && weapons[w.id]) && <h2 className="section">🧪 Vật phẩm dùng</h2>}
           <div className="inv-grid">
             {WEAPONS.filter((w) => w.slot === 'consumable' && weapons[w.id]).map((w) => (
-              <div className="card inv-item" key={w.id} role="button" tabIndex={0} onClick={() => setOpen(w.id)} onKeyDown={(e) => { if (e.key === 'Enter') setOpen(w.id); }} style={{ ['--tc' as string]: TIER_INFO[w.tier].color }}>
-                <div className="icon-lg"><GearIcon tpl={w.tpl} slot={w.slot} tier={w.tier} size={36} /></div>
-                <div className="grow inv-info"><b className="inv-name">{w.name}</b> <span className="muted">×{weapons[w.id]}</span><div className="small muted">{gearStatParts(w)[0] ?? ''}</div></div>
-                <button className="btn primary sm" disabled={w.heal <= 0} onClick={(e) => { e.stopPropagation(); act.useItem(w.id); }}>{w.heal > 0 ? 'Dùng' : 'Ném'}</button>
-              </div>
+              <button className="inv-tile" key={w.id} onClick={() => setOpen(w.id)} style={{ ['--tc' as string]: TIER_INFO[w.tier].color }}>
+                <GearIcon tpl={w.tpl} slot={w.slot} tier={w.tier} size={40} />
+                <b className="it-name">{w.name}</b>
+                <span className="it-n">×{weapons[w.id]}</span>
+              </button>
             ))}
           </div>
           <h2 className="section">📦 Nguyên liệu</h2>
@@ -209,10 +235,11 @@ export function InventoryScreen() {
             {RESOURCE_IDS.map((id) => {
               const r = RESOURCES[id], n = resources[id];
               return (
-                <div className="card inv-item" key={id}>
-                  <div className="icon-lg">{r.icon}</div>
-                  <div className="grow inv-info"><b>{r.name}</b> <span className="muted">×{n}</span></div>
-                  <button className="btn gold sm" disabled={n < 1} onClick={() => act.sellResource(id, n)}>Bán hết</button>
+                <div className="inv-tile res" key={id}>
+                  <span className="it-ico">{r.icon}</span>
+                  <b className="it-name">{r.name}</b>
+                  <span className="it-n">×{n}</span>
+                  <button className="it-sell" disabled={n < 1} aria-label={`Bán hết ${r.name}`} onClick={() => act.sellResource(id, n)}>Bán hết</button>
                 </div>
               );
             })}

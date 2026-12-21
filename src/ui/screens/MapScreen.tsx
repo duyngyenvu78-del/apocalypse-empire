@@ -9,6 +9,7 @@ import { BALANCE, RAID, ZONES } from '@/core/balance';
 import { BLOCK, OFFLINE_POIS, POI_KIND, type Poi, ROAD, TERRAIN, TERRITORIES, TERRITORY_MAP, WORLD, ZONE_MAP, cellHash, idx, routeFrom, routeTo, zoneAt } from '@/data/worldMap';
 import { lightAt } from '@/systems/clock';
 import { TERRITORY } from '@/core/balance';
+import { BottomSheet } from '../components/BottomSheet';
 import { PoiInterior } from '@/ui/components/PoiInterior';
 import { PoiScene } from '@/ui/components/PoiScene';
 import { RaidPrep } from '@/ui/components/RaidPrep';
@@ -229,7 +230,7 @@ function MapScreenInner() {
         if (!roadAt(x, y)) continue;
         const ns: [number, number][] = [[1, 0], [0, 1], [1, 1], [-1, 1]].filter(([dx, dy]) => roadAt(x + dx, y + dy)) as [number, number][];
         if (!ns.length && !pass) { g.fillStyle = '#2b2d30'; g.beginPath(); g.arc((x - x0 + 0.5) * CPX, (y - y0 + 0.5) * CPX, CPX * 0.2, 0, 7); g.fill(); }
-        for (const [dx, dy] of ns) pass ? seg(x, y, x + dx, y + dy, 'rgba(230,200,90,.35)', 1.5, [6, 8]) : seg(x, y, x + dx, y + dy, '#2b2d30', CPX * 0.36, []);
+        for (const [dx, dy] of ns) pass ? seg(x, y, x + dx, y + dy, 'rgba(255,150,70,.75)', 2, [6, 8]) : seg(x, y, x + dx, y + dy, '#2b2d30', CPX * 0.36, []);
       }
       g.setLineDash([]);
       // vật trang trí rải theo seed: cây, đá, xác xe, đổ nát
@@ -344,6 +345,7 @@ function MapScreenInner() {
         if (c) ctx.drawImage(c, 0, 0, Math.min(CH, WORLD.cols - rx * CH) * CPX, Math.min(CH, WORLD.rows - ry * CH) * CPX, sx, sy, Math.min(CH, WORLD.cols - rx * CH) * z, Math.min(CH, WORLD.rows - ry * CH) * z);
         else { ctx.fillStyle = '#10161a'; ctx.fillRect(sx, sy, size, size); }
       }
+      ctx.fillStyle = 'rgba(6,8,30,.36)'; ctx.fillRect(0, 0, w, h); // địa hình đêm
       const vx0 = Math.max(0, Math.floor(x0)), vx1 = Math.min(WORLD.cols - 1, Math.ceil(x1)), vy0 = Math.max(0, Math.floor(y0)), vy1 = Math.min(WORLD.rows - 1, Math.ceil(y1));
       // nước lấp lánh + biên lãnh thổ (chỉ ô trong tầm nhìn)
       for (let y = vy0; y <= vy1; y++) for (let x = vx0; x <= vx1; x++) {
@@ -372,7 +374,7 @@ function MapScreenInner() {
       const selPt = L.cell ?? (L.selId ? L.pois.find((p) => p.id === L.selId) : undefined);
       if (selPt && !m) {
         const pp = partyOf(L.world), r = routeFrom(pp.x, pp.y, selPt.x, selPt.y);
-        if (r) { ctx.setLineDash([3, 7]); ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 2.5; polyline(r.path, 0); ctx.stroke(); ctx.setLineDash([]); }
+        if (r) { ctx.setLineDash([3, 7]); ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,170,80,.95)'; ctx.shadowColor = '#ff7a2e'; ctx.shadowBlur = 12; ctx.lineWidth = 3; polyline(r.path, 0); ctx.stroke(); ctx.shadowBlur = 0; ctx.setLineDash([]); }
       }
       if (L.cell) { const [sx, sy] = toScreen(L.cell.x, L.cell.y); ctx.strokeStyle = '#ffd25a'; ctx.lineWidth = 2; ctx.strokeRect(sx + 1, sy + 1, z - 2, z - 2); }
       // sương mù (3 lớp) – lớp dưới biểu tượng
@@ -392,8 +394,8 @@ function MapScreenInner() {
       if (m && dest && route) {
         f = Math.max(0, Math.min(1, (nowMs - m.startedAt) / Math.max(1, m.endsAt - m.startedAt)));
         const p = along(route, f); party = p; partyPt = { x: p.x, y: p.y };
-        ctx.setLineDash([2, 8]); ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,210,90,.95)'; ctx.lineWidth = 3;
-        ctx.beginPath(); const [px, py] = toScreen(p.x, p.y); ctx.moveTo(px, py); route.path.forEach(([qx, qy], i) => { if (i >= p.i) { const [sx, sy] = toScreen(qx + 0.5, qy + 0.5); ctx.lineTo(sx, sy); } }); ctx.stroke(); ctx.setLineDash([]);
+        ctx.setLineDash([2, 8]); ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,190,90,.98)'; ctx.shadowColor = '#ff7a2e'; ctx.shadowBlur = 14; ctx.lineWidth = 3.5;
+        ctx.beginPath(); const [px, py] = toScreen(p.x, p.y); ctx.moveTo(px, py); route.path.forEach(([qx, qy], i) => { if (i >= p.i) { const [sx, sy] = toScreen(qx + 0.5, qy + 0.5); ctx.lineTo(sx, sy); } }); ctx.stroke(); ctx.shadowBlur = 0; ctx.setLineDash([]);
         // dấu vết đã đi qua (mờ dần về phía sau) + cờ đích nhấp nháy
         ctx.lineCap = 'round'; ctx.lineJoin = 'round';
         for (let k = Math.max(1, p.i - 24); k < p.i; k++) {
@@ -417,7 +419,7 @@ function MapScreenInner() {
         if (sx < -r * 2 || sy < -r * 2 || sx > w + r * 2 || sy > h + r * 2) return;
         shadow(sx, sy, r);
         ctx.globalAlpha = dim ? 0.35 : 1;
-        if (live2) { const p = 0.5 + 0.5 * Math.sin(t / 420 + x * 1.7 + y); ctx.globalAlpha = 0.18 + 0.2 * p; ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(sx, sy, r + 3 + p * 3, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
+        if (live2) { const p = 0.5 + 0.5 * Math.sin(t / 420 + x * 1.7 + y); ctx.globalAlpha = 0.3 + 0.55 * p; ctx.strokeStyle = '#ff6a3d'; ctx.shadowColor = '#ff6a3d'; ctx.shadowBlur = 10; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(sx, sy, r + 3 + p * 3, 0, 7); ctx.stroke(); ctx.shadowBlur = 0; ctx.globalAlpha = 1; }
         ctx.globalAlpha = dim ? 0.35 : 1;
         ctx.beginPath(); ctx.arc(sx, sy, r, 0, 7); ctx.fillStyle = 'rgba(10,14,10,.85)'; ctx.fill();
         ctx.lineWidth = sel ? 3 : 1.5; ctx.strokeStyle = sel ? '#fff' : color; ctx.stroke();
@@ -443,6 +445,7 @@ function MapScreenInner() {
           ctx.globalAlpha = 1;
         }
         badge(p.x, p.y, p.icon ?? def.icon, tr?.color ?? def.color, p.id === L.selId, empty, def.attackable ? p.level : 0, def.attackable && !empty && L.day >= def.minDay);
+        if (def.attackable && !empty && z >= 10 && skullsOf(dangerOf(p, L.day)) >= 3) { ctx.font = `${Math.round(Math.max(10, z * 0.34))}px system-ui, sans-serif`; ctx.fillStyle = '#fff'; ctx.fillText('💀', bx - z * 0.4, by - z * 0.42); }
         if (shield && z >= 14) { ctx.font = `${Math.round(Math.max(9, z * 0.3))}px system-ui, sans-serif`; ctx.fillText('🛡️', bx + z * 0.38, by - z * 0.38); }
         if (tr && z >= 12) {
           ctx.font = `bold ${Math.round(Math.max(9, Math.min(14, z * 0.32)))}px system-ui, sans-serif`;
@@ -467,6 +470,11 @@ function MapScreenInner() {
         ctx.fillStyle = col; ctx.fillRect(sx - s * 0.8, sy + s * 0.7, s * 1.6, Math.max(1.5, s * 0.1));
         ctx.fillStyle = hs.kind === 'player' ? '#3f6aa0' : '#7a3b2e'; ctx.beginPath(); ctx.moveTo(sx - s * 1.05, sy - s * 0.1); ctx.lineTo(sx, sy - s * 0.95); ctx.lineTo(sx + s * 1.05, sy - s * 0.1); ctx.closePath(); ctx.fill();
         ctx.fillStyle = '#2a2018'; ctx.fillRect(sx + s * 0.4, sy - s * 0.85, s * 0.28, s * 0.5);
+        { // cờ nhà hàng xóm, màu theo quan hệ, phấp phới nhẹ
+          const fx = sx + s * 1.1, fy = sy - s * 1.1, wv = Math.sin(t / 260 + hs.x) * s * 0.08;
+          ctx.strokeStyle = '#d8d2c4'; ctx.lineWidth = Math.max(1, s * 0.08); ctx.beginPath(); ctx.moveTo(fx, fy + s * 1.1); ctx.lineTo(fx, fy); ctx.stroke();
+          ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx + s * 0.75, fy + s * 0.2 + wv); ctx.lineTo(fx, fy + s * 0.45); ctx.closePath(); ctx.fill();
+        }
         ctx.fillStyle = '#2b1c10'; ctx.fillRect(sx - s * 0.18, sy + s * 0.2, s * 0.36, s * 0.6);
         const flick = 0.82 + 0.18 * Math.sin(t / 170 + hs.x * 3);
         ctx.fillStyle = `rgba(255,${190 + 30 * flick | 0},90,${Math.min(1, 0.45 + dark * 0.6) * flick})`;
@@ -824,37 +832,35 @@ function HouseSheet({ h, explored, rel, from, energy, onKnock, onGo, onClose }: 
   const radio = useGame(fxRadioTrip), boost = useGame((g) => inMyTerritory(h.x, h.y, g.territory.allianceId));
   const dist = Math.hypot(h.x - from.x, h.y - from.y), near = dist <= HOUSE_RADIUS, cost = tripEnergy({ x: h.x, y: h.y }, from);
   return (
-    <div className="wm-sheet">
-      <div className="row between"><b>{explored ? `${h.icon} ${h.name}` : '❓ Ngôi nhà lạ'}</b><button className="btn" aria-label="Đóng" onClick={onClose}>✕</button></div>
+    <BottomSheet defaultOpen onClose={onClose} title={explored ? h.name : 'Ngôi nhà lạ'} compact={<b>{explored ? `${h.icon} ${h.name}` : '❓ Ngôi nhà lạ'} · 🚩 {RELATION_LABEL[rel]}</b>}>
       {explored ? <p className="muted">{h.kind === 'player' ? '🌐 Người chơi' : '🧍 Người sống sót'} · {h.owner} · {h.role}</p> : <p className="muted">❓ Chưa rõ</p>}
       <p>Khoảng cách: <b>{Math.round(dist)} ô</b> · Quan hệ: <b>{RELATION_LABEL[rel]}</b></p>
       {explored && near && <button className="btn primary block" onClick={onKnock}>🚪 Gõ cửa / Ghé thăm</button>}
       {explored && !near && <button className="btn primary block" disabled={energy < cost} onClick={onGo}>{energy < cost ? 'Hết năng lượng' : `🚶 Đi tới nhà · ${mmss(tripSec({ x: h.x, y: h.y }, boost, radio, from))}  ⚡−${cost}`}</button>}
       {!explored && <p className="small" style={{ color: 'var(--warn)' }}>🔒 Chưa khám phá</p>}
-    </div>
+    </BottomSheet>
   );
 }
 
 function CellSheet({ x, y, energy, onGo, onClose }: { x: number; y: number; energy: number; onGo: () => void; onClose: () => void }) {
   const radio = useGame(fxRadioTrip), from = useGame((g) => partyOf(g.world)), cost = tripEnergy({ x, y }, from), boost = useGame((g) => inMyTerritory(x, y, g.territory.allianceId));
   return (
-    <div className="wm-sheet">
-      <div className="row between"><b>📍 Ô ({x}, {y}) · {zoneAt(x, y).name}</b><button className="btn" aria-label="Đóng" onClick={onClose}>✕</button></div>
+    <BottomSheet defaultOpen onClose={onClose} title={`Ô (${x}, ${y})`} compact={<b>📍 {zoneAt(x, y).name} · {mmss(tripSec({ x, y }, boost, radio, from))} · ⚡{cost}</b>}>
+      <p>{zoneAt(x, y).name}</p>
       <p>Thời gian đi: <b>{mmss(tripSec({ x, y }, boost, radio, from))}</b> · Tốn <b>⚡{cost}</b></p>
       <button className="btn primary block" disabled={energy < cost} onClick={onGo}>{energy < cost ? 'Hết năng lượng' : `🚶 Đi tới đây  ⚡−${cost}`}</button>
-    </div>
+    </BottomSheet>
   );
 }
 
 function UnknownSheet({ poi, energy, boost, onGo, onClose }: { poi: Poi; energy: number; boost: boolean; onGo: () => void; onClose: () => void }) {
   const radio = useGame(fxRadioTrip), go = POI_KIND[poi.kind].attackable, from = useGame((g) => partyOf(g.world)), cost = tripEnergy(poi, from);
   return (
-    <div className="wm-sheet">
-      <div className="row between"><b>❓ Tín hiệu chưa rõ</b><button className="btn" aria-label="Đóng" onClick={onClose}>✕</button></div>
+    <BottomSheet defaultOpen onClose={onClose} title="Tín hiệu chưa rõ" compact={<b>❓ Tín hiệu chưa rõ · {Math.round(distanceOf(poi))} ô</b>}>
       
       <p>Khoảng cách: <b>{Math.round(distanceOf(poi))} ô</b>{go && <> · Thời gian đi: <b>{mmss(tripSec(poi, boost, radio, from))}</b> · Tốn <b>⚡{cost}</b></>}</p>
       {go ? <button className="btn primary block" disabled={energy < cost} onClick={onGo}>{energy < cost ? 'Hết năng lượng' : `Đi · chọn đoàn  ⚡−${cost}`}</button> : <p className="small" style={{ color: 'var(--warn)' }}>🔒 Cần đến gần</p>}
-    </div>
+    </BottomSheet>
   );
 }
 
@@ -869,11 +875,8 @@ function PoiSheet({ poi, day, energy, world, now, boost, onGo, onPeek, onRaid, o
   const stock = stockOf(world, poi, now);
   const empty = stock.left <= 0;
   return (
-    <div className="wm-sheet">
-      <div className="row between">
-        <b>{def.icon} {poi.name}{def.attackable && <span className="muted"> · Lv{poi.level}</span>}</b>
-        <button className="btn" aria-label="Đóng" onClick={onClose}>✕</button>
-      </div>
+    <BottomSheet defaultOpen onClose={onClose} title={poi.name}
+      compact={<b>{def.icon} {poi.name}{def.attackable && <> · Lv{poi.level} · <span className="danger-skulls">{'☠'.repeat(skullsOf(danger))}</span></>}</b>}>
       {boost && <p className="small">🛡️ Lãnh thổ: nhanh hơn {Math.round(TERRITORY.tripCut * 100)}%</p>}
       <p><span style={{ color: zone.color }}>■</span> {zone.name} · Cấp khu {zone.level}</p>
       {def.attackable ? (
@@ -893,6 +896,6 @@ function PoiSheet({ poi, day, energy, world, now, boost, onGo, onPeek, onRaid, o
           )}
         </>
       ) : null}
-    </div>
+    </BottomSheet>
   );
 }

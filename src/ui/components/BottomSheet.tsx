@@ -4,13 +4,17 @@ interface BottomSheetProps {
   compact: ReactNode;
   title: string;
   children: ReactNode;
+  /** Mở sẵn (vd. khi vừa chọn một điểm/vật phẩm). */
+  defaultOpen?: boolean;
+  /** Có onClose: thu gọn bảng xong sẽ đóng hẳn (gọi onClose). */
+  onClose?: () => void;
 }
 
-export function BottomSheet({ compact, title, children }: BottomSheetProps) {
-  const [open, setOpen] = useState(false);
+export function BottomSheet({ compact, title, children, defaultOpen = false, onClose }: BottomSheetProps) {
+  const [open, setOpen] = useState(defaultOpen);
   const startY = useRef<number | null>(null);
 
-  const close = () => setOpen(false);
+  const close = () => { setOpen(false); onClose?.(); };
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     startY.current = event.clientY;
   };
@@ -37,7 +41,9 @@ export function BottomSheet({ compact, title, children }: BottomSheetProps) {
           <button className="sheet-compact" aria-label={`Mở ${title}`} onClick={() => setOpen(true)}>
             {compact}
           </button>
-          <button className="sheet-info" aria-label={`Thông tin ${title}`} onClick={() => setOpen(true)}>i</button>
+          {onClose
+            ? <button className="sheet-info" aria-label="Đóng" onClick={close}>✕</button>
+            : <button className="sheet-info" aria-label={`Thông tin ${title}`} onClick={() => setOpen(true)}>i</button>}
         </div>
         {open && <div className="bottom-sheet-body"><h3>{title}</h3>{children}</div>}
       </section>
