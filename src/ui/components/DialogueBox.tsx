@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DIALOGUE_UI, SPEAKERS, type DialogueLine } from '@/data/dialogues';
+import { DIALOGUE_UI, SHOW_NPC_TUTORIAL, SPEAKERS, type DialogueLine } from '@/data/dialogues';
 
 /** Có BottomSheet đang mở không (theo DOM, không cần sửa BottomSheet). */
 function useSheetOpen(): boolean {
@@ -26,7 +26,7 @@ interface Props {
 export function DialogueBox({ line, last, onNext, onSkip }: Props) {
   const sheetOpen = useSheetOpen();
   const sp = SPEAKERS[line.speaker];
-  if (sheetOpen) return null;
+  if (!SHOW_NPC_TUTORIAL || sheetOpen) return null;
   return (
     <div className="dlg" role="dialog" aria-label={`${sp.name} nói`} aria-live="polite">
       <span className="dlg-ava" aria-hidden>{sp.icon}</span>

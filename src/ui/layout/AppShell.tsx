@@ -34,6 +34,7 @@ import { SettingsModal } from '../components/SettingsModal';
 import { DaySplash } from '../components/DaySplash';
 import { LevelUpOverlay } from '../components/Level';
 import { CharacterModal } from '../components/CharacterModal';
+import { SHOW_NPC_TUTORIAL } from '@/data/dialogues';
 import { currentObjective, guideOf } from '@/systems/onboarding';
 import { chestStatus } from '@/systems/ads';
 import { survivorCap } from '@/systems/survivors';
@@ -212,7 +213,7 @@ export function AppShell() {
   const tutorialOpen = useUiStore((s) => s.tutorialOpen);
 
   // Người mới: tự chạy hướng dẫn khi vào game lần đầu.
-  useEffect(() => { if (!useGameStore.getState().game.seenTutorial && useGameStore.getState().game.settings.hints) useUiStore.getState().setTutorialOpen(true); }, []);
+  useEffect(() => { if (SHOW_NPC_TUTORIAL && !useGameStore.getState().game.seenTutorial && useGameStore.getState().game.settings.hints) useUiStore.getState().setTutorialOpen(true); }, []);
 
   // Đồng hồ ngày-đêm: chỉ chạy khi game đang hiển thị; mở game / quay lại tab thì chốt ngày thật.
   useEffect(() => {
@@ -277,8 +278,8 @@ export function AppShell() {
       <Toasts />
       <RewardFx />
       <AdOverlay />
-      {tutorialOpen && <Tutorial />}
-      {!inRun && <GuideDialogue />}
+      {SHOW_NPC_TUTORIAL && tutorialOpen && <Tutorial />}
+      {SHOW_NPC_TUTORIAL && !inRun && <GuideDialogue />}
     </div>
   );
 }

@@ -74,3 +74,6 @@ export const TAB_LINES: Partial<Record<TabId, { key: string; lines: DialogueLine
   quests: { key: 'quests', lines: QUEST_LINES },
   shop: { key: 'shop', lines: SHOP_LINES },
 };
+
+/** Bật/tắt toàn bộ thoại hướng dẫn NPC (Chú Hải, Bà Tư…). false khi đang phát triển/test; đặt true khi phát hành cho người chơi. */
+export const SHOW_NPC_TUTORIAL = false;

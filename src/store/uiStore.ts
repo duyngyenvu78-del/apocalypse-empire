@@ -3,6 +3,7 @@ import { playSfx, type Sfx } from '@/audio/audio';
 import type { NightReport } from '@/systems/clock';
 import type { Reveal } from '@/systems/chests';
 import type { ChatChannel } from '@/services/remote/types';
+import { SHOW_NPC_TUTORIAL } from '@/data/dialogues';
 
 export type TabId = 'idle' | 'base' | 'map' | 'quests' | 'inventory' | 'shop' | 'social' | 'profile';
 export interface Toast {
@@ -94,7 +95,7 @@ export const useUiStore = create<UiStore>((set, get) => ({
   chatTarget: { channel: 'world', n: 0 },
   openChat: (channel) => set({ chatOpen: true, chatTarget: { channel, n: get().chatTarget.n + 1 } }),
   tutorialOpen: false,
-  setTutorialOpen: (tutorialOpen) => set({ tutorialOpen }),
+  setTutorialOpen: (tutorialOpen) => set({ tutorialOpen: SHOW_NPC_TUTORIAL && tutorialOpen }),
   sessionEnd: 0,
   endSession: () => set({
     tab: 'map', raid: null, baseSub: 'farm', toasts: [], nightReport: null, daySplash: null, idlePopup: false, topupOpen: false,
