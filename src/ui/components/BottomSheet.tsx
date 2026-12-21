@@ -25,7 +25,7 @@ export function BottomSheet({ compact, title, children }: BottomSheetProps) {
   return (
     <>
       {open && <button className="bottom-sheet-backdrop" aria-label="Đóng bảng" onClick={close} />}
-      <section className={`bottom-sheet ${open ? 'open' : 'collapsed'}`}>
+      <section className={`bottom-sheet de-bottom-sheet ${open ? 'open' : 'collapsed'}`}>
         <div
           className="bottom-sheet-head"
           onPointerDown={onPointerDown}

@@ -10,7 +10,7 @@ interface Props {
 export function ProgressBar({ value, max, kind, label }: Props) {
   const pct = Math.max(0, Math.min(100, (value / max) * 100));
   return (
-    <div className={`bar ${kind}`}>
+    <div className={`bar de-progress ${kind}`}>
       <i style={{ width: `${pct}%` }} />
       {label !== undefined && <span>{label}</span>}
     </div>

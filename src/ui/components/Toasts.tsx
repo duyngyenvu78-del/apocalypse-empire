@@ -5,7 +5,7 @@ export function Toasts() {
   return (
     <div className="toasts">
       {toasts.map((t) => (
-        <div key={t.id} className={`toast ${t.kind === 'error' ? 'error' : ''}`}>
+        <div key={t.id} className={`toast de-toast ${t.kind === 'error' ? 'error' : ''}`}>
           {t.text}
         </div>
       ))}
