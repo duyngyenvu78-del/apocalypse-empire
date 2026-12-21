@@ -29,9 +29,9 @@ const DEFAULT_BASE: BasePalette = {
 
 export const COSMETICS: Cosmetic[] = [
   { id: 'char_default', kind: 'character', name: 'Người sống sót', icon: '🧍', palette: { body: '#5b7f3a', legs: '#2a2f3a', skin: '#e6c29a', hair: '#3a2a1c', accent: '#c9ced6' } },
-  { id: 'char_hunter', kind: 'character', name: 'Thợ săn hoang mạc', icon: '🏜️', palette: { body: '#b58a4a', legs: '#6b4e2a', skin: '#d9a97a', hair: '#e8d9b0', accent: '#e0b23c' } },
-  { id: 'char_cyber', kind: 'character', name: 'Chiến binh Cyber', icon: '🤖', palette: { body: '#2a3a5c', legs: '#151a2e', skin: '#9fb4c8', hair: '#26e6ff', accent: '#ff3cf0' } },
-  { id: 'char_medic', kind: 'character', name: 'Bác sĩ dã chiến', icon: '⚕️', palette: { body: '#e8ece6', legs: '#3c5a6b', skin: '#e6c29a', hair: '#4a3020', accent: '#d4483b' } },
+  { id: 'char_hunter', kind: 'character', name: 'Kẻ Rình Cồn Cát', icon: '🏜️', palette: { body: '#b58a4a', legs: '#6b4e2a', skin: '#d9a97a', hair: '#e8d9b0', accent: '#e0b23c' } },
+  { id: 'char_cyber', kind: 'character', name: 'Xung Kích Neon', icon: '🤖', palette: { body: '#2a3a5c', legs: '#151a2e', skin: '#9fb4c8', hair: '#26e6ff', accent: '#ff3cf0' } },
+  { id: 'char_medic', kind: 'character', name: 'Cứu Hộ Vạch Đỏ', icon: '⚕️', palette: { body: '#e8ece6', legs: '#3c5a6b', skin: '#e6c29a', hair: '#4a3020', accent: '#d4483b' } },
 
   { id: 'base_default', kind: 'base', name: 'Trại gỗ', icon: '🏕️', palette: DEFAULT_BASE },
   { id: 'base_bunker', kind: 'base', name: 'Boong-ke thép', icon: '🛡️', palette: { ...DEFAULT_BASE, sky0: '#10141a', sky1: '#303840', ground0: '#3a3d40', ground1: '#1a1c20', fence: '#5c6670', fenceTop: '#9aa6b2', post: '#3a424a', tent: '#58626c', tentDoor: '#20262c', yard: 'rgba(90,100,110,.3)' } },

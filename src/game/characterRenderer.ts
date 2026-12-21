@@ -1,4 +1,5 @@
 import type { Appearance } from '@/systems/appearance';
+import { kitOf, type KitCtx } from './characterKits';
 
 /**
  * CharacterRenderer — MỘT bộ vẽ nhân vật duy nhất cho mọi màn (Căn cứ, Bản đồ, Công trình, Raid, Túi đồ, Hồ sơ,
@@ -349,10 +350,18 @@ function paint(g: CanvasRenderingContext2D, A: Appearance, fr: Frame, o: DrawOpt
   // --- kích thước ---
   const L1 = 23, L2 = 23, U1 = 16, U2 = 14, torso = 29;
   const tw = (a: number, b: number) => lerp(b, a, fv);   // (rộng, sâu)
-  const SW = F ? tw(15, 6.2) : tw(18.5, 7.4), CW = F ? tw(14, 8.8) : tw(16.5, 9.6), WW = F ? tw(10.3, 6.6) : tw(13.5, 8.4), HW = F ? tw(16.2, 9.2) : tw(15, 8.8);
+  const SW = F ? tw(13.4, 6.2) : tw(16.4, 7.4), CW = F ? tw(11.8, 8.4) : tw(13.8, 9.2), WW = F ? tw(9.0, 6.4) : tw(10.8, 8.0), HW = F ? tw(13.8, 9.0) : tw(12.6, 8.6);
   const hipX = (s: number) => s * ((F ? 6.4 : 6.0) * fv + 1.3 * sd);
-  const shX = (s: number) => s * ((F ? 12.2 : 15.6) * fv + 1.6 * sd);
-  const pants = P.legs, pantsD = dark(pants, 0.3), shirt = P.body;
+  const shX = (s: number) => s * ((F ? 11.2 : 13.6) * fv + 1.6 * sd);
+  const { kit, tier: kTier, tc: kTc } = kitOf(A);
+  const pants = kit.pants ?? P.legs, pantsD = dark(pants, 0.3), shirt = P.body;
+  const ph01 = fr.f / STEPS;
+  const kc: KitCtx = {
+    g, fv, sd, F, ph: ph01, sw: Math.sin(ph01 * TAU) * (fr.pose === 'walk' ? 1 : 0.45), pulse: 0.5 + 0.5 * Math.sin(ph01 * TAU * 2),
+    torso, SW, CW, WW, HW, body: P.body, legs: pants, accent: P.accent, skin: P.skin, hair: P.hair,
+    tier: kTier, tc: kTc, rim: A.rim, hasHelmet: !!G.helmet, night,
+  };
+  kit.aura?.(kc);
 
   // --- pelvis: căn chân chạm đất ---
   const legPts = rig.legs.map((l, i) => {
@@ -367,7 +376,7 @@ function paint(g: CanvasRenderingContext2D, A: Appearance, fr: Frame, o: DrawOpt
 
   const boot = G.boots, bootBase = boot ?? '#22201e';
   const legDraw = (i: number) => {
-    const lg = legPts[i]!, wTop = F ? 9.4 : 9.8, wMid = F ? 6.6 : 7, wAnk = F ? 4 : 4.4;
+    const lg = legPts[i]!, wTop = F ? 8.4 : 8.8, wMid = F ? 6.0 : 6.3, wAnk = F ? 3.8 : 4.1;
     seg(g, lg.hx, 2.5, lg.kx, lg.ky, wTop, wMid, i ? pants : pantsD, i ? 'rgba(255,255,255,.12)' : undefined);
     seg(g, lg.kx, lg.ky, lg.ax, lg.ay, wMid, wAnk, i ? pants : pantsD, i ? 'rgba(255,255,255,.1)' : undefined);
     g.strokeStyle = 'rgba(0,0,0,.16)'; g.lineWidth = 0.5; g.beginPath(); g.moveTo(lg.kx - 2, lg.ky - 1.5); g.quadraticCurveTo(lg.kx, lg.ky + 0.4, lg.kx + 2, lg.ky - 1.5); g.stroke();
@@ -383,6 +392,7 @@ function paint(g: CanvasRenderingContext2D, A: Appearance, fr: Frame, o: DrawOpt
     g.fillStyle = fg; g.beginPath(); g.moveTo(-3.4 * (fv ? 1 : 1), -1.2); g.lineTo(0.4, -2.4); g.quadraticCurveTo(len + 1, -1.4, len + 1.6 + sd * 1.4, 1.8); g.lineTo(len + 1.2 + sd * 1.4, 3.4); g.lineTo(-3.4, 3.4); g.closePath(); g.fill();
     g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(-3.4, 2.7, len + 5 + sd * 1.4, 0.8);
     g.restore();
+    kit.leg?.(kc, i, lg);
   };
 
   // far leg + off-hand side items
@@ -404,12 +414,14 @@ function paint(g: CanvasRenderingContext2D, A: Appearance, fr: Frame, o: DrawOpt
     }
     const out = s * fv * U1 * 0.14;
     const ex = sx0 + out + Math.cos(a1) * U1 * sf, ey = sy0 + Math.sin(a1) * U1, hx = ex + out * 0.6 + Math.cos(a2) * U2 * sf, hy = ey + Math.sin(a2) * U2;
-    const sleeve = G.armor ? mixHex(shirt, G.armor, 0.35) : shirt, uw = F ? 5.4 : 6.4, fw = F ? 3.8 : 4.6;
+    const base = kit.sleeve ?? shirt, sleeve = G.armor && !kit.skipArmor ? mixHex(base, G.armor, 0.35) : base, uw = F ? 4.9 : 5.7, fw = F ? 3.6 : 4.2;
     seg(g, sx0, sy0, ex, ey, uw, uw * 0.84, i ? sleeve : dark(sleeve, 0.22), i ? 'rgba(255,255,255,.14)' : undefined);
     seg(g, ex, ey, hx, hy, fw, fw * 0.76, i ? P.skin : dark(P.skin, 0.2), i ? 'rgba(255,255,255,.1)' : undefined);
     g.strokeStyle = 'rgba(0,0,0,.15)'; g.lineWidth = 0.45; g.beginPath(); g.moveTo(ex - 1.8, ey - 0.6); g.quadraticCurveTo(ex, ey + 0.8, ex + 1.8, ey - 0.6); g.stroke();
     g.fillStyle = i ? P.skin : dark(P.skin, 0.2); ell(g, hx + Math.cos(a2) * 1.2, hy + Math.sin(a2) * 1.2, 2.5, 2.4); g.fill();
-    if (G.armor) { // vai giáp
+    if (kit.shoulder) kit.shoulder(kc, i, sx0, sy0, ex, ey);
+    kit.forearm?.(kc, i, ex, ey, hx, hy);
+    if (G.armor && !kit.skipArmor && !kit.shoulder) { // vai giáp
       const pg = g.createLinearGradient(sx0 - 6, sy0 - 4, sx0 + 6, sy0 + 5); pg.addColorStop(0, light(G.armor, 0.35)); pg.addColorStop(1, dark(G.armor, 0.4));
       g.fillStyle = pg; ell(g, sx0, sy0 - 0.2, F ? 5.4 : 7, 4.6); g.fill(); g.strokeStyle = rim; g.lineWidth = 0.5; g.stroke();
     }
@@ -430,7 +442,8 @@ function paint(g: CanvasRenderingContext2D, A: Appearance, fr: Frame, o: DrawOpt
   const headT = () => { g.translate(0, -torso - 4.2); g.rotate(rig.tilt - rig.lean * 0.6); g.translate(sd * 1.0, -8.2); };
   g.save(); g.rotate(rig.lean);
   // tóc sau (đuôi/dài/bím) nằm sau thân
-  g.save(); headT(); drawHead(g, A, fr, rig, rim, 'back'); g.restore();
+  g.save(); headT(); drawHead(g, A, fr, rig, rim, 'back'); kit.headBack?.(kc); g.restore();
+  kit.back?.(kc);
   // tay xa
   arm(0, false);
   // thân
@@ -459,10 +472,11 @@ function paint(g: CanvasRenderingContext2D, A: Appearance, fr: Frame, o: DrawOpt
   g.strokeStyle = 'rgba(255,255,255,.1)'; g.beginPath(); g.moveTo(-CW * 0.5, -22); g.quadraticCurveTo(-CW * 0.2, -13, -WW * 0.4, -6); g.stroke();
   g.fillStyle = dark(pants, 0.2); g.fillRect(-30, -4.4, 60, 3); g.fillStyle = A.pal.accent; g.fillRect(-30, -3.4, 60, 0.8);
   g.fillStyle = G.accessory ?? '#b9a56a'; g.fillRect(-1.8 * (fv ? 1 : 0.6) + sd * 0.8, -4.6, 3.6, 3.2);
+  kit.torso?.(kc);
   // cổ áo
-  g.strokeStyle = A.pal.accent; g.lineWidth = 1.6; g.beginPath(); g.moveTo(-5.2 * fv - 1.6, -torso); g.quadraticCurveTo(0, -torso + 6.8, 5.2 * fv + 1.6, -torso); g.stroke();
+  if (!kit.torso) { g.strokeStyle = A.pal.accent; g.lineWidth = 1.6; g.beginPath(); g.moveTo(-5.2 * fv - 1.6, -torso); g.quadraticCurveTo(0, -torso + 6.8, 5.2 * fv + 1.6, -torso); g.stroke(); }
   // giáp ngực
-  if (G.armor) {
+  if (G.armor && !kit.skipArmor) {
     const ag = g.createLinearGradient(-SW, 0, SW, 0); ag.addColorStop(0, light(G.armor, 0.38)); ag.addColorStop(0.5, G.armor); ag.addColorStop(1, dark(G.armor, 0.5));
     g.fillStyle = ag; g.beginPath(); g.moveTo(-SW - 1, -torso + 1); g.quadraticCurveTo(0, -torso - 2.4, SW + 1, -torso + 1); g.lineTo(CW + 1, -torso * 0.4); g.quadraticCurveTo(0, -torso * 0.22, -CW - 1, -torso * 0.4); g.closePath(); g.fill();
     g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(0, -torso + 1); g.lineTo(0, -torso * 0.28); g.moveTo(-CW * 0.9, -torso * 0.52); g.quadraticCurveTo(0, -torso * 0.4, CW * 0.9, -torso * 0.52); g.stroke();
@@ -474,6 +488,7 @@ function paint(g: CanvasRenderingContext2D, A: Appearance, fr: Frame, o: DrawOpt
   g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 0.55; g.stroke(path);
   g.strokeStyle = rim; g.lineWidth = 0.6; g.beginPath(); g.moveTo(-SW + 1, -torso + 1.5); g.quadraticCurveTo(0, -torso - 1.6, SW - 1, -torso + 1.5); g.stroke();
   g.restore(); // scale chest
+  kit.over?.(kc);
 
   // phụ kiện (ba lô / đai chéo)
   if (G.accessory) {
@@ -488,12 +503,13 @@ function paint(g: CanvasRenderingContext2D, A: Appearance, fr: Frame, o: DrawOpt
   }
 
   // đầu
-  g.save(); headT(); drawHead(g, A, fr, rig, rim, 'front'); g.restore();
+  g.save(); headT(); drawHead(g, A, fr, rig, rim, 'front'); kit.headFront?.(kc); g.restore();
   g.restore(); // lean
   g.save(); g.rotate(rig.lean);
   arm(1, true);
   g.restore();
   g.restore();
+  kit.fx?.(kc);
 
   // hiệu ứng đau: ám đỏ
   if (fr.pose === 'hurt') {

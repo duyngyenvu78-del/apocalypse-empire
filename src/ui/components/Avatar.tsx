@@ -10,9 +10,9 @@ import { CharacterCanvas } from './CharacterCanvas';
  * Chân dung (đầu + vai) vẽ bằng CharacterRenderer — cùng bộ vẽ với Căn cứ/Túi đồ/Raid. Nền huy hiệu bằng CSS gradient.
  * `own` = người chơi (có trang bị đang mặc); còn lại = hình không trang bị, tóc suy ra từ id.
  */
-export function Portrait({ pal, kind, tierColor, className, female, A, animate = false }: { pal: CharacterPalette; kind: string; tierColor?: string; className?: string; female?: boolean; A?: Appearance; animate?: boolean }) {
+export function Portrait({ pal, kind, tierColor, className, female, A, animate = false, outfitId = '' }: { pal: CharacterPalette; kind: string; tierColor?: string; className?: string; female?: boolean; A?: Appearance; animate?: boolean; outfitId?: string }) {
   const edge = tierColor ?? pal.accent;
-  const app = useMemo(() => A ?? plainAppearance(pal, kind, female ? 'female' : 'male', edge), [A, pal, kind, female, edge]);
+  const app = useMemo(() => A ?? plainAppearance(pal, kind, female ? 'female' : 'male', edge, undefined, outfitId), [A, pal, kind, female, edge, outfitId]);
   return (
     <span className={className} style={{ display: 'block', width: '100%', height: '100%', background: `radial-gradient(circle at 50% 38%, ${edge}66, #10160f 78%)` }}>
       <CharacterCanvas A={app} crop="bust" animate={animate} />
@@ -40,7 +40,7 @@ export function Avatar({ frameId, characterId, size = 44, imageUrl, outfitId, fe
       <span className="avatar-in">
         {imgOk(imageUrl) && !bad
           ? <img src={imageUrl} alt="" draggable={false} loading="lazy" referrerPolicy="no-referrer" onError={() => setBad(true)} />
-          : <Portrait pal={c} kind={characterId ?? ''} tierColor={o ? TIERS[o.tier].color : undefined} female={female} A={A} animate={!!own} />}
+          : <Portrait pal={c} kind={characterId ?? ''} tierColor={o ? TIERS[o.tier].color : undefined} female={female} A={A} animate={!!own} outfitId={o?.id} />}
       </span>
     </span>
   );

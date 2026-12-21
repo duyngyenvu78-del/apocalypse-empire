@@ -47,7 +47,7 @@ export const appearanceKey = (a: Appearance): string =>
 
 const NO_GEAR: Outfit = { helmet: null, armor: null, boots: null, accessory: null, main: null, side: null };
 /** Ngoại hình không trang bị (người chơi khác, bot BXH, NPC, xem thử): tóc suy ra từ id để mỗi người một kiểu. */
-export function plainAppearance(pal: CharacterPalette, id: string, gender: Gender = 'male', rim = '#ff7a3a', gear: Outfit = NO_GEAR): Appearance {
+export function plainAppearance(pal: CharacterPalette, id: string, gender: Gender = 'male', rim = '#ff7a3a', gear: Outfit = NO_GEAR, outfitId = '', cls?: string): Appearance {
   const h = [...id].reduce((a, c) => a + c.charCodeAt(0), 0);
-  return { gender, hairStyle: h % 5, charId: id, outfitId: '', pal, gear, rim };
+  return { gender, hairStyle: h % 5, charId: cls ?? id, outfitId, pal, gear, rim };
 }

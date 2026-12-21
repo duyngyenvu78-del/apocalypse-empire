@@ -40,30 +40,69 @@ export interface OutfitDef {
 }
 
 const LEGACY_OUTFITS: Omit<OutfitDef, 'tier'>[] = [
-  { id: 'epic_ember', name: 'Bộ Tàn Lửa', icon: '🔥', desc: 'Hào quang lửa, dấu chân than hồng, hạ gục bùng tia lửa.', fx: { aura: '255,110,40', trail: '255,150,50', shape: 'spark', kill: '255,120,30', hit: '255,200,80' }, tint: { body: '#8a2a14', accent: '#ffb23c' } },
-  { id: 'epic_frost', name: 'Bộ Sương Giá', icon: '❄️', desc: 'Hào quang băng, dấu chân bông tuyết, hạ gục vỡ tinh thể.', fx: { aura: '110,200,255', trail: '200,240,255', shape: 'flake', kill: '150,225,255', hit: '210,245,255' }, tint: { body: '#2a5a7a', accent: '#d8f4ff' } },
-  { id: 'epic_void', name: 'Bộ Hư Không', icon: '🌌', desc: 'Hào quang tím, dấu chân vòng năng lượng, hạ gục nổ hạt tím.', fx: { aura: '170,90,255', trail: '190,120,255', shape: 'ring', kill: '180,100,255', hit: '230,170,255' }, tint: { body: '#2a1a4a', accent: '#c07aff' } },
-  { id: 'epic_aurum', name: 'Bộ Hoàng Kim', icon: '👑', desc: 'Hào quang vàng, dấu chân lấp lánh, hạ gục rải bụi vàng.', fx: { aura: '255,210,80', trail: '255,225,120', shape: 'dot', kill: '255,215,90', hit: '255,240,170' }, tint: { body: '#8a6a1a', accent: '#fff0a0' } },
+  { id: 'epic_ember', name: 'Bộ Tàn Lửa', icon: '🔥', desc: 'Giáp đen viền cam-đỏ, khe năng lượng lửa rực trước ngực, cầu vai nhọn. Hào quang lửa, dấu chân than hồng.', fx: { aura: '255,110,40', trail: '255,150,50', shape: 'spark', kill: '255,120,30', hit: '255,200,80' }, tint: { body: '#1c1514', accent: '#ff6a1c' } },
+  { id: 'epic_frost', name: 'Bộ Sương Giá', icon: '❄️', desc: 'Áo khoác lông & giáp xanh băng, kính chắn tuyết, họa tiết tinh thể lạnh. Hào quang băng, dấu chân bông tuyết.', fx: { aura: '110,200,255', trail: '200,240,255', shape: 'flake', kill: '150,225,255', hit: '210,245,255' }, tint: { body: '#4f9cc4', accent: '#e6fbff' } },
+  { id: 'epic_void', name: 'Bộ Hư Không', icon: '🌌', desc: 'Áo choàng tím đậm viền neon, mũ trùm & mặt nạ bí ẩn, lõi năng lượng tím. Hào quang tím, dấu chân vòng năng lượng.', fx: { aura: '170,90,255', trail: '190,120,255', shape: 'ring', kill: '180,100,255', hit: '230,170,255' }, tint: { body: '#2a1450', accent: '#c05cff' } },
+  { id: 'epic_aurum', name: 'Bộ Hoàng Kim', icon: '👑', desc: 'Giáp chỉ huy vàng ánh kim, huy hiệu & cầu vai vương giả, viền sắc sảo. Hào quang vàng, dấu chân lấp lánh.', fx: { aura: '255,210,80', trail: '255,225,120', shape: 'dot', kill: '255,215,90', hit: '255,240,170' }, tint: { body: '#c79a2a', accent: '#fff0a0' } },
 ];
+const TIER_FASHION: Record<WeaponTier, { icon: string; shape: OutfitDef['fx']['shape']; tint: number }> = {
+  basic: { icon: '🧵', shape: 'dot', tint: 0.15 },
+  intermediate: { icon: '🎖️', shape: 'spark', tint: 0.3 },
+  advanced: { icon: '💠', shape: 'flake', tint: 0.45 },
+  rare: { icon: '🌟', shape: 'ring', tint: 0.6 },
+  mythic: { icon: '🔱', shape: 'spark', tint: 0.75 },
+};
+/** Tên riêng cho từng bộ (mỗi nhân vật × mỗi bậc một tên, không trùng) + mô tả trang phục. Thứ tự: Thường → Thần thoại. */
+const OUTFIT_LORE: Record<string, [string, string][]> = {
+  survivor: [
+    ['Lữ Khách Bụi Đường', 'Áo khoác bụi sờn, khăn quàng cổ, ba lô sinh tồn buộc túi ngủ.'],
+    ['Kẻ Lang Thang Xám', 'Hoodie xám dày, băng gạc quấn tay, túi đeo chéo nhét đầy đồ nhặt.'],
+    ['Bóng Ma Phế Tích', 'Áo choàng bụi viền sáng, khăn trùm cổ, ba lô gia cố đinh tán.'],
+    ['Người Giữ Lửa', 'Áo khoác sinh tồn gia cố, túi đeo chéo, ba lô nặng với đèn bão.'],
+    ['Kẻ Cuối Cùng', 'Bộ đồ sinh tồn tối thượng: áo khoác viền sáng, khăn quàng, ba lô nặng trĩu.'],
+  ],
+  soldier: [
+    ['Tân Binh Tuyến Đầu', 'Giáp ngực chiến thuật cơ bản, mũ bảo hiểm trơn, hai băng đạn.'],
+    ['Xạ Thủ Thép', 'Plate carrier xám thép, kính tác chiến, ba băng đạn, cầu vai cứng.'],
+    ['Biệt Kích Đêm', 'Giáp đen nhám, mũ gắn kính nhìn đêm, cầu vai cứng, băng đạn dày.'],
+    ['Cự Giáp Chiến Tuyến', 'Giáp nặng nhiều tầng, cầu vai gia cố, mũ bọc thép, kính tác chiến.'],
+    ['Tư Lệnh Sắt Máu', 'Giáp chỉ huy viền sáng, huy hiệu cấp tướng, cầu vai đúc, mũ chỉ huy.'],
+  ],
+  medic: [
+    ['Y Tá Hầm Trú', 'Áo blouse trắng, dấu thập đỏ, túi cứu thương đeo hông.'],
+    ['Cứu Thương Thập Tự', 'Áo y tế viền đỏ, ống nghe, khẩu trang, băng tay chữ thập.'],
+    ['Bác Sĩ Ôn Dịch', 'Áo blouse dài, khẩu trang lọc, túi thuốc & ống nghe.'],
+    ['Thần Y Chiến Trường', 'Áo y tế gia cố viền sáng, thập đỏ lớn sau lưng, túi cứu thương kép.'],
+    ['Thiên Thủ Hồi Sinh', 'Áo blouse thánh y viền sáng, thập đỏ rực, ống nghe mạ, túi cứu thương kép.'],
+  ],
+  engineer: [
+    ['Thợ Máy Phế Liệu', 'Yếm bảo hộ nhiều túi, kính hàn trên trán, cờ-lê sau lưng.'],
+    ['Hàn Sĩ Xưởng Đổ', 'Yếm cơ khí dày, găng tay da, kính hàn, pin năng lượng nhỏ.'],
+    ['Kiến Trúc Sư Thép', 'Áo bảo hộ gia cố, đai dụng cụ, găng dày, pin năng lượng phát sáng.'],
+    ['Chúa Tể Bu-lông', 'Yếm giáp cơ khí, kính hàn viền sáng, cờ-lê lớn, lõi pin đôi.'],
+    ['Tạo Hóa Cơ Khí', 'Bộ đồ cơ khí tối thượng: kính hàn mạ, găng giáp, lõi năng lượng rực sau lưng.'],
+  ],
+  hunter: [
+    ['Xạ Thủ Rừng Chết', 'Áo choàng trùm mũ, bốt cao, băng tay da, ống tên sau lưng.'],
+    ['Dấu Chân Sói', 'Giáp da nhẹ, mặt nạ bụi, cung sau lưng, bốt cao có đai.'],
+    ['Bóng Cung Đêm', 'Áo choàng xám tro, mũ trùm sâu, mặt nạ lọc, ống tên đầy.'],
+    ['Săn Vương Hoang Mạc', 'Giáp da gia cố, cầu vai da thú, mặt nạ bụi, cung lớn.'],
+    ['Thợ Săn Huyết Nguyệt', 'Áo choàng đỏ sẫm viền sáng, mũ trùm, mặt nạ, cung & ống tên mạ.'],
+  ],
+};
 /** Pha trộn hai màu hex (t = tỉ lệ của b). */
 const mix = (a: string, b: string, t: number): string => {
   const c = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
   return '#' + [0, 1, 2].map((i) => Math.round(c(a, i) * (1 - t) + c(b, i) * t).toString(16).padStart(2, '0')).join('');
 };
 const rgbOf = (h: string): string => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(',');
-const TIER_FASHION: Record<WeaponTier, { name: string; icon: string; shape: OutfitDef['fx']['shape']; tint: number }> = {
-  basic: { name: 'Dã Chiến', icon: '🧵', shape: 'dot', tint: 0.15 },
-  intermediate: { name: 'Quân Đội', icon: '🎖️', shape: 'spark', tint: 0.3 },
-  advanced: { name: 'Tinh Anh', icon: '💠', shape: 'flake', tint: 0.45 },
-  rare: { name: 'Huyền Thoại', icon: '🌟', shape: 'ring', tint: 0.6 },
-  mythic: { name: 'Thần Thoại', icon: '🔱', shape: 'spark', tint: 0.75 },
-};
-/** Mỗi nhân vật 1 bộ thời trang cho mỗi bậc: màu áo pha màu bậc, hào quang/dấu chân/hiệu ứng mạnh dần theo bậc. Chỉ thẩm mỹ. */
-const TIERED_OUTFITS: OutfitDef[] = CHARACTERS.flatMap((c) => TIER_ORDER.map<OutfitDef>((tier) => {
+/** Mỗi nhân vật 1 bộ thời trang cho mỗi bậc: kiểu dáng & phụ kiện riêng theo lớp (vẽ ở game/characterKits.ts), hào quang/dấu chân/hiệu ứng mạnh dần theo bậc. Chỉ thẩm mỹ. */
+const TIERED_OUTFITS: OutfitDef[] = CHARACTERS.flatMap((c) => TIER_ORDER.map<OutfitDef>((tier, k) => {
   const f = TIER_FASHION[tier], col = TIERS[tier].color, rgb = rgbOf(col);
+  const [name, look] = OUTFIT_LORE[c.id]![k]!;
   return {
-    id: `fx_${c.id}_${tier}`, name: `${c.name} ${f.name}`, icon: f.icon, tier, char: c.id,
-    desc: `Bộ ${TIERS[tier].label} của ${c.name}: hào quang, dấu chân & hiệu ứng ${f.shape === 'dot' ? 'bụi mờ' : f.shape === 'spark' ? 'tia sáng' : f.shape === 'flake' ? 'tinh thể' : 'vòng năng lượng'}. Không tăng chỉ số.`,
+    id: `fx_${c.id}_${tier}`, name, icon: f.icon, tier, char: c.id,
+    desc: `${look} Hào quang, dấu chân & hiệu ứng ${f.shape === 'dot' ? 'bụi mờ' : f.shape === 'spark' ? 'tia sáng' : f.shape === 'flake' ? 'tinh thể' : 'vòng năng lượng'}. Không tăng chỉ số.`,
     fx: { aura: rgb, trail: rgb, shape: f.shape, kill: rgb, hit: rgbOf(mix(col, '#ffffff', 0.5)) },
     tint: { body: mix(c.palette.body, col, f.tint), accent: mix(c.palette.accent, col, Math.min(1, f.tint + 0.2)) },
   };

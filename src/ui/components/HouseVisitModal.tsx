@@ -25,7 +25,7 @@ export function HouseVisitModal({ house, onClose }: { house: HouseDef; onClose: 
   const [text, setText] = useState('');
   const logEnd = useRef<HTMLDivElement>(null);
   const day = dayKeyOf();
-  const owner = useMemo(() => plainAppearance(lookOf(house.charId, ''), house.id, house.gender, '#8fd4ff'), [house]);
+  const owner = useMemo(() => plainAppearance(lookOf(house.charId, ''), house.id, house.gender, '#8fd4ff', undefined, '', house.charId), [house]);
   const hero = appearanceOf(me);
   const isPlayer = house.kind === 'player';
 

@@ -181,7 +181,7 @@ function FeaturedBanner() {
           {left <= 0 ? 'Đã mua' : <>{o.was && o.was > price && <s className="was">{fmt(o.was)}</s>} {money}</>}
         </button>
       </div>
-      <div className="feat-hero"><Portrait pal={lookOf(g.equippedCharacter, g.equippedOutfit)} kind={g.equippedCharacter} /></div>
+      <div className="feat-hero"><Portrait pal={lookOf(g.equippedCharacter, g.equippedOutfit)} kind={g.equippedCharacter} outfitId={g.equippedOutfit} /></div>
       <div className="feat-dots">{slides.map((x, k) => <i key={x.id} className={k === i % slides.length ? 'on' : ''} />)}</div>
     </div>
   );
@@ -379,7 +379,7 @@ function OutfitShelf() {
           const cid = o.char ?? g.equippedCharacter;
           return (
             <ShowCard key={o.id} worn={worn} glow={`rgba(${o.fx.aura},.75)`}
-              vis={<Portrait pal={lookOf(cid, o.id)} kind={cid} tierColor={TIERS[o.tier].color} />}
+              vis={<Portrait pal={lookOf(cid, o.id)} kind={cid} tierColor={TIERS[o.tier].color} outfitId={o.id} />}
               badge={<span style={{ color: TIERS[o.tier].color }}>{TIERS[o.tier].label}</span>}
               name={`${o.icon} ${o.name}`}
               sub={<>✨ Hào quang · 👣 {SHAPE_NAME[o.fx.shape]}<br />{o.char ? `Dành cho ${getCharacter(o.char)?.name}` : 'Dùng chung'}</>}
