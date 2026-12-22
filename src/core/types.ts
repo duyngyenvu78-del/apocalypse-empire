@@ -409,6 +409,8 @@ export interface GameState {
   seenPrologue: boolean;
   /** Đã xem/bỏ qua hướng dẫn spotlight (save cũ mặc định true). */
   seenTutorial: boolean;
+  /** Đã qua lần hướng dẫn đầu: xem lại (seenTutorial = false) không được nhận vàng thưởng lần nữa. */
+  tutorialRewarded: boolean;
   /** Nhật ký sự kiện sinh tồn: đã xem, sự kiện đang chờ và ngày cuối đã kể. */
   storyEvents: { seen: string[]; pending: string; daySeen: number };
   /** Cài đặt đồ họa/điều khiển/giao diện (âm thanh nằm riêng ở audio.ts). */

@@ -98,6 +98,7 @@ export function createInitialState(): GameState {
     onboarding: { claimed: 0, dismissed: false },
     seenPrologue: false,
     seenTutorial: false,
+    tutorialRewarded: false,
     storyEvents: { seen: [], pending: '', daySeen: 1 },
     settings: { ...DEFAULT_SETTINGS },
     allianceShop: { weekKey: weekKeyOf(), spent: 0, bought: {} },
@@ -152,6 +153,7 @@ export function migrateGame(old: Partial<GameState> | undefined): GameState {
     version: SAVE_VERSION,
     seenPrologue: old.seenPrologue ?? true,
     seenTutorial: old.seenTutorial ?? true,
+    tutorialRewarded: old.tutorialRewarded ?? old.seenTutorial ?? true,
     storyEvents: {
       seen: Array.isArray(old.storyEvents?.seen)
         ? [...new Set(old.storyEvents.seen.filter((id): id is string => typeof id === 'string'))]

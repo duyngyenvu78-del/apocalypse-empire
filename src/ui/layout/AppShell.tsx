@@ -211,6 +211,7 @@ export function AppShell() {
   const chatOpen = useUiStore((s) => s.chatOpen);
   const setChatOpen = useUiStore((s) => s.setChatOpen);
   const tutorialOpen = useUiStore((s) => s.tutorialOpen);
+  const tutorialRun = useUiStore((s) => s.tutorialRun);
 
   // Người mới: tự chạy hướng dẫn khi vào game lần đầu.
   useEffect(() => { if (SHOW_NPC_TUTORIAL && !useGameStore.getState().game.seenTutorial && useGameStore.getState().game.settings.hints) useUiStore.getState().setTutorialOpen(true); }, []);
@@ -278,7 +279,7 @@ export function AppShell() {
       <Toasts />
       <RewardFx />
       <AdOverlay />
-      {SHOW_NPC_TUTORIAL && tutorialOpen && <Tutorial />}
+      {SHOW_NPC_TUTORIAL && tutorialOpen && <Tutorial key={tutorialRun} />}
       {SHOW_NPC_TUTORIAL && !inRun && <GuideDialogue />}
     </div>
   );

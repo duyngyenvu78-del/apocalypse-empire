@@ -126,6 +126,8 @@ interface GameActions {
   resolveStoryEvent: (id: string, choiceId: string) => void;
   /** Kết thúc hướng dẫn: luôn đặt seenTutorial; chỉ hoàn thành lần đầu mới tặng vàng. */
   finishTutorial: (completed: boolean) => void;
+  /** Xem lại hướng dẫn từ Bước 1 (từ Cài đặt). */
+  replayTutorial: () => void;
   buildMachine: (kind: MachineKind, slot: number) => void;
   openSlot: (slot: number) => void;
   dismantleMachine: (id: string) => void;
@@ -475,10 +477,16 @@ export const useGameStore = create<GameStore>()(
         finishTutorial: (completed) => {
           const g = get().game;
           if (!g.seenTutorial) {
-            set({ game: { ...g, seenTutorial: true, gold: g.gold + (completed ? TUTORIAL_GOLD : 0) } });
-            if (completed) { useUiStore.getState().toast(`🎁 Hoàn thành hướng dẫn: +${TUTORIAL_GOLD} vàng`); playSfx('gold'); }
+            const reward = completed && !g.tutorialRewarded;
+            set({ game: { ...g, seenTutorial: true, tutorialRewarded: true, gold: g.gold + (reward ? TUTORIAL_GOLD : 0) } });
+            if (reward) { useUiStore.getState().toast(`🎁 Hoàn thành hướng dẫn: +${TUTORIAL_GOLD} vàng`); playSfx('gold'); }
           }
           useUiStore.getState().setTutorialOpen(false);
+        },
+        replayTutorial: () => {
+          const g = get().game;
+          set({ game: { ...g, seenTutorial: false, tutorialRewarded: g.tutorialRewarded || g.seenTutorial } });
+          useUiStore.getState().restartTutorial();
         },
         dismissOnboarding: () => set({ game: { ...get().game, onboarding: { ...get().game.onboarding, dismissed: true } } }),
         buildMachine: (k, slot) => void apply((g) => mach.buildMachine(g, k, slot), 'place'),

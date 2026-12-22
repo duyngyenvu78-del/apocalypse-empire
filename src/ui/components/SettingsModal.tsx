@@ -8,6 +8,7 @@ import { useUiStore } from '@/store/uiStore';
 import { cloudEnabled, currentUser, isGuest, linkEmail, linkGoogle, signOutKeepSave } from '@/services/cloud';
 import type { User } from '@supabase/supabase-js';
 import { Modal } from './Modal';
+import { Button, Card } from './ui';
 
 const APP_VERSION = '0.1.0';
 const DOW = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
@@ -230,8 +231,16 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <button className="btn sm grow" onClick={() => { useUiStore.getState().setIntroOpen(true); onClose(); }}>▶ Đoạn mở đầu</button>
         <button className="btn sm grow" onClick={() => { useUiStore.getState().setStoryOpen(true); onClose(); }}>📖 Cốt truyện</button>
-        <button className="btn sm grow" onClick={() => { onClose(); useUiStore.getState().setTutorialOpen(true); }}>🧭 Xem lại hướng dẫn</button>
       </div>
+      <Card>
+        <div className="item">
+          <div className="grow">
+            <b>🧭 Xem lại hướng dẫn</b>
+            <div className="muted small">Chạy lại hướng dẫn tân thủ từ Bước 1</div>
+          </div>
+          <Button variant="primary" className="sm" aria-label="Xem lại hướng dẫn" onClick={() => { onClose(); act.replayTutorial(); }}>Xem lại</Button>
+        </div>
+      </Card>
 
       <h4>ℹ️ Giới thiệu</h4>
       <div className="item"><div className="grow muted">Biểu tượng</div><span className="small">Tự vẽ SVG cho game, không dùng tài nguyên ngoài</span></div>

@@ -45,6 +45,9 @@ interface UiStore {
   /** Hướng dẫn spotlight đang chạy (tạm dừng đồng hồ & quái). */
   tutorialOpen: boolean;
   setTutorialOpen: (o: boolean) => void;
+  /** Tăng mỗi lần xem lại, dùng làm key để hướng dẫn chạy lại từ Bước 1. */
+  tutorialRun: number;
+  restartTutorial: () => void;
   /** Tăng mỗi lần đăng xuất để EntryGate quay về màn Đăng nhập. */
   sessionEnd: number;
   endSession: () => void;
@@ -96,6 +99,8 @@ export const useUiStore = create<UiStore>((set, get) => ({
   openChat: (channel) => set({ chatOpen: true, chatTarget: { channel, n: get().chatTarget.n + 1 } }),
   tutorialOpen: false,
   setTutorialOpen: (tutorialOpen) => set({ tutorialOpen: SHOW_NPC_TUTORIAL && tutorialOpen }),
+  tutorialRun: 0,
+  restartTutorial: () => set({ tutorialOpen: SHOW_NPC_TUTORIAL, tutorialRun: get().tutorialRun + 1 }),
   sessionEnd: 0,
   endSession: () => set({
     tab: 'map', raid: null, baseSub: 'farm', toasts: [], nightReport: null, daySplash: null, idlePopup: false, topupOpen: false,
