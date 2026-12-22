@@ -546,12 +546,14 @@ html.entry-open, html.entry-open body { background: #0b0507; }
 .tour-mask { position: absolute; inset: 0; pointer-events: none; }
 .tour-ring { position: absolute; border: 2px solid #ffe27a; border-radius: var(--r-md); box-shadow: 0 0 14px #ffe27a88; pointer-events: none; }
 /* DialogueBox: thanh thoại cố định phía trên thanh tab */
-.dlg { position: absolute; z-index: 9999; pointer-events: auto; touch-action: manipulation; left: calc(8px + var(--safe-l)); right: calc(8px + var(--safe-r)); bottom: calc(var(--tab-h) + 8px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--panel); border: 1px solid #ffe27a; border-radius: var(--r-md); box-shadow: 0 6px 20px #000a; }
+.dlg { position: absolute; z-index: 9999; pointer-events: auto; touch-action: manipulation; left: calc(8px + var(--safe-l)); right: calc(8px + var(--safe-r)); bottom: calc(var(--tab-h) + 8px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 10px; background: var(--panel); border: 1px solid #ffe27a; border-radius: var(--r-md); box-shadow: 0 6px 20px #000a; }
 .dlg-ava { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 24px; background: radial-gradient(circle at 50% 38%, #ffe27a66, #10160f 78%); border: 1px solid #ffe27a; }
-.dlg-main { flex: 1 1 auto; min-width: 0; max-height: 96px; overflow-y: auto; }
+.dlg-main { flex: 1 1 0; min-width: 0; max-height: min(132px, 30dvh); overflow-y: auto; }
+.dlg-step { float: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .dlg-name { display: block; color: #ffe27a; font-size: 12px; }
 .dlg-text { margin: 2px 0 0; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
-.dlg-btns { flex: 0 0 auto; display: flex; flex-direction: column; gap: 4px; }
+.dlg-btns { flex: 1 0 100%; display: flex; justify-content: flex-end; gap: 6px; }
+.dlg-btns .dlg-skip { margin-right: auto; }
 @media (orientation: landscape) and (max-height: 500px) { .dlg { left: calc(96px + var(--safe-l)); bottom: calc(8px + env(safe-area-inset-bottom)); } }
 html[data-fullscreen="true"] .dlg { left: calc(60px + var(--safe-l)); bottom: calc(8px + env(safe-area-inset-bottom)); }
 .wm-tip { position: absolute; left: 0; top: 0; display: none; pointer-events: none; padding: 3px 8px; border-radius: var(--r-sm); background: rgba(10,14,10,.92); border: 1px solid var(--line); font-size: 12px; white-space: nowrap; z-index: 3; }

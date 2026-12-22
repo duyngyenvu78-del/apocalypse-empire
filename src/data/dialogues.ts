@@ -23,14 +23,25 @@ export interface DialogueLine {
   targets?: string[];
 }
 
-/** [TUTORIAL] Hướng dẫn tân thủ: chạy một lần khi vào game lần đầu (xem lại được trong Hồ sơ). */
-export const TUTORIAL_LINES: DialogueLine[] = [
-  { speaker: 'guide', targets: ['topbar'], text: 'Thanh trên cùng: đồng hồ ngày-đêm, máu, năng lượng, vàng, kim cương và lương thực. Theo dõi chúng thường xuyên.' },
-  { speaker: 'guide', targets: ['tab-base'], text: 'Căn cứ: đặt máy phòng thủ quanh rào, xây nông trại và xưởng. Nhớ đặt máy trước khi trời tối!' },
-  { speaker: 'guide', targets: ['tab-map'], text: 'Bản đồ: khám phá sương mù, nhặt đồ ở siêu thị, bệnh viện để lấy tài nguyên.' },
-  { speaker: 'guide', targets: ['tab-quests'], text: 'Nhiệm vụ: điểm danh, làm nhiệm vụ ngày/tuần. Có chấm đỏ nghĩa là có quà chưa nhận.' },
-  { speaker: 'guide', targets: ['tab-inventory', 'tab-idle'], text: 'Túi đồ: mặc và nâng cấp trang bị. Tab Treo: nhận thưởng cả khi bạn vắng mặt.' },
-  { speaker: 'guide', targets: ['avatar'], text: 'Avatar: mở Hồ sơ để xem lại Cốt truyện/Hướng dẫn và Đăng xuất.' },
+export interface TutorialStep extends DialogueLine {
+  /** Tab được tự mở khi tới bước này (kèm tab con của Căn cứ nếu có). */
+  tab: TabId;
+  baseSub?: 'farm' | 'work' | 'mach' | 'bld';
+}
+
+/**
+ * [TUTORIAL] Hướng dẫn tân thủ: tự chạy lần đầu vào game, xem lại ở Cài đặt → "Xem lại hướng dẫn".
+ * `targets` chỉ để viền sáng; không tìm thấy phần tử thì câu thoại vẫn hiện.
+ */
+export const TUTORIAL_LINES: TutorialStep[] = [
+  { speaker: 'guide', tab: 'base', targets: ['topbar'], text: 'Nhìn thanh trên cùng trước đã. Đồng hồ cho biết ngày thứ mấy và còn bao lâu thì đổi ngày–đêm; cạnh đó là máu (HP), vàng, kim cương, năng lượng. Lương thực 🥫 hiện khi ở Căn cứ. Đi xa thì nhớ ngó chừng liên tục.' },
+  { speaker: 'guide', tab: 'base', baseSub: 'bld', targets: ['tab-base'], text: 'Đây là Căn cứ. Trong mục 🏗️ Công trình có nhà chính (Nhà ở), Tường rào, Kho và trạm Lọc nước (mở từ ngày 8). Bấm ⬆️ Nâng hoặc 🏗️ Xây ở công trình rồi chờ đếm ngược; muốn nhanh thì rút ngắn bằng quảng cáo hoặc Kim cương.' },
+  { speaker: 'guide', tab: 'map', targets: ['minimap', 'map-tools'], text: 'Bản đồ: kéo 1 ngón để di chuyển, bấm ＋ － để phóng to, thu nhỏ. Nút 🏠 đứng sau ＋ － đưa camera về nhà; 🏠 đầu tiên thì mở màn Căn cứ. Khung nhỏ phía trên bên trái là minimap: nhìn toàn vùng và chạm để nhảy tới.' },
+  { speaker: 'guide', tab: 'map', targets: ['tab-map'], text: 'Chạm một ô rồi bấm "Đi tới đây" để cử đội ra ngoài. Chạm địa điểm để chọn đoàn đi thu thập tài nguyên, hoặc "Tiêu diệt Zombie" nếu nơi đó có ổ xác sống. Muốn mở rộng vùng kiểm soát, mở 🏛️ Lãnh thổ liên minh. Đi là tốn năng lượng đấy.' },
+  { speaker: 'guide', tab: 'quests', targets: ['tab-quests'], text: 'Nhiệm vụ: hai thanh mốc thưởng Ngày và Tuần ở trên cùng, làm mới theo giờ Việt Nam. Bấm "Đi" để nhảy tới màn cần làm; xong thì nút chuyển thành "Nhận" màu xanh, bấm để lấy quà.' },
+  { speaker: 'trader', tab: 'shop', targets: ['tab-shop'], text: 'Bà là Tư, chủ tiệm đây. 🏗️ Xây dựng bán công trình phụ; 🎨 Trang trí bán đồ làm đẹp căn cứ và Thời trang (có nút 👁 Xem thử). Đồ trang trí chỉ để ngắm, mua gì bà cũng hỏi xác nhận trước. Đổi nhân vật thì vào Hồ sơ → Chọn nhân vật.' },
+  { speaker: 'trader', tab: 'map', text: 'Chọn điểm treo ở nút 🕰️ trên Bản đồ để đội tự kiếm đồ. Thoát game trên 1 phút rồi quay lại là có thưởng chờ nhận; tích tối đa 8 giờ, nâng Kho thì lên tới 12 giờ. Xem quảng cáo được nhân đôi.' },
+  { speaker: 'guide', tab: 'map', text: 'Xong rồi đó. Chúc cháu sinh tồn vui vẻ! Muốn nghe lại thì mở ⚙️ Cài đặt, bấm "Xem lại hướng dẫn".' },
 ];
 
 /**
@@ -67,7 +78,7 @@ export const SHOP_LINES: DialogueLine[] = [
 ];
 
 /** Nhãn nút trên DialogueBox. */
-export const DIALOGUE_UI = { skip: 'Bỏ qua', next: 'Tiếp theo', done: 'Xong' } as const;
+export const DIALOGUE_UI = { skip: 'Bỏ qua', back: 'Quay lại', next: 'Tiếp theo', done: 'Xong', step: 'Bước' } as const;
 
 /** Tab → lời thoại giới thiệu tab (hiện một lần). */
 export const TAB_LINES: Partial<Record<TabId, { key: string; lines: DialogueLine[] }>> = {
@@ -75,5 +86,5 @@ export const TAB_LINES: Partial<Record<TabId, { key: string; lines: DialogueLine
   shop: { key: 'shop', lines: SHOP_LINES },
 };
 
-/** Bật/tắt toàn bộ thoại hướng dẫn NPC (Chú Hải, Bà Tư…). false khi đang phát triển/test; đặt true khi phát hành cho người chơi. */
-export const SHOW_NPC_TUTORIAL = false;
+/** Bật/tắt toàn bộ thoại hướng dẫn NPC (Chú Hải, Bà Tư…). đặt false khi cần tắt lúc phát triển/test. */
+export const SHOW_NPC_TUTORIAL = true;

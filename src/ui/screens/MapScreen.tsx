@@ -740,7 +740,7 @@ function MapScreenInner() {
     <div className="wm map-viewport" ref={wrap} style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
       <canvas ref={cv} className="wm-canvas" style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', display: 'block', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' }} />
       <div className="wm-tip" ref={tipEl} />
-      <div className="wm-tools">
+      <div className="wm-tools" data-tour="map-tools">
         <button className="btn primary" aria-label="Về căn cứ" title="Về căn cứ" onClick={() => setTab('base')}>🏠</button>
         {!isAtHome(world) && !march && <button className="btn" aria-label="Gọi đội về nhà" title="Gọi đội về nhà" onClick={act.callHome}>🚩</button>}
         <button className="btn" aria-label="Treo máy" title="Treo máy" onClick={() => setTab('idle')}>🕰️</button>
@@ -753,7 +753,7 @@ function MapScreenInner() {
         <button className={`btn${follow ? ' primary' : ''}`} aria-label="Camera bám theo đội" aria-pressed={follow} title="Camera bám theo đội" onClick={() => { view.current.vx = view.current.vy = 0; setFollow((f) => !f); }}>🎯</button>
       </div>
 
-      <canvas ref={mini} className="wm-mini" aria-label="Minimap" />
+      <canvas ref={mini} data-tour="minimap" className="wm-mini" aria-label="Minimap" />
       {scoutOpen && !march && (
         <div className="wm-sheet">
           <div className="row between"><b>🔭 Trinh sát · ⚡{BALANCE.world.scoutEnergy}</b><button className="btn" aria-label="Đóng" onClick={() => setScoutOpen(false)}>✕</button></div>

@@ -230,7 +230,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <button className="btn sm grow" onClick={() => { useUiStore.getState().setIntroOpen(true); onClose(); }}>▶ Đoạn mở đầu</button>
         <button className="btn sm grow" onClick={() => { useUiStore.getState().setStoryOpen(true); onClose(); }}>📖 Cốt truyện</button>
-        <button className="btn sm grow" onClick={() => { onClose(); useUiStore.getState().setTutorialOpen(true); }}>🧭 Hướng dẫn</button>
+        <button className="btn sm grow" onClick={() => { onClose(); useUiStore.getState().setTutorialOpen(true); }}>🧭 Xem lại hướng dẫn</button>
       </div>
 
       <h4>ℹ️ Giới thiệu</h4>
